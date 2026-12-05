@@ -28,286 +28,385 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--bg:#FFFBFE;--card:#FFFFFF;--ink:#211A33;--muted:#433A5E;--pink:#FF8FBF;--pink-deep:#A4134E;--pink-dark:#8E0E42;--blue:#7EC3F7;--blue-deep:#145A9E;--purple:#B79CED;--purple-deep:#5B21B6;--line:#E9D8E6;--mint-deep:#0F6B4F;--shadow:0 2px 10px rgba(33,26,51,.08)}
+:root{
+  color-scheme:light;
+  --bg:#ffffff;
+  --ink:#1C1B1F;
+  --muted:#6F6E78;
+  --muted2:#9A99A3;
+  --line:#F1F0F3;
+  --soft:#FAFAFB;
+  --soft2:#F7F7F8;
+  --pink:#FF8FBF;
+  --pink-light:#FFF0F6;
+  --pink-mid:#FFD6E8;
+  --blue:#7EC3F7;
+  --blue-light:#EFF7FF;
+  --purple:#B79CED;
+  --purple-light:#F3EFFF;
+  --shadow-soft:0 8px 30px rgba(28,27,31,.06);
+}
 *{box-sizing:border-box}
-body{margin:0;font-family:"Inter",system-ui,sans-serif;font-size:16px;line-height:1.6;color:var(--ink);background:var(--bg)}
-button,input,select{font-size:16px;font-family:inherit}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:"Inter",system-ui,-apple-system,Segoe UI,sans-serif;font-size:16px;line-height:1.55;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font-size:16px;font-family:inherit}
 button{cursor:pointer;-webkit-tap-highlight-color:transparent}
-.wrap{max-width:760px;margin:0 auto;padding:16px 14px 48px}
-.top-head{padding:2px 2px 6px}
-.date-pill{display:inline-block;background:#fff;border:2px solid var(--pink);color:var(--pink-deep);font-weight:700;font-size:16px;padding:6px 12px;border-radius:999px}
-.top-head h1{font-size:28px;line-height:1.2;margin:12px 0 6px;font-weight:800;color:var(--ink)}
-.top-head p{margin:0;color:var(--muted);font-size:16px;font-weight:500}
-.top-menu{position:sticky;top:8px;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:#fff;border:1.5px solid var(--line);border-radius:999px;padding:5px;box-shadow:var(--shadow);margin:14px 0 16px}
-.top-menu button{border:2px solid transparent;background:#fff;border-radius:999px;min-height:48px;padding:8px 2px;font-weight:700;font-size:16px;color:var(--ink)}
-.top-menu button.active{background:#211A33;color:#fff;border-color:#211A33}
+.wrap{max-width:760px;margin:0 auto;padding:20px 18px 56px}
+@media(max-width:480px){.wrap{padding:16px 16px 48px}}
+
+/* header - airy, no card */
+.top-head{padding:6px 2px 4px}
+.date-pill{display:inline-flex;align-items:center;gap:6px;background:var(--pink-light);color:#7A123E;font-weight:600;font-size:13px;letter-spacing:.02em;padding:6px 11px;border-radius:999px}
+.date-pill::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--pink);display:block}
+.top-head h1{font-size:28px;line-height:1.15;margin:14px 0 6px;font-weight:700;letter-spacing:-.02em;color:var(--ink)}
+.top-head h1 span{font-weight:400;color:var(--muted)}
+.top-head p{margin:0;color:var(--muted);font-size:15px;font-weight:400;line-height:1.5;max-width:520px}
+.top-head p strong{color:var(--ink);font-weight:600}
+
+/* menu - floating pill, very light */
+.top-menu{position:sticky;top:10px;z-index:30;display:flex;gap:2px;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:999px;padding:4px;box-shadow:0 4px 20px rgba(0,0,0,.05);margin:18px 0 20px}
+.top-menu button{flex:1;border:0;background:transparent;border-radius:999px;min-height:42px;padding:8px 2px;font-weight:600;font-size:14.5px;color:var(--muted);letter-spacing:-.01em}
+.top-menu button.active{background:var(--ink);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+
 .view-panel{display:none}.view-panel.active{display:block}
-.card{background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:20px 16px;box-shadow:var(--shadow);margin-bottom:14px}
-.card h2{font-size:22px;margin:0 0 6px;font-weight:800;color:var(--ink);line-height:1.3}
-.card h3{font-size:18px;margin:0 0 6px;font-weight:700;color:var(--ink)}
-.hint{color:var(--muted);font-size:16px;margin:0 0 12px;font-weight:500}
-.bar{height:10px;background:#F1E6EF;border-radius:99px;overflow:hidden;margin:8px 0}
+
+/* generic card -> becomes section without heavy border */
+.card{background:#fff;border:0;border-radius:0;padding:6px 0 10px;margin-bottom:8px}
+.card h2{font-size:20px;margin:0 0 4px;font-weight:700;letter-spacing:-.02em;color:var(--ink);line-height:1.25}
+.card h3{font-size:16px;margin:0 0 6px;font-weight:600;color:var(--ink)}
+.hint{color:var(--muted);font-size:14.5px;margin:0 0 14px;font-weight:400;line-height:1.5}
+.bar{height:6px;background:#F1F0F3;border-radius:99px;overflow:hidden;margin:8px 0}
 .bar i{display:block;height:100%;border-radius:99px}
-.bar.pink i{background:#D6336C}.bar.blue i{background:#1D7ED6}.bar.purple i{background:#7C3AED}.bar.mint i{background:#0F9D6E}
-.chip-btn{border:1.5px solid #CDBFD6;background:#fff;color:var(--ink);font-weight:700;font-size:16px;padding:10px 16px;border-radius:999px;min-height:48px}
-.chip-btn.blue{background:#E1F1FF;border-color:#7EC3F7;color:#0B3D66}
-.chip-btn.pink{background:#FFE3F0;border-color:#FF8FBF;color:#6D0A32}
-.mini-input{width:100%;border:1.5px solid #B9A8C9;border-radius:12px;padding:12px 14px;min-height:52px;font-weight:600;color:var(--ink);background:#fff}
-.mini-input:focus{outline:3px solid #7EC3F7;outline-offset:1px}
-label.flabel{font-size:16px;font-weight:700;color:var(--ink);display:block;margin-bottom:6px}
-/* calendar */
-.cal-nav{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:8px}
-.cal-nav button{width:48px;height:48px;border-radius:12px;border:1.5px solid #B9A8C9;background:#fff;font-size:22px;font-weight:800;color:var(--ink)}
-.cal-title{font-weight:800;font-size:20px;text-align:center;flex:1;color:var(--ink)}
-.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:10px}
-.cal-dow{text-align:center;font-size:16px;font-weight:700;color:var(--ink);padding:4px 0}
-.cal-day{position:relative;border:2px solid #EDE3EC;background:#fff;border-radius:12px;min-height:62px;padding:8px 2px 6px;font-weight:700;font-size:16px;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:4px}
-.cal-day.dim{color:#6B5F85;background:#FAF7FA}
-.cal-day.today{border-color:#D6336C}
-.cal-day.selected{background:#5B21B6;color:#fff;border-color:#5B21B6}
-.cal-day.selected .plan,.cal-day.selected .ftime{color:#fff}
-.cal-day .dots{display:flex;gap:3px;min-height:8px;align-items:center}
-.cal-day .dots i{width:8px;height:8px;border-radius:50%;background:#D6336C}
-.cal-day .dots i.b{background:#1D7ED6}.cal-day .dots i.v{background:#7C3AED}
-.cal-day.selected .dots i{background:#fff}
-.cal-day .plan{font-size:16px;font-weight:700;color:var(--muted);line-height:1.1}
-.cal-day .ftime{font-size:16px;font-weight:700;color:var(--pink-deep);line-height:1.15;white-space:normal;text-align:center;word-break:break-word}
-@media(max-width:480px){.wrap{padding:12px 8px 40px}.cal-grid{gap:4px}.cal-day{min-height:68px;padding:6px 0;min-width:0}.cal-day .plan{display:none}.card{padding:16px 10px}}
-.cal-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:16px;font-weight:600;color:var(--ink)}
-.cal-legend i{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:5px}
-.sel-banner{background:#211A33;color:#fff;border-radius:14px;padding:14px 16px;margin-bottom:14px}
-.sel-banner strong{font-size:20px;display:block;line-height:1.3}
-.sel-banner span{font-size:16px}
-.sel-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.sel-stat{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:14px}
-.sel-stat span{font-size:16px;font-weight:700;color:var(--muted);display:block}
-.sel-stat strong{font-size:24px;font-weight:800;color:var(--ink)}
-/* stats */
-.ring-wrap{text-align:center;padding:8px 0}
+.bar.pink i{background:var(--pink)}.bar.blue i{background:var(--blue)}.bar.purple i{background:var(--purple)}.bar.mint i{background:#7ED3B2}
+
+.chip-btn{border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:600;font-size:14.5px;padding:9px 14px;border-radius:999px;min-height:42px}
+.chip-btn.blue{background:var(--blue-light);border-color:transparent;color:#144A73}
+.chip-btn.pink{background:var(--pink-light);border-color:transparent;color:#7A123E}
+.mini-input{width:100%;border:1px solid #E8E7EC;border-radius:14px;padding:12px 14px;min-height:50px;font-weight:500;color:var(--ink);background:#fff}
+.mini-input::placeholder{color:#B8B7BE;font-weight:400}
+.mini-input:focus{outline:2px solid var(--blue);outline-offset:1px;border-color:transparent}
+label.flabel{font-size:13px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:6px}
+label.flabel span{ text-transform:none; letter-spacing:0; font-weight:400; color:var(--muted2)}
+
+/* CALENDAR - top, airy, each day wears its top save */
+.cal-nav{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:4px}
+.cal-nav button{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:20px;font-weight:600;color:var(--ink);display:grid;place-items:center;line-height:1}
+.cal-title{font-weight:700;font-size:17px;text-align:center;flex:1;color:var(--ink);letter-spacing:-.01em}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
+.cal-dow{text-align:center;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted2);padding:4px 0 2px}
+.cal-day{position:relative;border:0;background:var(--soft);border-radius:16px;min-height:74px;padding:7px 2px 7px;font-weight:600;font-size:13px;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:5px;overflow:hidden}
+.cal-day.dim{color:#C4C3C9;background:#fff}
+.cal-day.dim .cal-thumb{opacity:.35;filter:grayscale(.2)}
+.cal-day.today{box-shadow:inset 0 0 0 1.5px var(--pink-mid)}
+.cal-day.today .cal-num{background:var(--ink);color:#fff}
+.cal-day.selected{background:var(--ink);color:#fff}
+.cal-day.selected .cal-num{background:#fff;color:var(--ink)}
+.cal-day.selected .ftime{color:#FFD6E8}
+.cal-num{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12.5px;font-weight:700;line-height:1}
+.cal-thumb{width:36px;height:36px;flex:none;display:grid;place-items:center;position:relative}
+.cal-thumb img{width:36px;height:36px;object-fit:cover;object-position:center;display:block;background:#fff;padding:2px;border-radius:46% 54% 52% 48% / 48% 46% 54% 52%;box-shadow:0 2px 8px rgba(0,0,0,.12);border:2px solid #fff}
+.cal-thumb .emoji-cut{width:34px;height:34px;display:grid;place-items:center;font-size:18px;background:#fff;border-radius:46% 54% 52% 48% / 48% 46% 54% 52%;box-shadow:0 2px 8px rgba(0,0,0,.08);border:2px solid #fff}
+.cal-thumb.empty{width:36px;height:12px}
+.cal-day .ftime{font-size:10.5px;font-weight:600;color:#9A2A57;line-height:1;letter-spacing:-.01em;white-space:nowrap}
+.cal-day .plan{font-size:10px;font-weight:500;color:var(--muted2);line-height:1}
+.cal-day.selected .plan{color:rgba(255,255,255,.7)}
+@media(max-width:480px){.cal-grid{gap:5px}.cal-day{min-height:70px;border-radius:14px;padding:6px 1px}.cal-thumb,.cal-thumb img{width:32px;height:32px}.cal-thumb .emoji-cut{width:30px;height:30px;font-size:16px}}
+.cal-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;font-size:13px;font-weight:500;color:var(--muted)}
+.cal-legend i{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:1px}
+
+/* selected day banner - minimal */
+.sel-banner{background:var(--soft);border-radius:20px;padding:16px 18px;margin:18px 0 6px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.sel-banner strong{font-size:17px;display:block;line-height:1.3;font-weight:700;letter-spacing:-.01em}
+.sel-banner span{font-size:14px;color:var(--muted)}
+.sel-banner .sel-kcal{text-align:right;flex:none}
+.sel-banner .sel-kcal b{font-size:20px;display:block;line-height:1}
+.sel-banner .sel-kcal span{font-size:12px;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.sel-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.sel-stat{background:var(--soft);border-radius:16px;padding:14px 14px}
+.sel-stat span{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:2px}
+.sel-stat strong{font-size:20px;font-weight:700;color:var(--ink);letter-spacing:-.02em}
+.sel-stat strong small{font-size:13px;color:var(--muted);font-weight:500}
+
+/* stats - today */
+.ring-wrap{text-align:center;padding:10px 0 4px}
 .ring{position:relative;width:132px;height:132px;margin:0 auto}
 .ring svg{transform:rotate(-90deg)}
 .ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.ring-center strong{font-size:28px;font-weight:800;color:var(--ink);line-height:1}
-.ring-center span{font-size:14px;font-weight:700;color:var(--muted)}
+.ring-center strong{font-size:30px;font-weight:700;color:var(--ink);line-height:1;letter-spacing:-.03em}
+.ring-center span{font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-top:4px}
 .stats{display:grid;grid-template-columns:1fr;gap:12px}
-.stat{background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:18px 16px}
-.stat h3{font-size:16px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink);margin:0 0 4px}
-.stat .big{font-size:28px;font-weight:800;color:var(--ink);line-height:1.2}
-.stat .big small{font-size:16px;color:var(--muted);font-weight:700}
-.stat .sub{font-size:16px;color:var(--muted);font-weight:500;margin:4px 0 8px}
-.steps-note{background:#E1F1FF;border:1.5px solid #7EC3F7;border-radius:12px;padding:12px 14px;font-size:16px;line-height:1.6;color:var(--ink);margin:10px 0}
-.steps-note strong{color:#0B3D66}
-.steps-tips{background:#fff;border:1.5px dashed #D6336C;border-radius:12px;padding:12px 14px;font-size:16px;line-height:1.6;color:var(--ink);margin-top:12px}
-.steps-tips strong{display:block;font-size:17px;margin-bottom:4px}
-.steps-tips ul{margin:6px 0 0;padding-left:20px;color:var(--muted);font-weight:500}
-/* food + polaroid */
-.capture-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
-.capture-btn{border:none;border-radius:14px;min-height:56px;font-weight:800;font-size:16px;color:#fff;background:#211A33;padding:12px 8px}
-.capture-btn.alt{background:#fff;color:var(--ink);border:2px solid #211A33}
-.polaroid{background:#fff;border:1.5px solid var(--line);border-radius:8px;padding:10px 10px 18px;box-shadow:0 4px 14px rgba(33,26,51,.12);max-width:280px;margin:12px auto}
-.polaroid img{width:100%;aspect-ratio:1/1;object-fit:cover;object-position:center;display:block;border-radius:4px;background:#F3EEF5}
-.polaroid p{margin:10px 0 0;text-align:center;font-size:16px;font-weight:600;color:var(--ink)}
-.food-form{display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px}
-.quick-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.quick-row span{width:100%;font-size:16px;font-weight:700;color:var(--ink)}
-.add-btn{margin-top:14px;width:100%;border:none;border-radius:12px;min-height:56px;background:#211A33;color:#fff;font-weight:800;font-size:17px}
-.food-list{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:12px}
-.food-item{display:flex;align-items:center;gap:14px;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:10px}
-.food-polaroid{flex:none;background:#fff;border:1px solid #E5DCE8;padding:5px 5px 10px;box-shadow:0 2px 8px rgba(33,26,51,.10);width:76px}
-.food-polaroid img,.food-polaroid .noimg{width:64px;height:64px;aspect-ratio:1/1;object-fit:cover;object-position:center;display:block;border-radius:3px;background:#E1F1FF}
-.food-polaroid .noimg{display:grid;place-items:center;font-size:26px}
-.food-item .meta{flex:1;min-width:0}
-.food-item .meta strong{display:block;font-size:17px;font-weight:700;color:var(--ink);line-height:1.4}
-.food-item .meta span{font-size:16px;color:var(--muted);font-weight:500;display:block}
-.food-item .meta .ftime2{font-size:16px;font-weight:700;color:var(--pink-deep)}
-.food-item .kcal{font-weight:800;color:var(--ink);font-size:17px;white-space:nowrap;text-align:right}
-.food-item .kcal small{display:block;color:var(--muted);font-weight:600;font-size:14px}
-.del-btn{border:none;background:#FFE3F0;color:#6D0A32;width:48px;height:48px;border-radius:11px;font-size:22px;font-weight:800;flex:none}
-.empty{margin-top:14px;text-align:center;padding:20px 14px;border-radius:14px;background:#FAF5FA;color:var(--ink);font-weight:600;font-size:16px;line-height:1.6}
-.totals{margin-top:14px;display:flex;gap:10px}
-.totals .t{flex:1;text-align:center;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:12px 6px}
-.totals .t strong{display:block;font-size:22px;font-weight:800;color:var(--ink)}
-.totals .t span{font-size:15px;font-weight:700;color:var(--muted);text-transform:uppercase}
+.stat{background:var(--soft);border-radius:20px;padding:18px 16px}
+.stat h3{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0 0 4px;font-weight:600}
+.stat .big{font-size:26px;font-weight:700;color:var(--ink);line-height:1.2;letter-spacing:-.02em}
+.stat .big small{font-size:14px;color:var(--muted);font-weight:500}
+.stat .sub{font-size:14px;color:var(--muted);font-weight:400;margin:4px 0 8px;line-height:1.5}
+.steps-note{background:var(--blue-light);border-radius:14px;padding:12px 14px;font-size:14.5px;line-height:1.55;color:#1E3A4D;margin:10px 0}
+.steps-note strong{color:#0F2F47}
+.steps-tips{background:#fff;border:1px dashed #FFC2D9;border-radius:14px;padding:12px 14px;font-size:14.5px;line-height:1.55;color:var(--ink);margin-top:12px}
+.steps-tips strong{display:block;font-size:15px;margin-bottom:4px}
+.steps-tips ul{margin:6px 0 0;padding-left:18px;color:var(--muted);font-weight:400}
+
+/* FOOD BOARD - die-cut saves */
+.board-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.board-head p{margin:0}
+.capture-row{display:grid;grid-template-columns:1.2fr .8fr;gap:10px;margin:14px 0 6px}
+.capture-btn{border:0;border-radius:999px;min-height:52px;font-weight:700;font-size:15px;color:#fff;background:var(--ink);padding:12px 10px;display:grid;place-items:center;text-align:center;letter-spacing:-.01em}
+.capture-btn.alt{background:#fff;color:var(--ink);border:1.5px solid var(--ink)}
+.snap-note{text-align:center;font-size:13.5px;color:var(--muted);margin:6px 0 0}
+.snap-note b{color:var(--ink);font-weight:600}
+
+/* preview cutout */
+.cutout-preview{max-width:260px;margin:18px auto 6px;text-align:center}
+.cutout-frame{background:#fff;padding:10px 10px 14px;border-radius:28px 32px 26px 30px;box-shadow:0 12px 32px rgba(0,0,0,.10), 0 2px 8px rgba(0,0,0,.06);transform:rotate(-1deg);border:1px solid #F6F3F5}
+.cutout-frame img{width:100%;aspect-ratio:1/1;object-fit:cover;object-position:center;display:block;border-radius:20px 24px 18px 22px;background:#F7F3F5}
+.cutout-frame p{margin:10px 4px 0;text-align:center;font-size:13.5px;font-weight:500;color:var(--muted)}
+.food-form{display:grid;grid-template-columns:1fr;gap:12px;margin-top:16px}
+.food-form .row2{display:grid;grid-template-columns:1fr 110px;gap:10px}
+@media(max-width:420px){.food-form .row2{grid-template-columns:1fr 96px}}
+.quick-row{display:flex;gap:7px;flex-wrap:wrap;margin-top:14px}
+.quick-row span{width:100%;font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.quick-row .chip-btn{min-height:38px;padding:7px 12px;font-size:14px}
+.add-btn{margin-top:16px;width:100%;border:none;border-radius:999px;min-height:54px;background:var(--ink);color:#fff;font-weight:700;font-size:16px;letter-spacing:-.01em}
+.kcal-line{font-size:15px;font-weight:600;color:var(--ink);margin:14px 0 0;text-align:center}
+.kcal-line span{color:var(--muted);font-weight:400}
+
+/* board grid */
+.board{margin-top:20px}
+.board-label{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted2);margin-bottom:12px;display:flex;justify-content:space-between}
+.board-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px 14px}
+@media(max-width:360px){.board-grid{grid-template-columns:1fr 1fr;gap:14px 10px}}
+.save-card{position:relative;text-align:left}
+.save-card:nth-child(odd){transform:rotate(-1.1deg)}
+.save-card:nth-child(even){transform:rotate(1deg)}
+.save-card:nth-child(3n){transform:rotate(-.4deg)}
+.save-photo{background:#fff;padding:7px 7px 9px;border-radius:26px 30px 24px 28px;box-shadow:0 10px 26px rgba(0,0,0,.09), 0 1px 4px rgba(0,0,0,.05);border:1px solid #F7F2F4;position:relative}
+.save-photo img,.save-photo .noimg{width:100%;aspect-ratio:1/1;object-fit:cover;object-position:center;display:block;border-radius:19px 22px 17px 20px;background:var(--blue-light)}
+.save-photo .noimg{display:grid;place-items:center;font-size:44px;background:linear-gradient(145deg,#FFF0F6,#EFF7FF)}
+.save-meta{padding:10px 4px 0;text-align:center}
+.save-meta strong{display:block;font-size:14.5px;font-weight:600;color:var(--ink);line-height:1.35;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.save-meta .stime{font-size:12.5px;font-weight:600;color:#B4235E;letter-spacing:.01em}
+.save-meta .snote{display:block;font-size:13px;color:var(--muted);line-height:1.4;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.save-meta .skcal{font-size:13px;color:var(--muted);font-weight:500}
+.del-btn{position:absolute;top:2px;right:2px;border:0;background:#fff;color:var(--ink);width:30px;height:30px;border-radius:50%;font-size:18px;font-weight:600;flex:none;box-shadow:0 2px 10px rgba(0,0,0,.14);display:grid;place-items:center;line-height:1;z-index:2}
+.empty{margin-top:16px;text-align:center;padding:28px 18px;border-radius:20px;background:var(--soft);color:var(--muted);font-weight:400;font-size:15px;line-height:1.6}
+.empty b{color:var(--ink);font-weight:600;display:block;font-size:16px;margin-bottom:4px}
+.totals{margin-top:20px;display:flex;gap:10px}
+.totals .t{flex:1;text-align:center;background:var(--soft);border-radius:16px;padding:12px 6px}
+.totals .t strong{display:block;font-size:19px;font-weight:700;color:var(--ink);letter-spacing:-.02em}
+.totals .t span{font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
 input[type=file]{display:none}
+
 /* reco + habits */
-.reco-list,.habits{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
-.reco-list li{background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:14px;font-size:16px;font-weight:500;line-height:1.6;color:var(--ink)}
-.habits li{display:flex;align-items:center;gap:14px;padding:12px 4px;min-height:60px}
-.habit-toggle{width:48px;height:48px;border-radius:50%;flex:none;border:2.5px solid #8E7AA8;background:#fff;color:transparent;font-size:20px;font-weight:800;display:grid;place-items:center}
-.habit-toggle.done{background:#211A33;border-color:#211A33;color:#fff}
-.habits strong{display:block;font-size:17px;color:var(--ink)}
-.habits span{font-size:16px;color:var(--muted)}
-/* routine clean mobile */
-.routine-list{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
-.routine-item{background:#fff;border:1.5px solid var(--line);border-radius:16px;overflow:hidden}
-.routine-row{display:flex;align-items:center;gap:14px;width:100%;background:#fff;border:none;text-align:left;padding:16px 14px;min-height:64px}
-.routine-row .r-time{width:78px;flex:none;font-size:16px;font-weight:800;color:var(--ink);line-height:1.3}
-.routine-row .r-title{flex:1;font-size:17px;font-weight:700;color:var(--ink);line-height:1.35}
-.routine-row .r-check{width:36px;height:36px;flex:none;border-radius:50%;border:2.5px solid #8E7AA8;background:#fff;color:transparent;font-size:17px;font-weight:800;display:grid;place-items:center}
-.routine-item.is-done .r-check{background:#211A33;border-color:#211A33;color:#fff}
+.reco-list,.habits{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.reco-list li{background:var(--soft);border-radius:14px;padding:13px 14px;font-size:14.5px;font-weight:400;line-height:1.55;color:var(--ink)}
+.habits li{display:flex;align-items:center;gap:14px;padding:10px 2px;min-height:56px;border-bottom:1px solid var(--line)}
+.habits li:last-child{border-bottom:0}
+.habit-toggle{width:36px;height:36px;border-radius:50%;flex:none;border:1.5px solid #D8D7DE;background:#fff;color:transparent;font-size:16px;font-weight:700;display:grid;place-items:center}
+.habit-toggle.done{background:var(--ink);border-color:var(--ink);color:#fff}
+.habits strong{display:block;font-size:15.5px;color:var(--ink);font-weight:600}
+.habits span{font-size:14px;color:var(--muted)}
+
+/* routine */
+.routine-list{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.routine-item{background:#fff;border-radius:16px;overflow:hidden}
+.routine-item + .routine-item{border-top:1px solid var(--line)}
+.routine-row{display:flex;align-items:center;gap:14px;width:100%;background:#fff;border:none;text-align:left;padding:14px 6px;min-height:58px}
+.routine-row .r-time{width:72px;flex:none;font-size:13.5px;font-weight:600;color:var(--muted);line-height:1.3}
+.routine-row .r-title{flex:1;font-size:15.5px;font-weight:600;color:var(--ink);line-height:1.35}
+.routine-row .r-check{width:30px;height:30px;flex:none;border-radius:50%;border:1.5px solid #D8D7DE;background:#fff;color:transparent;font-size:14px;font-weight:700;display:grid;place-items:center}
+.routine-item.is-done .r-check{background:var(--ink);border-color:var(--ink);color:#fff}
 .routine-item.is-done .r-title{color:var(--muted);text-decoration:line-through}
-.routine-item.is-now{border-color:#D6336C;border-width:2px}
-.now-pill{background:#D6336C;color:#fff;font-size:13px;font-weight:800;padding:3px 9px;border-radius:999px;margin-left:8px;vertical-align:2px;white-space:nowrap}
-.routine-detail{display:none;padding:0 14px 16px 106px;font-size:16px;color:var(--muted);line-height:1.6}
+.routine-item.is-now{background:var(--pink-light);border-radius:16px;padding:0 8px}
+.routine-item.is-now .routine-row{background:transparent}
+.now-pill{background:var(--ink);color:#fff;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:999px;margin-left:8px;vertical-align:2px;white-space:nowrap}
+.routine-detail{display:none;padding:0 14px 14px 92px;font-size:14.5px;color:var(--muted);line-height:1.55}
 .routine-item.open .routine-detail{display:block}
-.now-banner{background:#FFF0F6;border:2px solid #FF8FBF;border-radius:14px;padding:14px 16px;margin-bottom:12px}
-.now-banner strong{font-size:18px;color:var(--ink)}
-.now-banner span{font-size:16px;color:var(--muted)}
-.badges{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-.badge2{background:#EFE8FF;color:#3B1178;font-weight:700;font-size:16px;padding:7px 12px;border-radius:999px;border:1.5px solid #B79CED}
-.workout-box{border:1.5px solid var(--line);border-radius:14px;padding:16px;margin-top:12px;background:#fff}
+.now-banner{background:var(--soft);border-radius:16px;padding:14px 16px;margin-bottom:8px}
+.now-banner strong{font-size:16px;color:var(--ink);font-weight:700}
+.now-banner span{font-size:14px;color:var(--muted)}
+.badges{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
+.badge2{background:var(--purple-light);color:#3B2A6B;font-weight:600;font-size:13px;padding:6px 11px;border-radius:999px}
+.badge2:first-child{background:var(--pink-light);color:#7A123E}
+.badge2:nth-child(2){background:var(--blue-light);color:#144A73}
+.workout-box{border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:12px;background:#fff}
 .workout-box ul{margin:8px 0 0;padding:0;list-style:none}
-.workout-box li{font-size:16px;font-weight:600;color:var(--ink);display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px dashed #E9D8E6}
-.workout-box li span{color:var(--muted);font-weight:700;white-space:nowrap}
+.workout-box li{font-size:15px;font-weight:500;color:var(--ink);display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.workout-box li:last-child{border-bottom:0}
+.workout-box li span{color:var(--muted);font-weight:500;white-space:nowrap;font-size:14px}
 .week-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
-.week-strip div{text-align:center;border:1.5px solid var(--line);border-radius:12px;padding:10px 4px;background:#fff}
-.week-strip b{display:block;font-size:14px;color:var(--muted)}
-.week-strip span{font-size:15px;font-weight:700;color:var(--ink)}
+.week-strip div{text-align:center;border-radius:14px;padding:10px 4px;background:var(--soft)}
+.week-strip b{display:block;font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.week-strip span{font-size:13.5px;font-weight:600;color:var(--ink)}
 .sleep-steps{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
-.sleep-steps li{display:flex;gap:12px;align-items:center;border:1.5px solid var(--line);border-radius:12px;padding:12px;font-size:16px;font-weight:600;color:var(--ink);background:#fff}
-.sleep-steps li b{background:#EFE8FF;color:#3B1178;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none}
-footer{text-align:center;color:var(--muted);font-size:16px;line-height:1.6;margin-top:10px}
+.sleep-steps li{display:flex;gap:12px;align-items:center;border-radius:14px;padding:12px;font-size:15px;font-weight:500;color:var(--ink);background:var(--soft)}
+.sleep-steps li b{background:#fff;color:var(--ink);width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:13px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+footer{text-align:center;color:var(--muted2);font-size:13.5px;line-height:1.6;margin-top:18px;padding:0 10px}
 #widget-view{display:none}
 html[data-hatch-view="widget"] #app-view{display:none}
-html[data-hatch-view="widget"] #widget-view{display:flex;flex-direction:column;justify-content:center;gap:4px;height:100%;min-height:0;padding:10px;background:#FFF5FA;font-family:"Inter",sans-serif;color:#211A33;overflow:hidden;border-radius:16px}
+html[data-hatch-view="widget"] #widget-view{display:flex;flex-direction:column;justify-content:center;gap:4px;height:100%;min-height:0;padding:12px;background:#fff;font-family:"Inter",sans-serif;color:#1C1B1F;overflow:hidden;border-radius:16px}
 html[data-hatch-size="small"] #widget-view .w-row,html[data-hatch-size="watch"] #widget-view .w-row,html[data-hatch-size="watch_round"] #widget-view .w-row{display:none}
 html[data-hatch-size="small"] #widget-view .w-big{font-size:26px}
 html[data-hatch-size="medium"] #widget-view .w-row{flex-wrap:nowrap;font-size:14px;gap:8px;white-space:nowrap;overflow:hidden}
 html[data-hatch-size="medium"] #widget-view{padding:8px 12px}
-#widget-view .w-label{margin:0}#widget-view .w-big{line-height:1.1}
-#widget-view .w-label{font-size:14px;font-weight:700;text-transform:uppercase;color:var(--pink-deep)}
-#widget-view .w-big{font-size:32px;font-weight:800}
-#widget-view .w-big small{font-size:16px;color:var(--muted)}
-#widget-view .w-row{display:flex;gap:12px;font-size:16px;font-weight:600;color:var(--ink);flex-wrap:wrap}
-#widget-view .w-bar{height:8px;background:#F1E6EF;border-radius:99px;overflow:hidden}
-#widget-view .w-bar i{display:block;height:100%;background:#5B21B6}
-@media(min-width:640px){.stats{grid-template-columns:1fr 1fr}.food-form{grid-template-columns:1fr 150px}.week-strip{grid-template-columns:repeat(7,1fr)}}
+#widget-view .w-label{margin:0;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#B4235E}
+#widget-view .w-big{line-height:1.1;font-size:32px;font-weight:700;letter-spacing:-.02em}
+#widget-view .w-big small{font-size:14px;color:var(--muted);font-weight:500}
+#widget-view .w-row{display:flex;gap:12px;font-size:14px;font-weight:500;color:var(--ink);flex-wrap:wrap}
+#widget-view .w-bar{height:6px;background:#F1F0F3;border-radius:99px;overflow:hidden}
+#widget-view .w-bar i{display:block;height:100%;background:var(--ink)}
+@media(min-width:640px){.stats{grid-template-columns:1fr 1fr}.week-strip{grid-template-columns:repeat(7,1fr)}.board-grid{grid-template-columns:repeat(3,1fr)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.section-divider{height:1px;background:var(--line);margin:22px 0}
+.mini-food-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.mini-food-row:last-child{border-bottom:0}
+.mini-food-row img,.mini-food-row .mini-emoji{width:38px;height:38px;border-radius:12px;object-fit:cover;background:#fff;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.08);flex:none}
+.mini-food-row .mini-emoji{display:grid;place-items:center;font-size:18px}
 </style>
 </head>
 <body>
 <section id="widget-view" aria-label="Today at a glance">
-<div class="w-label">Today · Calories</div>
-<div class="w-big"><span id="w-kcal">0</span> <small>/ 1,650 kcal</small></div>
+<div class="w-label">Today · Rough calories</div>
+<div class="w-big"><span id="w-kcal">0</span> <small>/ ~1,650 kcal</small></div>
 <div class="w-bar"><i id="w-bar" style="width:0%"></i></div>
 <div class="w-row"><span>Water <span id="w-water">0</span> ml</span><span>Steps <span id="w-steps">0</span> / 5,000</span><span>Bedtime 10:30 PM</span></div>
 </section>
+
 <div id="app-view"><div class="wrap">
 <header class="top-head">
 <span class="date-pill" id="today-label">Today</span>
-<h1>Hi Phoebe, let&rsquo;s keep today simple.</h1>
-<p>Tap a day on the calendar to see and edit that day. One section at a time, no long scrolling.</p>
+<h1>Hi Phoebe, <span>your food board.</span></h1>
+<p><strong>Snap, keep, done.</strong> No forms to finish. Tap a day, add a photo if you want — name &amp; note are optional.</p>
 </header>
+
 <nav class="top-menu" aria-label="Main menu">
 <button data-nav="calendar" class="active">Calendar</button>
 <button data-nav="today">Today</button>
-<button data-nav="food">Food</button>
+<button data-nav="food">Board</button>
 <button data-nav="routine">Routine</button>
 </nav>
+
 <!-- CALENDAR PANEL -->
 <section class="view-panel active" id="panel-calendar">
 <div class="card" aria-label="Calendar">
 <div class="cal-nav"><button id="cal-prev" aria-label="Previous month">‹</button><div class="cal-title" id="cal-title">Month</div><button id="cal-next" aria-label="Next month">›</button></div>
-<p class="hint">Tap any day to open it below. Pink dot means food was logged, with the first meal time shown.</p>
+<p class="hint">Each day wears its top save. Tap a day to open it.</p>
 <div class="cal-grid" id="cal-grid"></div>
-<div class="cal-legend"><span><i style="background:#D6336C"></i>Food logged</span><span><i style="background:#1D7ED6"></i>Movement done</span><span><i style="background:#7C3AED"></i>Slept 7+ hrs</span></div>
+<div class="cal-legend"><span><i style="background:#FF8FBF"></i>Food saved</span><span><i style="background:#7EC3F7"></i>Moved</span><span><i style="background:#B79CED"></i>Slept well</span></div>
 </div>
-<div class="sel-banner"><strong id="sel-title">Selected day</strong><span id="sel-sub">Tap a day above to switch.</span></div>
+
+<div class="sel-banner"><div><strong id="sel-title">Selected day</strong><span id="sel-sub">Tap a day above to switch.</span></div><div class="sel-kcal"><b id="sel-kcal-top">~0</b><span>kcal rough</span></div></div>
+
 <div class="card">
 <h2 id="sel-heading">This day</h2>
 <div class="sel-grid">
-<div class="sel-stat"><span>Calories</span><strong id="sel-kcal">0</strong></div>
-<div class="sel-stat"><span>Meals</span><strong id="sel-meals">0</strong></div>
-<div class="sel-stat"><span>Water</span><strong><span id="sel-water">0</span> ml</strong></div>
+<div class="sel-stat"><span>Rough calories</span><strong id="sel-kcal">0</strong></div>
+<div class="sel-stat"><span>Saves</span><strong id="sel-meals">0</strong></div>
+<div class="sel-stat"><span>Water</span><strong><span id="sel-water">0</span> <small>ml</small></strong></div>
 <div class="sel-stat"><span>Sleep</span><strong id="sel-sleep">–</strong></div>
 </div>
 <p class="hint" style="margin-top:14px" id="day-detail">No details yet.</p>
-<h3 style="margin-top:16px">Steps for this day</h3>
-<p class="hint">Copy the number from your Apple Watch / Health app. You do not need to count steps yourself.</p>
+
+<h3 style="margin-top:18px">Steps for this day</h3>
+<p class="hint">From your Apple Watch / Health app — you don’t count them yourself. Goal is 5,000 for work-from-home days.</p>
 <input class="mini-input" id="sel-steps-input" type="number" min="0" max="60000" step="1" placeholder="e.g. 3,240 from Health app" aria-label="Steps for selected day">
-<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="chip-btn blue" data-sel-steps="500">+ 500 steps</button><button class="chip-btn blue" data-sel-steps="1000">+ 1,000 steps</button><button class="chip-btn" id="sel-water-btn">+ 1 glass water</button></div>
-<h3 style="margin-top:18px">Food on this day</h3>
-<div id="sel-food-mini" class="hint">No food yet for this day.</div>
-<button class="add-btn" id="goto-food-btn">Add food for this day</button>
-<button class="chip-btn" id="goto-routine-btn" style="width:100%;margin-top:8px">See routine for today</button>
+<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="chip-btn blue" data-sel-steps="500">+ 500</button><button class="chip-btn blue" data-sel-steps="1000">+ 1,000</button><button class="chip-btn" id="sel-water-btn">+ 1 glass water</button></div>
+
+<h3 style="margin-top:20px">On this day’s board</h3>
+<div id="sel-food-mini" class="hint">No saves yet for this day.</div>
+<button class="add-btn" id="goto-food-btn">Add a save for this day</button>
+<button class="chip-btn" id="goto-routine-btn" style="width:100%;margin-top:8px">See routine</button>
 </div>
 </section>
 
 <!-- TODAY PANEL -->
 <section class="view-panel" id="panel-today">
 <div class="card">
-<h2>Today&rsquo;s calories</h2>
-<div class="ring-wrap"><div class="ring"><svg width="132" height="132" viewBox="0 0 128 128"><defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#D6336C"/><stop offset="55%" stop-color="#7C3AED"/><stop offset="100%" stop-color="#1D7ED6"/></linearGradient></defs><circle cx="64" cy="64" r="54" fill="none" stroke="#F1E6EF" stroke-width="13"/><circle id="ring-fg" cx="64" cy="64" r="54" fill="none" stroke="url(#ringGrad)" stroke-width="13" stroke-linecap="round" stroke-dasharray="339.3" stroke-dashoffset="339.3"/></svg><div class="ring-center"><strong id="ring-kcal">0</strong><span>kcal eaten</span></div></div><p style="font-size:16px;font-weight:600;color:var(--muted)"><strong id="ring-left" style="color:var(--ink)">1,650</strong> kcal left of 1,650 goal</p></div>
+<h2>Today, roughly</h2>
+<p class="hint">Calories are a simple rough guide, not heavy counting.</p>
+<div class="ring-wrap"><div class="ring"><svg width="132" height="132" viewBox="0 0 128 128"><circle cx="64" cy="64" r="54" fill="none" stroke="#F1F0F3" stroke-width="10"/><circle id="ring-fg" cx="64" cy="64" r="54" fill="none" stroke="#1C1B1F" stroke-width="10" stroke-linecap="round" stroke-dasharray="339.3" stroke-dashoffset="339.3"/></svg><div class="ring-center"><strong id="ring-kcal">0</strong><span>kcal rough</span></div></div><p style="font-size:14.5px;font-weight:400;color:var(--muted);margin:10px 0 0"><strong id="ring-left" style="color:var(--ink);font-weight:600">1,650</strong> kcal left of ~1,650</p></div>
 </div>
 <div class="stats">
 <div class="stat"><h3>Water</h3><div class="big"><span id="water-ml">0</span> <small>ml</small></div><p class="sub">Goal 1,750 ml, about 7 glasses</p><div class="bar blue"><i id="water-bar" style="width:0%"></i></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="chip-btn blue" data-water="250">+ 1 glass</button><button class="chip-btn" data-water="-250">Undo</button></div></div>
-<div class="stat"><h3>Steps</h3><div class="big"><span id="steps-num">0</span> <small>/ 5,000</small></div><p class="sub">Goal 5,000 steps, a realistic work-from-home target</p><div class="bar pink"><i id="steps-bar" style="width:0%"></i></div>
-<div class="steps-note"><strong>Your Apple Watch already counts this for you.</strong> Just copy the number, no need to count yourself. At the end of the day, open the Health app, tap Steps, and type that number here.</div>
+<div class="stat"><h3>Steps · WFH goal 5,000</h3><div class="big"><span id="steps-num">0</span> <small>/ 5,000</small></div><p class="sub">Realistic for working from home. Every little walk counts.</p><div class="bar pink"><i id="steps-bar" style="width:0%"></i></div>
+<div class="steps-note"><strong>Your watch counts for you.</strong> Open Health → Steps at night and copy the number here.</div>
 <label class="flabel" for="steps-input">Steps from Apple Watch</label>
 <input class="mini-input" id="steps-input" type="number" min="0" max="60000" step="1" placeholder="Copy from Health app, e.g. 3240" aria-label="Steps today from Apple Watch">
 <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="chip-btn pink" data-steps-add="500">+ 500 steps</button><button class="chip-btn pink" data-steps-add="1000">+ 1,000 steps</button></div>
-<div class="steps-tips"><strong>Working from home? Low steps are normal.</strong> Every bit helps, no pressure:<ul><li>Walk around the house during calls</li><li>March in place for 5 minutes between work blocks</li><li>Take a short walk after lunch</li></ul></div>
+<div class="steps-tips"><strong>At home all day? That’s normal.</strong><ul><li>Walk around the house on calls</li><li>March in place for 5 mins between blocks</li><li>Short walk after lunch</li></ul></div>
 </div>
-<div class="stat"><h3>Sleep last night</h3><div class="big"><span id="sleep-hrs">–</span> <small>hrs</small></div><p class="sub">Goal 7.5 hrs, asleep 10:30 PM, up 5:58 AM. Your watch tracks this too, copy it from Health.</p><div class="bar purple"><i id="sleep-bar" style="width:0%"></i></div><input class="mini-input" id="sleep-input" type="number" min="0" max="14" step="0.5" placeholder="Hours slept, e.g. 6.5" aria-label="Hours slept last night"></div>
-<div class="stat"><h3>Movement today</h3><div class="big" id="move-title" style="font-size:20px">Check your day</div><p class="sub" id="move-sub">See the Routine tab for today&rsquo;s plan</p><div class="bar mint"><i id="move-bar" style="width:0%"></i></div><button class="chip-btn pink" id="move-done-btn">Mark done</button></div>
+<div class="stat"><h3>Sleep last night</h3><div class="big"><span id="sleep-hrs">–</span> <small>hrs</small></div><p class="sub">Goal 7.5 hrs · asleep 10:30 PM, up 5:58 AM</p><div class="bar purple"><i id="sleep-bar" style="width:0%"></i></div><input class="mini-input" id="sleep-input" type="number" min="0" max="14" step="0.5" placeholder="Hours slept, e.g. 6.5" aria-label="Hours slept last night"></div>
+<div class="stat"><h3>Movement today</h3><div class="big" id="move-title" style="font-size:19px">Check your day</div><p class="sub" id="move-sub">See Routine for today’s plan</p><div class="bar mint"><i id="move-bar" style="width:0%"></i></div><button class="chip-btn pink" id="move-done-btn">Mark done</button></div>
 </div>
-<div class="card" style="margin-top:14px"><h2>Recommendation</h2><p id="reco-main" style="font-size:17px;font-weight:600;color:var(--ink)">Log your first meal and your recommendation will update from your calories, protein, water, steps and sleep.</p><ul class="reco-list" id="reco-list"></ul></div>
+<div class="card" style="margin-top:18px"><h2>A gentle nudge</h2><p id="reco-main" style="font-size:15.5px;font-weight:500;color:var(--ink);line-height:1.55">Save your first meal and this will update from your rough calories, water, steps and sleep.</p><ul class="reco-list" id="reco-list"></ul></div>
 <div class="card"><h2>Daily habits</h2><p class="hint">Tap the circle when done.</p><ul class="habits" id="habit-list"></ul></div>
 </section>
 
-<!-- FOOD PANEL -->
+<!-- FOOD / BOARD PANEL -->
 <section class="view-panel" id="panel-food">
 <div class="card" aria-label="Food log">
-<h2>Food log</h2>
-<p class="hint">You are logging for <strong id="log-day-tag">Today</strong>. Tap a different day on the Calendar to change it.</p>
+<div class="board-head"><div><h2>Your board</h2><p class="hint" style="margin-bottom:0">For <strong id="log-day-tag" style="color:var(--ink)">Today</strong> · newest first</p></div></div>
+
 <div class="capture-row">
-<label class="capture-btn" for="photo-camera" style="display:grid;place-items:center;text-align:center">Take a food photo</label>
-<label class="capture-btn alt" for="photo-gallery" style="display:grid;place-items:center;text-align:center">Upload from gallery</label>
+<label class="capture-btn" for="photo-camera">📸 &nbsp;Snap food</label>
+<label class="capture-btn alt" for="photo-gallery">Add photo</label>
 </div>
+<p class="snap-note"><b>Snap, keep, done.</b> Nothing is required.</p>
 <input type="file" id="photo-camera" accept="image/*" capture="environment">
 <input type="file" id="photo-gallery" accept="image/*">
-<p class="hint" id="photo-help">Take a photo or pick one from your gallery. You will preview it, then confirm the food name and calories before it saves.</p>
-<div id="photo-preview-wrap" style="display:none"><div class="polaroid"><img id="photo-preview" alt="Your food photo preview"><p id="photo-preview-cap">Check this is the right photo</p></div></div>
+<p class="hint" id="photo-help" style="text-align:center;margin-top:8px">Take a photo or pick one. Preview it below, add a name only if you want.</p>
+
+<div id="photo-preview-wrap" style="display:none"><div class="cutout-preview"><div class="cutout-frame"><img id="photo-preview" alt="Your food photo preview"><p id="photo-preview-cap">Looking good — tap Keep below</p></div></div></div>
+
 <div class="food-form">
-<div><label class="flabel" for="food-select">Confirm: what is this food?</label><select class="mini-input" id="food-select"></select></div>
+<div><label class="flabel" for="food-name-input">Name <span>· optional</span></label><input class="mini-input" id="food-name-input" type="text" placeholder="e.g. Tinola, or leave blank" autocomplete="off"></div>
+<div><label class="flabel" for="food-note-input">Note <span>· optional, place, who you were with, how it felt</span></label><input class="mini-input" id="food-note-input" type="text" placeholder="Optional note…" autocomplete="off"></div>
+<div class="row2">
+<div><label class="flabel" for="food-select">Closest food <span>· for rough kcal</span></label><select class="mini-input" id="food-select"></select></div>
 <div><label class="flabel" for="portion-input">Portion</label><input class="mini-input" id="portion-input" type="number" min="0.25" max="5" step="0.25" value="1"></div>
 </div>
-<p style="font-size:17px;font-weight:700;color:var(--ink);margin:12px 0 0">Calories to save: <span id="kcal-preview">0 kcal</span> <span style="color:var(--muted);font-weight:500">(estimated, check before saving)</span></p>
-<div class="quick-row"><span>Quick add Filipino favourites:</span>
+</div>
+<p class="kcal-line">Rough calories: <span id="kcal-preview">0 kcal</span> <span>· just a guide</span></p>
+<div class="quick-row"><span>Quick saves</span>
 <button class="chip-btn pink" data-quick="egg">Egg</button>
-<button class="chip-btn pink" data-quick="rice">Rice 1 cup</button>
+<button class="chip-btn pink" data-quick="rice">Rice</button>
 <button class="chip-btn pink" data-quick="tinola">Tinola</button>
 <button class="chip-btn pink" data-quick="sinigang">Sinigang</button>
-<button class="chip-btn pink" data-quick="adobo">Chicken adobo</button>
+<button class="chip-btn pink" data-quick="adobo">Adobo</button>
 <button class="chip-btn" data-quick="banana">Banana</button>
 </div>
-<button class="add-btn" id="add-food-btn">Save this food to this day</button>
-<div id="food-empty" class="empty">Nothing logged for this day yet. Add your first meal above.</div>
-<ul class="food-list" id="food-list"></ul>
-<div class="totals"><div class="t"><strong id="total-kcal">0</strong><span>Calories</span></div><div class="t"><strong id="total-protein">0 g</strong><span>Protein</span></div><div class="t"><strong id="total-meals">0</strong><span>Meals</span></div></div>
+<button class="add-btn" id="add-food-btn">Keep this save</button>
+
+<div class="board" id="board-section">
+<div class="board-label"><span>This day’s saves</span><span id="board-count">0 saves</span></div>
+<div id="food-empty" class="empty"><b>Nothing here yet</b>Snap your first food for this day.<br>It’ll appear here as a little cut-out.</div>
+<div class="board-grid" id="food-list"></div>
+<div class="totals"><div class="t"><strong id="total-kcal">~0</strong><span>Rough kcal</span></div><div class="t"><strong id="total-protein">0 g</strong><span>Protein</span></div><div class="t"><strong id="total-meals">0</strong><span>Saves</span></div></div>
+</div>
 </div>
 </section>
 
 <!-- ROUTINE PANEL -->
 <section class="view-panel" id="panel-routine">
 <div class="card" aria-label="Today's routine">
-<h2>Today&rsquo;s routine</h2>
-<p class="hint" id="routine-hint">Tap a row to see details. Tap the small circle to mark it done.</p>
+<h2>Today’s routine</h2>
+<p class="hint" id="routine-hint">One row at a time. Tap a row for detail, tap the circle to check it off.</p>
 <div class="badges"><span class="badge2" id="routine-type">Work day</span><span class="badge2" id="routine-clock">--:--</span><span class="badge2" id="routine-progress">0 done</span></div>
 <div class="now-banner"><strong id="routine-now-title">Loading your day…</strong><br><span id="routine-now-sub"></span></div>
 <ol class="routine-list" id="routine-list"></ol>
 <p class="hint" style="margin-top:12px" id="routine-foot"></p>
 </div>
+<div class="section-divider"></div>
 <div class="card"><h2>Your 2-week home plan</h2><p class="hint">20 to 25 minutes, no gym. Week 2, add 2 reps per move.</p><div class="week-strip" id="week-strip"></div>
-<div class="workout-box"><h3>Workout A, Mon and Fri</h3><ul><li>Squats <span>10–12 reps</span></li><li>Glute bridge <span>12 reps</span></li><li>Incline push-up <span>8–10 reps</span></li><li>Dead bug <span>8 each side</span></li><li>Plank <span>20–30 sec</span></li></ul></div>
-<div class="workout-box"><h3>Workout B, Wednesday</h3><ul><li>Reverse lunge <span>8 each leg</span></li><li>Squat to calf raise <span>10 reps</span></li><li>Bird dog <span>8 each side</span></li><li>Side plank <span>20 sec each</span></li><li>Glute bridge hold <span>30 sec</span></li></ul></div>
+<div class="workout-box"><h3>Workout A · Mon &amp; Fri</h3><ul><li>Squats <span>10–12 reps</span></li><li>Glute bridge <span>12 reps</span></li><li>Incline push-up <span>8–10 reps</span></li><li>Dead bug <span>8 each side</span></li><li>Plank <span>20–30 sec</span></li></ul></div>
+<div class="workout-box"><h3>Workout B · Wednesday</h3><ul><li>Reverse lunge <span>8 each leg</span></li><li>Squat to calf raise <span>10 reps</span></li><li>Bird dog <span>8 each side</span></li><li>Side plank <span>20 sec each</span></li><li>Glute bridge hold <span>30 sec</span></li></ul></div>
 <p class="hint" style="margin-top:10px">Other days are walk days. Sunday is full rest.</p></div>
 <div class="card"><h2>Early sleep plan</h2><p class="hint">Shift 15 minutes earlier every 2 days until you are asleep by 10:30 PM.</p>
 <ol class="sleep-steps"><li><b>1–2</b> In bed 11:00 PM, asleep 11:15 PM</li><li><b>3–4</b> In bed 10:45 PM, asleep 11:00 PM</li><li><b>5–6</b> In bed 10:30 PM, asleep 10:45 PM</li><li><b>7+</b> In bed 10:15 PM, asleep 10:30 PM</li></ol>
 <p class="hint" style="margin-top:10px">Height 156 cm, weight 49.15 kg, BMI 20.2 (healthy). Goal is toning, about 1,650 kcal a day with protein at every meal.</p></div>
 </section>
-<footer>Made for Phoebe. Log honestly, move a little every day, sleep early.<br>Calorie values are estimates based on the food and portion you confirm.</footer>
+<footer>For Phoebe · a little board of your days.<br>Rough calories are estimates from the food you pick.</footer>
 </div></div>
+
 <script>
 (function(){
 "use strict";
@@ -354,6 +453,7 @@ function foodById(id){for(var i=0;i<FOODS.length;i++)if(FOODS[i].id===id)return 
 function prettyDate(key){var p=key.split("-"),d=new Date(+p[0],+p[1]-1,+p[2]);return d.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"})}
 function planFor(date){var dow=date.getDay();if(dow===1||dow===5)return{type:"wo",label:"Workout A"};if(dow===3)return{type:"wo",label:"Workout B"};if(dow===0)return{type:"rest",label:"Rest day"};return{type:"walk",label:"30-min walk"}}
 function totalsFor(key){var st=dayState(key),kcal=0,protein=0;st.foods.forEach(function(f){kcal+=f.kcal;protein+=f.protein});return{kcal:kcal,protein:protein,meals:st.foods.length}}
+function sortedFoods(key){var st=dayState(key);return st.foods.slice().sort(function(a,b){return (b.timeSort||0)-(a.timeSort||0)})}
 /* nav */
 function switchPanel(name){document.querySelectorAll(".view-panel").forEach(function(p){p.classList.remove("active")});var el=$("panel-"+name);if(el)el.classList.add("active");document.querySelectorAll("[data-nav]").forEach(function(b){b.classList.toggle("active",b.getAttribute("data-nav")===name)});window.scrollTo({top:0,behavior:"smooth"})}
 document.querySelectorAll("[data-nav]").forEach(function(b){b.addEventListener("click",function(){switchPanel(b.getAttribute("data-nav"))})});
@@ -361,16 +461,32 @@ $("goto-food-btn").addEventListener("click",function(){switchPanel("food")});
 $("goto-routine-btn").addEventListener("click",function(){switchPanel("routine")});
 $("today-label").textContent=today.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"});
 /* food select */
-var sel=$("food-select");FOODS.forEach(function(f){var o=document.createElement("option");o.value=f.id;o.textContent=f.emoji+"  "+f.name+" · "+f.kcal+" kcal";sel.appendChild(o)});sel.value="chicken";
-function updateKcalPreview(){var f=foodById(sel.value);var portion=parseFloat($("portion-input").value);if(isNaN(portion)||portion<=0)portion=1;$("kcal-preview").textContent=Math.round(f.kcal*portion)+" kcal · "+Math.round(f.protein*portion)+" g protein"}
+var sel=$("food-select");FOODS.forEach(function(f){var o=document.createElement("option");o.value=f.id;o.textContent=f.emoji+"  "+f.name+" · ~"+f.kcal+" kcal";sel.appendChild(o)});sel.value="chicken";
+function updateKcalPreview(){var f=foodById(sel.value);var portion=parseFloat($("portion-input").value);if(isNaN(portion)||portion<=0)portion=1;$("kcal-preview").textContent="~"+Math.round(f.kcal*portion)+" kcal · "+Math.round(f.protein*portion)+" g protein"}
 sel.addEventListener("change",updateKcalPreview);$("portion-input").addEventListener("input",updateKcalPreview);updateKcalPreview();
-/* photo capture + gallery */
-function handlePhoto(file){if(!file)return;if(pendingPhoto)URL.revokeObjectURL(pendingPhoto);pendingPhoto=URL.createObjectURL(file);$("photo-preview").src=pendingPhoto;$("photo-preview-wrap").style.display="block";$("photo-help").textContent="Photo ready. Now confirm the food name and portion below, check the calories, then tap Save this food to this day.";$("photo-preview-cap").textContent="Preview, tap Save below to add it"}
+/* photo */
+function handlePhoto(file){if(!file)return;if(pendingPhoto)URL.revokeObjectURL(pendingPhoto);pendingPhoto=URL.createObjectURL(file);$("photo-preview").src=pendingPhoto;$("photo-preview-wrap").style.display="block";$("photo-help").textContent="Photo ready. Add a name if you like, or just tap Keep — nothing is required.";$("photo-preview-cap").textContent="Your cut-out preview · tap Keep below"}
 $("photo-camera").addEventListener("change",function(e){handlePhoto(e.target.files&&e.target.files[0])});
 $("photo-gallery").addEventListener("change",function(e){handlePhoto(e.target.files&&e.target.files[0])});
-function addFood(foodId,portion){var f=foodById(foodId);var now=new Date();var st=dayState(selectedKey);st.foods.push({foodId:f.id,name:f.name,emoji:f.emoji,portion:portion,kcal:Math.round(f.kcal*portion),protein:Math.round(f.protein*portion),photo:pendingPhoto,time:fmtTime(now),timeSort:now.getTime()});pendingPhoto=null;$("photo-preview-wrap").style.display="none";$("photo-camera").value="";$("photo-gallery").value="";$("photo-help").textContent="Take a photo or pick one from your gallery. You will preview it, then confirm the food name and calories before it saves.";renderAll()}
-$("add-food-btn").addEventListener("click",function(){var portion=parseFloat($("portion-input").value);if(isNaN(portion)||portion<=0)portion=1;if(portion>5)portion=5;addFood(sel.value,portion)});
-document.querySelectorAll("[data-quick]").forEach(function(btn){btn.addEventListener("click",function(){pendingPhoto=null;addFood(btn.getAttribute("data-quick"),1)})});
+function addFood(foodId,portion,opts){
+  opts=opts||{};
+  var f=foodById(foodId);
+  var now=new Date();
+  var customName=(opts.name||"").trim();
+  var note=(opts.note||"").trim();
+  var displayName=customName||f.name;
+  var st=dayState(selectedKey);
+  var entry={id:Date.now()+"-"+Math.random().toString(36).slice(2,7),foodId:f.id,name:displayName,baseName:f.name,note:note,emoji:f.emoji,portion:portion,kcal:Math.round(f.kcal*portion),protein:Math.round(f.protein*portion),photo:pendingPhoto,time:fmtTime(now),timeSort:now.getTime()};
+  st.foods.push(entry);
+  pendingPhoto=null;
+  $("photo-preview-wrap").style.display="none";
+  $("photo-camera").value="";$("photo-gallery").value="";
+  $("food-name-input").value="";$("food-note-input").value="";
+  $("photo-help").textContent="Take a photo or pick one. Preview it below, add a name only if you want.";
+  renderAll();
+}
+$("add-food-btn").addEventListener("click",function(){var portion=parseFloat($("portion-input").value);if(isNaN(portion)||portion<=0)portion=1;if(portion>5)portion=5;addFood(sel.value,portion,{name:$("food-name-input").value,note:$("food-note-input").value})});
+document.querySelectorAll("[data-quick]").forEach(function(btn){btn.addEventListener("click",function(){addFood(btn.getAttribute("data-quick"),1,{})})});
 /* water steps sleep move - today */
 document.querySelectorAll("[data-water]").forEach(function(btn){btn.addEventListener("click",function(){var st=dayState(todayKey);st.water=Math.max(0,Math.min(4000,st.water+parseInt(btn.getAttribute("data-water"),10)));renderAll()})});
 document.querySelectorAll("[data-steps-add]").forEach(function(btn){btn.addEventListener("click",function(){var st=dayState(todayKey);st.steps=Math.max(0,Math.min(60000,st.steps+parseInt(btn.getAttribute("data-steps-add"),10)));renderAll()})});
@@ -385,21 +501,109 @@ $("sel-water-btn").addEventListener("click",function(){var st=dayState(selectedK
 var habitList=$("habit-list");HABITS.forEach(function(h){var li=document.createElement("li");li.id="habit-"+h.id;li.innerHTML='<button class="habit-toggle" aria-label="Mark done">✓</button><div><strong></strong><span></span></div>';li.querySelector("strong").textContent=h.label;li.querySelector("span").textContent=h.sub;li.querySelector("button").addEventListener("click",function(){var st=dayState(todayKey);st.habits[h.id]=!st.habits[h.id];renderHabits();renderReco()});habitList.appendChild(li)});
 function renderHabits(){var st=dayState(todayKey);HABITS.forEach(function(h){var li=$("habit-"+h.id);li.querySelector("button").classList.toggle("done",!!st.habits[h.id])})}
 function renderTodayStats(){var st=dayState(todayKey),t=totalsFor(todayKey);var pct=Math.min(100,t.kcal/GOAL_KCAL*100);$("ring-fg").style.strokeDashoffset=(339.3*(1-pct/100)).toFixed(1);$("ring-kcal").textContent=fmt(t.kcal);$("ring-left").textContent=fmt(Math.max(0,GOAL_KCAL-t.kcal));$("w-kcal").textContent=fmt(t.kcal);$("w-bar").style.width=pct+"%";$("w-water").textContent=fmt(st.water);$("w-steps").textContent=fmt(st.steps);$("water-ml").textContent=fmt(st.water);$("water-bar").style.width=Math.min(100,st.water/GOAL_WATER*100)+"%";$("steps-num").textContent=fmt(st.steps);$("steps-bar").style.width=Math.min(100,st.steps/GOAL_STEPS*100)+"%";if(document.activeElement!==$("steps-input"))$("steps-input").value=st.steps?st.steps:"";$("sleep-hrs").textContent=(st.sleep===null?"–":st.sleep);$("sleep-bar").style.width=(st.sleep===null?0:Math.min(100,st.sleep/GOAL_SLEEP*100))+"%";if(document.activeElement!==$("sleep-input")&&st.sleep!==null)$("sleep-input").value=st.sleep;var plan=planFor(today);$("move-title").textContent=st.moveDone?"Done for today":(plan.type==="rest"?"Rest day, enjoy it":plan.label+" today");$("move-sub").textContent=st.moveDone?"Nice work. Recovery and sleep tonight do the rest.":(plan.type==="wo"?"20 to 25 mins at home, see Routine tab":plan.type==="walk"?"A relaxed 30-minute walk":"Stretch, hydrate, get to bed early");$("move-bar").style.width=st.moveDone?"100%":(plan.type==="rest"?"100%":"8%");$("move-done-btn").textContent=st.moveDone?"Done (tap to undo)":"Mark done"}
-function foodItemHTML(f,idx,showDelete){return null}
-function renderFoodList(){var st=dayState(selectedKey),t=totalsFor(selectedKey);$("log-day-tag").textContent=(selectedKey===todayKey?"Today, ":"")+prettyDate(selectedKey);var list=$("food-list");list.innerHTML="";$("food-empty").style.display=st.foods.length?"none":"block";var sorted=st.foods.slice();st.foods.forEach(function(f,idx){var li=document.createElement("li");li.className="food-item";var pol=document.createElement("div");pol.className="food-polaroid";if(f.photo){var img=document.createElement("img");img.src=f.photo;img.alt="Photo of "+f.name;pol.appendChild(img)}else{var s=document.createElement("span");s.className="noimg";s.textContent=f.emoji;pol.appendChild(s)}var meta=document.createElement("div");meta.className="meta";meta.innerHTML="<strong></strong><span class='ftime2'></span><span></span>";meta.querySelector("strong").textContent=f.name;meta.querySelector(".ftime2").textContent=f.time?("Logged at "+f.time):"";meta.querySelectorAll("span")[1].textContent="Portion × "+f.portion+" · "+f.protein+" g protein";var kcal=document.createElement("div");kcal.className="kcal";kcal.innerHTML=fmt(f.kcal)+" kcal<small>estimated</small>";var del=document.createElement("button");del.className="del-btn";del.textContent="×";del.setAttribute("aria-label","Remove "+f.name);del.addEventListener("click",function(){dayState(selectedKey).foods.splice(idx,1);renderAll()});li.appendChild(pol);li.appendChild(meta);li.appendChild(kcal);li.appendChild(del);list.appendChild(li)});$("total-kcal").textContent=fmt(t.kcal);$("total-protein").textContent=t.protein+" g";$("total-meals").textContent=t.meals}
+
+function renderFoodList(){
+  var t=totalsFor(selectedKey);
+  $("log-day-tag").textContent=(selectedKey===todayKey?"Today · ":"")+prettyDate(selectedKey);
+  var grid=$("food-list"); grid.innerHTML="";
+  var sorted=sortedFoods(selectedKey);
+  $("food-empty").style.display=sorted.length?"none":"block";
+  $("board-count").textContent=sorted.length+(sorted.length===1?" save":" saves");
+  sorted.forEach(function(f){
+    var card=document.createElement("article"); card.className="save-card";
+    var photoWrap=document.createElement("div"); photoWrap.className="save-photo";
+    if(f.photo){var img=document.createElement("img"); img.src=f.photo; img.alt="Photo of "+f.name; photoWrap.appendChild(img)} else {var s=document.createElement("span"); s.className="noimg"; s.textContent=f.emoji; photoWrap.appendChild(s)}
+    var del=document.createElement("button"); del.className="del-btn"; del.textContent="×"; del.setAttribute("aria-label","Remove "+f.name);
+    del.addEventListener("click",function(){var st=dayState(selectedKey); st.foods=st.foods.filter(function(x){return x.id!==f.id}); renderAll()});
+    photoWrap.appendChild(del);
+    var meta=document.createElement("div"); meta.className="save-meta";
+    var timeEl=document.createElement("span"); timeEl.className="stime"; timeEl.textContent=f.time||"";
+    var nameEl=document.createElement("strong"); nameEl.textContent=f.name;
+    var kcalEl=document.createElement("span"); kcalEl.className="skcal"; kcalEl.textContent="~"+fmt(f.kcal)+" kcal"+(f.portion!==1?" · ×"+f.portion:"");
+    meta.appendChild(timeEl); meta.appendChild(nameEl);
+    if(f.note){var noteEl=document.createElement("span"); noteEl.className="snote"; noteEl.textContent=f.note; meta.appendChild(noteEl)}
+    meta.appendChild(kcalEl);
+    card.appendChild(photoWrap); card.appendChild(meta);
+    grid.appendChild(card);
+  });
+  $("total-kcal").textContent="~"+fmt(t.kcal);
+  $("total-protein").textContent=t.protein+" g";
+  $("total-meals").textContent=t.meals;
+}
 function recoItem(text){return "<li>"+text+"</li>"}
-function renderReco(){var st=dayState(todayKey),t=totalsFor(todayKey);var left=GOAL_KCAL-t.kcal;var main;if(t.meals===0)main="Start with a protein-rich first meal, like eggs with rice, or oatmeal with banana and an egg.";else if(left<0)main="You are about "+fmt(-left)+" kcal over today. No guilt, keep the next meal light and take a walk.";else if(left<350)main="You are close to your target with "+fmt(left)+" kcal left. A light dinner lands you right on it.";else if(t.protein<GOAL_PROTEIN*0.5&&t.meals>=2)main="Calories look fine, but protein is low at "+t.protein+" g. Add a solid protein to your next meal.";else main="Nice pace. You have "+fmt(left)+" kcal left and "+t.protein+" g of protein so far.";$("reco-main").textContent=main;var items=[];items.push(recoItem(t.protein<GOAL_PROTEIN?("Protein: "+t.protein+" g of about "+GOAL_PROTEIN+" g. Easy adds: an egg, tofu, or grilled chicken."):("Protein goal hit at "+t.protein+" g.")));items.push(recoItem(st.water<GOAL_WATER?("Water: "+fmt(st.water)+" ml of 1,750 ml. Have a glass now."):("Water goal reached.")));items.push(recoItem(st.steps<GOAL_STEPS?("Steps: "+fmt(st.steps)+" of 5,000. Working from home makes this tricky, and that is okay. A 5-minute march in place or a walk around the house during a call all counts."):("Steps goal reached at "+fmt(st.steps)+". Great work from home.")));if(st.sleep===null)items.push(recoItem("Log last night's sleep above. Under 6 hours usually means stronger cravings today."));else if(st.sleep<6)items.push(recoItem("Only "+st.sleep+" hrs last night. Protect tonight: wind down at 10:00 PM, in bed by 10:15 PM."));else items.push(recoItem(st.sleep+" hrs of sleep. Good recovery."));$("reco-list").innerHTML=items.join("")}
-/* routine - clean mobile */
+function renderReco(){var st=dayState(todayKey),t=totalsFor(todayKey);var left=GOAL_KCAL-t.kcal;var main;if(t.meals===0)main="Start with a protein-rich first meal, like eggs with rice, or oatmeal with banana and an egg.";else if(left<0)main="You are about "+fmt(-left)+" kcal over today, roughly. No guilt — keep the next meal light and take a walk.";else if(left<350)main="You are close to your target with about "+fmt(left)+" kcal left. A light dinner lands you right on it.";else if(t.protein<GOAL_PROTEIN*0.5&&t.meals>=2)main="Rough calories look fine, but protein is low at "+t.protein+" g. Add a solid protein to your next meal.";else main="Nice pace. You have about "+fmt(left)+" kcal left and "+t.protein+" g of protein so far.";$("reco-main").textContent=main;var items=[];items.push(recoItem(t.protein<GOAL_PROTEIN?("Protein: "+t.protein+" g of about "+GOAL_PROTEIN+" g. Easy adds: an egg, tofu, or grilled chicken."):("Protein goal hit at "+t.protein+" g.")));items.push(recoItem(st.water<GOAL_WATER?("Water: "+fmt(st.water)+" ml of 1,750 ml. Have a glass now."):("Water goal reached.")));items.push(recoItem(st.steps<GOAL_STEPS?("Steps: "+fmt(st.steps)+" of 5,000. Working from home makes this tricky, and that is okay. A 5-minute march in place counts."):("Steps goal reached at "+fmt(st.steps)+". Great work from home.")));if(st.sleep===null)items.push(recoItem("Log last night's sleep above. Under 6 hours usually means stronger cravings today."));else if(st.sleep<6)items.push(recoItem("Only "+st.sleep+" hrs last night. Protect tonight: wind down at 10:00 PM, in bed by 10:15 PM."));else items.push(recoItem(st.sleep+" hrs of sleep. Good recovery."));$("reco-list").innerHTML=items.join("")}
+/* routine */
 function fmtClock(mins){var h24=Math.floor(mins/60)%24,m=mins%60;var ap=h24>=12?"PM":"AM";var h=h24%12;if(h===0)h=12;return h+":"+String(m).padStart(2,"0")+" "+ap}
 function routineFor(date){var dow=date.getDay();var isWork=dow>=2&&dow<=6;if(!isWork){return{isWork:false,blocks:[{id:"wake",start:420,end:480,short:"Wake up",title:"Wake up",desc:"Sleep in a little, but not too late, so Monday night sleep stays easy."},{id:"morning",start:480,end:660,short:"Slow morning",title:"Slow morning",desc:"Slow walk, good breakfast, rest."},{id:"yours",start:660,end:1290,short:"Free day",title:"The rest of the day is yours",desc:"No work today. Rest and recharge."},{id:"wind",start:1290,end:1335,short:"Wind-down",title:"Wind-down starts",desc:"Dim lights, phone on do not disturb."},{id:"bed",start:1335,end:1350,short:"In bed",title:"In bed",desc:"Keep the same bedtime so Tuesday does not hurt."},{id:"sleep",start:1350,end:1440,short:"Sleep",title:"Sleep",desc:"Asleep by 10:30 PM, up at 7:00 AM."}]}}var workoutDay=(dow===1||dow===3||dow===5);return{isWork:true,blocks:[{id:"wake",start:358,end:360,short:"Wake up",title:"Wake up",desc:"Sunlight and a big glass of water."},{id:"breakfast",start:360,end:390,short:"Breakfast",title:"Breakfast with protein",desc:"Eggs, tuna or oatmeal with protein, then get ready."},{id:"mainwork",start:390,end:840,short:"Main work",title:"Main work",desc:"Main shift. Lunch 12:00 to 12:30 PM, plus a 15 minute walk after lunch."},{id:"break",start:840,end:870,short:"Break",title:"Proper break",desc:"Snack and stretch, step away from the screen."},{id:"flexi1",start:870,end:990,short:"Flexi work 1",title:"Flexi work, first 2 hours",desc:"First half of your flexible hours. Stop at 4:30 PM."},{id:"move",start:990,end:1020,short:workoutDay?"Workout":"Walk",title:workoutDay?"Workout time":"Walk time",desc:workoutDay?"Home workout from your plan (Mon, Wed, Fri).":"Just a walk today, fresh air and steps count. Workouts are Mon, Wed, Fri."},{id:"reset",start:1020,end:1050,short:"Reset",title:"Reset break",desc:"Shower, snack, breathe."},{id:"flexi2",start:1050,end:1170,short:"Flexi work 2",title:"Flexi work, last 2 hours",desc:"Last work of the day. Done by 7:30 PM."},{id:"dinner",start:1170,end:1200,short:"Dinner",title:"Dinner + short walk",desc:"Proper dinner, then a short walk."},{id:"free",start:1200,end:1290,short:"Free time",title:"Free time",desc:"Your projects and chill time. Work is over."},{id:"wind",start:1290,end:1335,short:"Wind-down",title:"Wind-down starts",desc:"No work, dim lights, warm shower."},{id:"bed",start:1335,end:1350,short:"In bed",title:"In bed",desc:"In bed by 10:15 PM, asleep by 10:30 PM."},{id:"sleep",start:1350,end:1440,short:"Sleep",title:"Sleep",desc:"7.5 hours, 10:30 PM to 5:58 AM."}]}}
-function renderRoutine(){var now=new Date();var nowMin=now.getHours()*60+now.getMinutes();var routine=routineFor(today);var st=dayState(todayKey);var blocks=routine.blocks;$("routine-type").textContent=routine.isWork?"Work day, Tue–Sat":"Day off, Sun–Mon";$("routine-clock").textContent=now.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});$("routine-foot").textContent=routine.isWork?"Main work 6:30 AM to 2:00 PM plus 4 hours flexi, movement at 4:30 PM, sleep protected at the end.":"Keeping a 10:30 PM bedtime on days off makes work-day wake-ups easier.";var nowIdx=-1;for(var i=0;i<blocks.length;i++){if(nowMin>=blocks[i].start&&nowMin<blocks[i].end){nowIdx=i;break}}var nowBlock=nowIdx>=0?blocks[nowIdx]:blocks[blocks.length-1];$("routine-now-title").textContent="Right now: "+nowBlock.title;$("routine-now-sub").textContent=nowIdx>=0?("Until "+fmtClock(nowBlock.end)):"Rest up for tomorrow.";var list=$("routine-list");list.innerHTML="";var doneCount=0;blocks.forEach(function(b,idx){var done=!!st.routineDone[b.id];if(done)doneCount++;var li=document.createElement("li");li.className="routine-item"+(done?" is-done":"")+(((nowIdx>=0&&idx===nowIdx)||(nowIdx<0&&b.id==="sleep"))?" is-now":"");var row=document.createElement("button");row.className="routine-row";row.setAttribute("aria-expanded","false");var time=document.createElement("span");time.className="r-time";time.textContent=fmtClock(b.start);var title=document.createElement("span");title.className="r-title";title.innerHTML="";title.textContent=b.short;if((nowIdx>=0&&idx===nowIdx)||(nowIdx<0&&b.id==="sleep")){var pill=document.createElement("span");pill.className="now-pill";pill.textContent="Now";title.appendChild(pill)}var check=document.createElement("span");check.className="r-check";check.textContent="✓";row.appendChild(time);row.appendChild(title);row.appendChild(check);var detail=document.createElement("div");detail.className="routine-detail";detail.textContent=b.desc+" ("+fmtClock(b.start)+" to "+fmtClock(b.end)+")";row.addEventListener("click",function(e){li.classList.toggle("open");row.setAttribute("aria-expanded",li.classList.contains("open")?"true":"false")});check.addEventListener("click",function(e){e.stopPropagation();var s=dayState(todayKey);s.routineDone[b.id]=!s.routineDone[b.id];renderRoutine()});li.appendChild(row);li.appendChild(detail);list.appendChild(li)});$("routine-progress").textContent=doneCount+" of "+blocks.length+" done"}
-/* calendar */
+function renderRoutine(){var now=new Date();var nowMin=now.getHours()*60+now.getMinutes();var routine=routineFor(today);var st=dayState(todayKey);var blocks=routine.blocks;$("routine-type").textContent=routine.isWork?"Work day · Tue–Sat":"Day off · Sun–Mon";$("routine-clock").textContent=now.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});$("routine-foot").textContent=routine.isWork?"Main work 6:30 AM to 2:00 PM plus 4 hours flexi, movement at 4:30 PM, sleep protected at the end.":"Keeping a 10:30 PM bedtime on days off makes work-day wake-ups easier.";var nowIdx=-1;for(var i=0;i<blocks.length;i++){if(nowMin>=blocks[i].start&&nowMin<blocks[i].end){nowIdx=i;break}}var nowBlock=nowIdx>=0?blocks[nowIdx]:blocks[blocks.length-1];$("routine-now-title").textContent="Right now: "+nowBlock.title;$("routine-now-sub").textContent=nowIdx>=0?("Until "+fmtClock(nowBlock.end)):"Rest up for tomorrow.";var list=$("routine-list");list.innerHTML="";var doneCount=0;blocks.forEach(function(b,idx){var done=!!st.routineDone[b.id];if(done)doneCount++;var li=document.createElement("li");li.className="routine-item"+(done?" is-done":"")+(((nowIdx>=0&&idx===nowIdx)||(nowIdx<0&&b.id==="sleep"))?" is-now":"");var row=document.createElement("button");row.className="routine-row";row.setAttribute("aria-expanded","false");var time=document.createElement("span");time.className="r-time";time.textContent=fmtClock(b.start);var title=document.createElement("span");title.className="r-title";title.textContent=b.short;if((nowIdx>=0&&idx===nowIdx)||(nowIdx<0&&b.id==="sleep")){var pill=document.createElement("span");pill.className="now-pill";pill.textContent="Now";title.appendChild(pill)}var check=document.createElement("span");check.className="r-check";check.textContent="✓";row.appendChild(time);row.appendChild(title);row.appendChild(check);var detail=document.createElement("div");detail.className="routine-detail";detail.textContent=b.desc+" ("+fmtClock(b.start)+" to "+fmtClock(b.end)+")";row.addEventListener("click",function(e){li.classList.toggle("open");row.setAttribute("aria-expanded",li.classList.contains("open")?"true":"false")});check.addEventListener("click",function(e){e.stopPropagation();var s=dayState(todayKey);s.routineDone[b.id]=!s.routineDone[b.id];renderRoutine()});li.appendChild(row);li.appendChild(detail);list.appendChild(li)});$("routine-progress").textContent=doneCount+" of "+blocks.length+" done"}
+/* calendar - each day wears its top save */
 var MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];var DOWS=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-function renderCalendar(){$("cal-title").textContent=MONTHS[calCursor.getMonth()]+" "+calCursor.getFullYear();var grid=$("cal-grid");grid.innerHTML="";DOWS.forEach(function(d){var el=document.createElement("div");el.className="cal-dow";el.textContent=d;grid.appendChild(el)});var year=calCursor.getFullYear(),month=calCursor.getMonth();var first=new Date(year,month,1);var startDay=first.getDay();var daysInMonth=new Date(year,month+1,0).getDate();var daysInPrev=new Date(year,month,0).getDate();for(var i=0;i<42;i++){var dayNum,dateObj,dim=false;if(i<startDay){dayNum=daysInPrev-startDay+1+i;dateObj=new Date(year,month-1,dayNum);dim=true}else if(i>=startDay+daysInMonth){dayNum=i-startDay-daysInMonth+1;dateObj=new Date(year,month+1,dayNum);dim=true}else{dayNum=i-startDay+1;dateObj=new Date(year,month,dayNum)}var key=keyOf(dateObj);var st=days[key];var plan=planFor(dateObj);var btn=document.createElement("button");btn.className="cal-day"+(dim?" dim":"")+(key===todayKey?" today":"")+(key===selectedKey?" selected":"");btn.setAttribute("aria-label",prettyDate(key));var dots="";if(st&&(st.foods.length||st.moveDone||(st.sleep!==null&&st.sleep>=7))){dots='<span class="dots">'+(st.foods.length?"<i></i>":"")+(st.moveDone?'<i class="b"></i>':"")+(st.sleep!==null&&st.sleep>=7?'<i class="v"></i>':"")+"</span>"}else{dots='<span class="dots"></span>'}var firstTime="";if(st&&st.foods.length&&st.foods[0].time){firstTime='<span class="ftime">'+st.foods[0].time+'</span>'}btn.innerHTML="<span>"+dayNum+"</span>"+dots+firstTime+'<span class="plan">'+(plan.type==="wo"?"Workout":plan.type==="walk"?"Walk":"Rest")+"</span>";(function(k,dObj){btn.addEventListener("click",function(){selectedKey=k;if(dObj.getMonth()!==calCursor.getMonth()||dObj.getFullYear()!==calCursor.getFullYear()){calCursor=new Date(dObj.getFullYear(),dObj.getMonth(),1)}renderAll();var det=document.querySelector(".sel-banner");if(det)det.scrollIntoView({behavior:"smooth",block:"nearest"})})})(key,dateObj);grid.appendChild(btn);if(i>=startDay+daysInMonth&&(i+1)%7===0)break}}
+function renderCalendar(){
+  $("cal-title").textContent=MONTHS[calCursor.getMonth()]+" "+calCursor.getFullYear();
+  var grid=$("cal-grid"); grid.innerHTML="";
+  DOWS.forEach(function(d){var el=document.createElement("div");el.className="cal-dow";el.textContent=d;grid.appendChild(el)});
+  var year=calCursor.getFullYear(),month=calCursor.getMonth();
+  var first=new Date(year,month,1); var startDay=first.getDay(); var daysInMonth=new Date(year,month+1,0).getDate(); var daysInPrev=new Date(year,month,0).getDate();
+  for(var i=0;i<42;i++){
+    var dayNum,dateObj,dim=false;
+    if(i<startDay){dayNum=daysInPrev-startDay+1+i;dateObj=new Date(year,month-1,dayNum);dim=true}
+    else if(i>=startDay+daysInMonth){dayNum=i-startDay-daysInMonth+1;dateObj=new Date(year,month+1,dayNum);dim=true}
+    else{dayNum=i-startDay+1;dateObj=new Date(year,month,dayNum)}
+    var key=keyOf(dateObj); var st=days[key];
+    var btn=document.createElement("button");
+    btn.className="cal-day"+(dim?" dim":"")+(key===todayKey?" today":"")+(key===selectedKey?" selected":"");
+    btn.setAttribute("aria-label",prettyDate(key));
+    // number
+    var num=document.createElement("span"); num.className="cal-num"; num.textContent=dayNum; btn.appendChild(num);
+    // thumb - top save (newest)
+    var thumb=document.createElement("span"); thumb.className="cal-thumb";
+    var top=null;
+    if(st&&st.foods&&st.foods.length){ var sorted=st.foods.slice().sort(function(a,b){return (b.timeSort||0)-(a.timeSort||0)}); top=sorted[0]; }
+    if(top){
+      if(top.photo){ var im=document.createElement("img"); im.src=top.photo; im.alt=""; thumb.appendChild(im); }
+      else { var em=document.createElement("span"); em.className="emoji-cut"; em.textContent=top.emoji||"🍽️"; thumb.appendChild(em); }
+    } else {
+      thumb.classList.add("empty");
+    }
+    btn.appendChild(thumb);
+    if(top&&top.time){ var ft=document.createElement("span"); ft.className="ftime"; ft.textContent=top.time; btn.appendChild(ft); }
+    (function(k,dObj){btn.addEventListener("click",function(){selectedKey=k;if(dObj.getMonth()!==calCursor.getMonth()||dObj.getFullYear()!==calCursor.getFullYear()){calCursor=new Date(dObj.getFullYear(),dObj.getMonth(),1)}renderAll();var det=document.querySelector(".sel-banner");if(det)det.scrollIntoView({behavior:"smooth",block:"nearest"})})})(key,dateObj);
+    grid.appendChild(btn);
+    if(i>=startDay+daysInMonth&&(i+1)%7===0)break;
+  }
+}
 $("cal-prev").addEventListener("click",function(){calCursor=new Date(calCursor.getFullYear(),calCursor.getMonth()-1,1);renderCalendar()});
 $("cal-next").addEventListener("click",function(){calCursor=new Date(calCursor.getFullYear(),calCursor.getMonth()+1,1);renderCalendar()});
-function renderSelected(){var p=selectedKey.split("-"),d=new Date(+p[0],+p[1]-1,+p[2]);var st=dayState(selectedKey),t=totalsFor(selectedKey),plan=planFor(d);$("sel-title").textContent=prettyDate(selectedKey)+(selectedKey===todayKey?" · Today":"");$("sel-sub").textContent="Plan: "+plan.label+". Tap another day to switch.";$("sel-heading").textContent=prettyDate(selectedKey);$("sel-kcal").textContent=fmt(t.kcal);$("sel-meals").textContent=t.meals;$("sel-water").textContent=fmt(st.water);$("sel-sleep").textContent=(st.sleep===null?"–":st.sleep+" hrs");if(document.activeElement!==$("sel-steps-input"))$("sel-steps-input").value=st.steps?st.steps:"";var bits=[];bits.push("Steps: "+fmt(st.steps)+" of 5,000.");if(st.water)bits.push("Water: "+fmt(st.water)+" ml.");if(st.sleep!==null)bits.push("Sleep: "+st.sleep+" hrs.");if(st.moveDone)bits.push("Movement done.");if(t.meals)bits.push(fmt(t.kcal)+" kcal across "+t.meals+" meal"+(t.meals===1?"":"s")+".");else bits.push("No food logged yet for this day.");$("day-detail").textContent=bits.join(" ");var mini=$("sel-food-mini");if(!st.foods.length){mini.textContent="No food yet for this day."}else{mini.innerHTML="";st.foods.forEach(function(f){var row=document.createElement("div");row.style.fontSize="16px";row.style.padding="6px 0";row.style.borderBottom="1px dashed #E9D8E6";row.innerHTML="<strong></strong> <span></span>";row.querySelector("strong").textContent=(f.time?f.time+" · ":"")+f.name;row.querySelector("span").textContent=fmt(f.kcal)+" kcal";mini.appendChild(row)});var tot=document.createElement("div");tot.style.fontWeight="800";tot.style.marginTop="8px";tot.textContent="Total: "+fmt(t.kcal)+" kcal";mini.appendChild(tot)}}
-(function(){var strip=$("week-strip");var monday=new Date(today);var offset=(today.getDay()+6)%7;monday.setDate(today.getDate()-offset);var names=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];for(var i=0;i<7;i++){var d=new Date(monday);d.setDate(monday.getDate()+i);var plan=planFor(d);var cell=document.createElement("div");cell.innerHTML="<b>"+names[i]+" "+d.getDate()+"</b><span>"+(plan.type==="wo"?plan.label:plan.type==="walk"?"Walk":"Rest")+"</span>";if(keyOf(d)===todayKey)cell.style.borderColor="#D6336C";strip.appendChild(cell)}})();
+function renderSelected(){
+  var p=selectedKey.split("-"),d=new Date(+p[0],+p[1]-1,+p[2]); var st=dayState(selectedKey),t=totalsFor(selectedKey),plan=planFor(d);
+  $("sel-title").textContent=prettyDate(selectedKey)+(selectedKey===todayKey?" · Today":"");
+  $("sel-sub").textContent="Plan: "+plan.label+". Tap another day to switch.";
+  $("sel-heading").textContent=prettyDate(selectedKey);
+  $("sel-kcal").textContent="~"+fmt(t.kcal);
+  $("sel-kcal-top").textContent="~"+fmt(t.kcal);
+  $("sel-meals").textContent=t.meals;
+  $("sel-water").textContent=fmt(st.water);
+  $("sel-sleep").textContent=(st.sleep===null?"–":st.sleep+" hrs");
+  if(document.activeElement!==$("sel-steps-input"))$("sel-steps-input").value=st.steps?st.steps:"";
+  var bits=[]; bits.push("Steps: "+fmt(st.steps)+" of 5,000."); if(st.water)bits.push("Water: "+fmt(st.water)+" ml."); if(st.sleep!==null)bits.push("Sleep: "+st.sleep+" hrs."); if(st.moveDone)bits.push("Movement done."); if(t.meals)bits.push("~"+fmt(t.kcal)+" kcal across "+t.meals+" save"+(t.meals===1?"":"s")+"."); else bits.push("No saves yet for this day.");
+  $("day-detail").textContent=bits.join(" ");
+  var mini=$("sel-food-mini");
+  if(!st.foods.length){mini.textContent="No saves yet for this day. Add one from the Board."}
+  else{
+    mini.innerHTML="";
+    var sorted=sortedFoods(selectedKey);
+    sorted.forEach(function(f){
+      var row=document.createElement("div"); row.className="mini-food-row";
+      if(f.photo){var im=document.createElement("img"); im.src=f.photo; im.alt=""; row.appendChild(im)} else {var em=document.createElement("span"); em.className="mini-emoji"; em.textContent=f.emoji; row.appendChild(em)}
+      var mid=document.createElement("div"); mid.style.flex="1"; mid.style.minWidth="0";
+      var strong=document.createElement("strong"); strong.style.fontSize="14.5px"; strong.style.display="block"; strong.style.whiteSpace="nowrap"; strong.style.overflow="hidden"; strong.style.textOverflow="ellipsis"; strong.textContent=f.name;
+      var sub=document.createElement("span"); sub.style.fontSize="13px"; sub.style.color="var(--muted)"; sub.textContent=(f.time?f.time+" · ":"")+"~"+fmt(f.kcal)+" kcal"+(f.note?" · "+f.note:"");
+      mid.appendChild(strong); mid.appendChild(sub); row.appendChild(mid); mini.appendChild(row);
+    });
+    var tot=document.createElement("div"); tot.style.fontWeight="700"; tot.style.marginTop="10px"; tot.style.fontSize="14.5px"; tot.textContent="Total rough: ~"+fmt(t.kcal)+" kcal"; mini.appendChild(tot);
+  }
+}
+(function(){var strip=$("week-strip");var monday=new Date(today);var offset=(today.getDay()+6)%7;monday.setDate(today.getDate()-offset);var names=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];for(var i=0;i<7;i++){var d=new Date(monday);d.setDate(monday.getDate()+i);var plan=planFor(d);var cell=document.createElement("div");cell.innerHTML="<b>"+names[i]+" "+d.getDate()+"</b><span>"+(plan.type==="wo"?plan.label:plan.type==="walk"?"Walk":"Rest")+"</span>";if(keyOf(d)===todayKey)cell.style.background="#FFF0F6";strip.appendChild(cell)}})();
 function renderAll(){renderTodayStats();renderRoutine();renderFoodList();renderHabits();renderReco();renderCalendar();renderSelected()}
 renderAll();setInterval(renderRoutine,60000);
 })();
