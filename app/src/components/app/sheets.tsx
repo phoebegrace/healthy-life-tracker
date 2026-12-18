@@ -2,7 +2,6 @@ import { Camera, ImagePlus, KeyRound, Loader2, Minus, Plus, Sparkles, Trash2 } f
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { GlassActionButton, GlassButton } from '@/components/liquid-glass'
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import type { FoodReading } from '@/lib/ai'
 import { FOODS, QUICK, foodById } from '@/lib/foods'
@@ -10,6 +9,7 @@ import { MEALS, timeOf, type MealId } from '@/lib/meals'
 import { dateOf, type Entry } from '@/lib/store'
 import { DieCut } from './die-cut'
 import { FoodIcon } from './food-icon'
+import { IOSButton } from './ios'
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
 
@@ -92,7 +92,7 @@ export function AddSheet({
       open={open}
       onOpenChange={onOpenChange}
       snapPoints={[0.94]}
-      className="lg:max-w-[540px]"
+      className="ios-sheet lg:max-w-[540px]"
       title={photo ? 'New save' : 'Quick add'}
       description={`For ${dayLabel}. Snap, keep, done. Everything else is optional.`}
     >
@@ -188,19 +188,9 @@ export function AddSheet({
           Rough calories: <span className="font-normal text-[var(--muted)]">~{fmt(kcal)} kcal{reading && !foodTouched ? ' · Claude’s estimate' : ''}</span>
         </p>
 
-        <div className="flex justify-center">
-          <GlassActionButton
-            material="tinted"
-            size="lg"
-            className="bg-[var(--accent)] text-white"
-            resetKey={resetKey}
-            pendingLabel={cutting ? 'Finishing cut-out' : 'Keeping'}
-            successLabel="Kept"
-            onAction={() => keep()}
-          >
-            Keep this save
-          </GlassActionButton>
-        </div>
+        <IOSButton action={() => keep()} doneLabel="Kept" className="w-full">
+          {cutting ? 'Keep (finishing cut-out)' : 'Keep'}
+        </IOSButton>
 
         {!photo && (
           <div>
@@ -296,7 +286,7 @@ export function DetailSheet({
     [e],
   )
   return (
-    <BottomSheet open={!!entry} onOpenChange={(o) => !o && onClose()} snapPoints={['auto']} className="lg:max-w-[540px]" title={e?.name ?? 'Save'} description={when}>
+    <BottomSheet open={!!entry} onOpenChange={(o) => !o && onClose()} snapPoints={['auto']} className="ios-sheet lg:max-w-[540px]" title={e?.name ?? 'Save'} description={when}>
       {e && (
         <div className="space-y-4 pb-8">
           <motion.div
@@ -360,7 +350,7 @@ export function MealSheet({
       open={!!meal}
       onOpenChange={(o) => !o && onClose()}
       snapPoints={['auto']}
-      className="lg:max-w-[540px]"
+      className="ios-sheet lg:max-w-[540px]"
       title={m.label}
       description={`${dayLabel} · ${items.length} ${items.length === 1 ? 'save' : 'saves'} · ~${fmt(total)} kcal`}
     >
@@ -408,7 +398,7 @@ export function SettingsSheet({
     if (!open) setValue('')
   }, [open])
   return (
-    <BottomSheet open={open} onOpenChange={onOpenChange} snapPoints={['auto']} className="lg:max-w-[540px]" title="Settings" description="Food reading with Claude">
+    <BottomSheet open={open} onOpenChange={onOpenChange} snapPoints={['auto']} className="ios-sheet lg:max-w-[540px]" title="Settings" description="Food reading with Claude">
       <div className="space-y-4 pb-10">
         <div className="rounded-[22px] bg-[var(--card)] p-4 text-[14px] leading-relaxed">
           <p className="flex items-center gap-2 font-semibold">
@@ -424,18 +414,16 @@ export function SettingsSheet({
           <input className="field" type="password" value={value} onChange={(e) => setValue(e.target.value)} placeholder="sk-ant-…" autoComplete="off" spellCheck={false} />
         </label>
         <div className="flex flex-wrap items-center justify-center gap-3">
-          <GlassButton
-            material="tinted"
-            size="lg"
-            className="bg-[var(--accent)] text-white"
+          <IOSButton
             disabled={!value.trim()}
+            className="w-full"
             onClick={() => {
               onSaveKey(value.trim())
               onOpenChange(false)
             }}
           >
-            Save key
-          </GlassButton>
+            Save Key
+          </IOSButton>
           {hasKey && (
             <button className="text-[14px] font-semibold text-[#c2255c]" onClick={() => onSaveKey('')}>
               Remove key

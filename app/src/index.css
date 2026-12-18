@@ -393,3 +393,75 @@ body { color: var(--ink); }
 .water-bubble { position: absolute; bottom: 4px; width: 6px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.55); animation: water-bubble 3.3s ease-in infinite; }
 @keyframes water-bubble { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-110px); opacity: 0; } }
 .water-tick { position: absolute; right: 12%; width: 10px; height: 2px; border-radius: 2px; background: rgba(0, 0, 0, 0.12); }
+
+/* ───────────── v5: native iPhone look ───────────── */
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', 'Inter', system-ui, sans-serif;
+  --page: #f2f2f7;            /* systemGroupedBackground */
+  --label: #000000;
+  --label-2: rgba(60, 60, 67, 0.6);
+  --label-3: rgba(60, 60, 67, 0.3);
+  --separator: rgba(60, 60, 67, 0.18);
+  --ink: #000000;
+  --muted: rgba(60, 60, 67, 0.6);
+  --muted-2: rgba(60, 60, 67, 0.3);
+  --card: #ffffff;
+  --accent: #007aff;
+  --accent-soft: rgba(0, 122, 255, 0.12);
+}
+html { font-family: var(--font-sans); }
+html, body, .app-bg { background: var(--page); color: var(--label); }
+body { -webkit-font-smoothing: antialiased; overscroll-behavior-y: none; letter-spacing: -0.01em; }
+button, a { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+img { -webkit-touch-callout: none; -webkit-user-drag: none; }
+
+.ios-card { background: #fff; border-radius: 12px; overflow: hidden; }
+
+.ios-navbar { position: fixed; inset: 0 0 auto 0; z-index: 30; display: grid; place-items: end center; height: calc(44px + env(safe-area-inset-top)); padding-bottom: 11px; background: rgba(242, 242, 247, 0.8); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-bottom: 0.5px solid var(--separator); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+.ios-navbar.is-scrolled { opacity: 1; }
+
+.ios-icon-btn { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; background: rgba(120, 120, 128, 0.12); color: #007aff; }
+.ios-avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; background: linear-gradient(145deg, #ff6fa0, #b28cff); color: #fff; font-size: 15px; font-weight: 600; flex: none; }
+
+.ios-row { display: flex; width: 100%; align-items: center; gap: 12px; padding-left: 16px; min-height: 44px; text-align: left; background: #fff; }
+.ios-row.is-tappable:active { background: #d1d1d6; }
+.ios-row-body { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; padding: 10px 16px 10px 0; border-bottom: 0.5px solid var(--separator); }
+.ios-row:last-child .ios-row-body { border-bottom: 0; }
+
+.ios-segmented { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: rgba(118, 118, 128, 0.12); }
+
+.ios-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 50px; padding: 0 20px; border-radius: 14px; font-size: 17px; font-weight: 600; transition: background 0.2s; }
+.ios-btn:disabled { opacity: 0.4; }
+.ios-btn-filled { background: #007aff; color: #fff; }
+.ios-btn-filled.is-done { background: #34c759; }
+.ios-btn-tinted { background: rgba(0, 122, 255, 0.12); color: #007aff; min-height: 44px; font-size: 16px; }
+.ios-btn-plain { background: transparent; color: #007aff; }
+
+.ios-stepper { display: flex; align-items: center; flex: none; height: 34px; border-radius: 9px; background: rgba(118, 118, 128, 0.12); }
+.ios-stepper button { display: grid; place-items: center; width: 46px; height: 100%; color: var(--label); }
+.ios-stepper button:disabled { color: var(--label-3); }
+.ios-stepper button:active:not(:disabled) { background: rgba(118, 118, 128, 0.2); border-radius: 9px; }
+.ios-stepper-sep { width: 0.5px; height: 18px; background: var(--label-3); }
+
+.ios-tabbar { border-radius: 999px; background: rgba(255, 255, 255, 0.78); backdrop-filter: saturate(180%) blur(24px); -webkit-backdrop-filter: saturate(180%) blur(24px); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 8px 30px rgba(0, 0, 0, 0.12); }
+
+.ios-sidebar { background: var(--page); border-right: 0.5px solid var(--separator); }
+.ios-side-row { display: flex; width: 100%; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: 17px; color: var(--label); text-align: left; }
+.ios-side-row svg { color: #007aff; }
+.ios-side-row:hover { background: rgba(120, 120, 128, 0.08); }
+.ios-side-row.is-active { background: #007aff; color: #fff; }
+.ios-side-row.is-active svg { color: #fff; }
+
+.water-glass-sm { width: 52px; height: 74px; border-radius: 6px 6px 14px 14px; background: rgba(0, 122, 255, 0.06); box-shadow: inset 0 0 0 2px rgba(0, 122, 255, 0.18); }
+.water-glass-sm .water-fill { background: linear-gradient(180deg, #4da3ff, #007aff); }
+.water-glass-sm .water-wave { background: radial-gradient(12px 9px at 12px 9px, #4da3ff 98%, transparent) 0 0 / 24px 18px repeat-x; }
+
+/* Sheets and forms: iOS grouped look */
+.field { background: #fff; border: 0; border-radius: 10px; box-shadow: none; font-size: 17px; font-weight: 400; }
+.field-label { text-transform: uppercase; font-size: 13px; letter-spacing: 0; font-weight: 400; color: var(--label-2); padding-left: 4px; }
+.pill-btn { background: rgba(0, 122, 255, 0.12); color: #007aff; border: 0; border-radius: 12px; }
+.chip { background: #fff; border: 0; }
+.label-tag { font-weight: 600; }
+.ios-sheet { background: var(--page) !important; border: 0 !important; border-radius: 14px 14px 0 0 !important; }
+.ios-sheet .text-base { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; color: var(--label); }
+.ios-sheet .chip { background: #fff; }

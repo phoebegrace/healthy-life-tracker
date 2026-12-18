@@ -4,11 +4,11 @@ import type { Entry } from './store'
 
 export type MealId = 'breakfast' | 'lunch' | 'snacks' | 'dinner'
 
-export const MEALS: { id: MealId; label: string; icon: LucideIcon; tint: string; ink: string; hint: string }[] = [
-  { id: 'breakfast', label: 'Breakfast', icon: Sunrise, tint: 'var(--peach-light)', ink: 'var(--peach-deep)', hint: 'Before 11 AM' },
-  { id: 'lunch', label: 'Lunch', icon: Sun, tint: 'var(--blue-light)', ink: 'var(--blue-deep)', hint: '11 AM – 3 PM' },
-  { id: 'snacks', label: 'Snacks', icon: Cookie, tint: 'var(--pink-light)', ink: 'var(--pink-deep)', hint: '3 PM – 6 PM' },
-  { id: 'dinner', label: 'Dinner', icon: Moon, tint: 'var(--purple-light)', ink: 'var(--purple-deep)', hint: 'After 6 PM' },
+export const MEALS: { id: MealId; label: string; icon: LucideIcon; tint: string; ink: string; color: string; hint: string }[] = [
+  { id: 'breakfast', label: 'Breakfast', icon: Sunrise, tint: 'var(--peach-light)', ink: 'var(--peach-deep)', color: '#ff9500', hint: 'Before 11 AM' },
+  { id: 'lunch', label: 'Lunch', icon: Sun, tint: 'var(--blue-light)', ink: 'var(--blue-deep)', color: '#007aff', hint: '11 AM – 3 PM' },
+  { id: 'snacks', label: 'Snacks', icon: Cookie, tint: 'var(--pink-light)', ink: 'var(--pink-deep)', color: '#ff2d55', hint: '3 PM – 6 PM' },
+  { id: 'dinner', label: 'Dinner', icon: Moon, tint: 'var(--purple-light)', ink: 'var(--purple-deep)', color: '#af52de', hint: 'After 6 PM' },
 ]
 
 /** Which meal a save belongs to, from the hour it was saved. */

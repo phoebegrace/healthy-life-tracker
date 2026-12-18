@@ -2,12 +2,11 @@ import { Camera } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { MEALS, fmt, mealOf, timeOf } from '@/lib/meals'
 import { dateOf, type Entry } from '@/lib/store'
 import { DieCut } from './die-cut'
+import { IOSButton, IconSquare, LargeTitle, Row, Section, Segmented } from './ios'
 import { MonthGrid } from './month-grid'
-import { Tile } from './tile'
 
 type View = 'moments' | 'month' | 'list'
 const MOMENT_GAP = 90 * 60 * 1000 // saves within 90 minutes belong to one moment
@@ -21,17 +20,17 @@ function toMoments(entries: Entry[]) {
     if (cur && cur[0].dateKey === e.dateKey && cur[cur.length - 1].createdAt - e.createdAt <= MOMENT_GAP) cur.push(e)
     else out.push([e])
   }
-  return out.map((items) => items.reverse()) // oldest first inside a moment
+  return out.map((items) => items.reverse())
 }
 
 // Loose "table" layouts for up to six stickers: [left %, top %, rotation].
 const LAYOUTS: [number, number, number][][] = [
   [[50, 50, -3]],
   [[32, 52, -6], [68, 48, 5]],
-  [[24, 42, -7], [55, 58, 4], [80, 38, 9]],
-  [[22, 34, -6], [50, 62, 5], [76, 30, 8], [82, 72, -4]],
-  [[18, 34, -6], [42, 66, 5], [60, 28, -3], [82, 62, 7], [30, 80, 3]],
-  [[16, 32, -6], [38, 68, 5], [56, 30, -3], [78, 64, 7], [86, 22, -8], [28, 86, 3]],
+  [[24, 44, -7], [55, 58, 4], [80, 40, 9]],
+  [[22, 36, -6], [50, 64, 5], [76, 32, 8], [82, 72, -4]],
+  [[18, 36, -6], [42, 66, 5], [60, 30, -3], [82, 62, 7], [30, 82, 3]],
+  [[16, 34, -6], [38, 68, 5], [56, 32, -3], [78, 64, 7], [86, 24, -8], [28, 86, 3]],
 ]
 
 export function JournalView({
@@ -67,38 +66,34 @@ export function JournalView({
     return [...m.values()].sort((a, b) => b.count - a.count || b.latest.createdAt - a.latest.createdAt)
   }, [entries])
   const dayItems = entries.filter((e) => e.dateKey === selectedKey)
-
-  const dayLabel = (k: string) =>
-    k === todayKey ? 'Today' : dateOf(k).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
+  const dayLabel = (k: string) => (k === todayKey ? 'Today' : dateOf(k).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }))
 
   return (
-    <div className="space-y-8">
-      <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="text-[14px] font-medium text-[var(--muted)]">Every plate, kept as you ate it</p>
-          <h1 className="display mt-1">Food journal.</h1>
-        </div>
-        <GlassTabs
-          size="lg"
-          aria-label="Journal view"
-          value={view}
-          onValueChange={setView}
-          options={[
-            { value: 'moments', label: 'Moments' },
-            { value: 'month', label: 'Month' },
-            { value: 'list', label: 'List' },
-          ]}
-        />
-      </header>
+    <div className="space-y-6">
+      <LargeTitle eyebrow="Every plate, as you ate it" title="Journal" />
+      <Segmented
+        label="Journal view"
+        value={view}
+        onChange={setView}
+        className="lg:max-w-[420px]"
+        options={[
+          { value: 'moments', label: 'Moments' },
+          { value: 'month', label: 'Month' },
+          { value: 'list', label: 'List' },
+        ]}
+      />
 
       {entries.length === 0 ? (
-        <Tile className="min-h-[320px]" title="Nothing here yet" desc="Snap a meal and it lands here as a sticker.">
-          <GlassButton material="tinted" size="lg" className="bg-[var(--accent)] text-white" icon={<Camera />} iconPosition="start" onClick={onCamera}>
-            Snap your first food
-          </GlassButton>
-        </Tile>
+        <Section footer="Snap a meal and it lands here as a sticker.">
+          <div className="p-6 text-center">
+            <p className="text-[17px] font-semibold">No Saves Yet</p>
+            <IOSButton icon={<Camera className="size-[19px]" />} onClick={onCamera} className="mx-auto mt-4">
+              Snap Food
+            </IOSButton>
+          </div>
+        </Section>
       ) : view === 'moments' ? (
-        <div className="grid gap-3 lg:grid-cols-2 lg:gap-5">
+        <div className="grid gap-5 lg:grid-cols-2">
           {moments.map((items, mi) => {
             const first = items[0]
             const meal = MEALS.find((m) => m.id === mealOf(first.createdAt))!
@@ -106,96 +101,87 @@ export function JournalView({
             const shown = items.slice(0, 6)
             const layout = LAYOUTS[shown.length - 1]
             return (
-              <Tile
-                key={first.id}
-                className="min-h-[360px]"
-                bodyClassName="relative block p-0"
-                title={`${meal.label} · ${dayLabel(first.dateKey)}`}
-                desc={`${timeOf(first.createdAt)} · ${items.length} ${items.length === 1 ? 'save' : 'saves'} · ~${fmt(total)} kcal`}
-                delay={Math.min(mi, 6) * 0.04}
-              >
-                <div className="relative h-full min-h-[260px] w-full">
-                  {shown.map((e, i) => {
-                    const [x, y, r] = layout[i]
-                    return (
-                      <motion.button
-                        key={e.id}
-                        onClick={() => onOpen(e)}
-                        aria-label={`Open ${e.name}`}
-                        className="absolute w-[30%] max-w-[150px]"
-                        style={{ left: `${x}%`, top: `${y}%`, zIndex: i }}
-                        initial={{ opacity: 0, scale: 0.4, x: '-50%', y: '-50%', rotate: 0 }}
-                        animate={{ opacity: 1, scale: 1, x: '-50%', y: '-50%', rotate: r }}
-                        whileHover={{ scale: 1.06, zIndex: 20 }}
-                        whileTap={{ scale: 0.94 }}
-                        transition={{ type: 'spring', stiffness: 260, damping: 17, delay: 0.1 + i * 0.06 }}
-                      >
-                        <DieCut src={photos[e.id]} sticker={e.sticker} foodId={e.foodId} alt={e.name} className="shadow-[0_10px_24px_rgba(0,0,0,.14)]" />
-                        <span className="label-tag mt-[-10px] inline-block max-w-full truncate">{e.name}</span>
-                      </motion.button>
-                    )
-                  })}
-                  {items.length > 6 && (
-                    <span className="absolute right-4 bottom-2 rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold">+{items.length - 6} more</span>
-                  )}
-                </div>
-              </Tile>
+              <motion.div key={first.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(mi, 6) * 0.04, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}>
+                <Section>
+                  <div className="flex items-center gap-3 border-b border-[var(--separator)] px-4 py-3">
+                    <IconSquare icon={meal.icon} color={meal.color} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[17px] font-semibold">{meal.label}</p>
+                      <p className="text-[14px] text-[var(--label-2)]">
+                        {dayLabel(first.dateKey)} · {timeOf(first.createdAt)}
+                      </p>
+                    </div>
+                    <p className="text-right text-[15px] text-[var(--label-2)] tabular-nums">
+                      {items.length} {items.length === 1 ? 'save' : 'saves'}
+                      <br />
+                      {fmt(total)} kcal
+                    </p>
+                  </div>
+                  <div className="relative h-[250px] w-full">
+                    {shown.map((e, i) => {
+                      const [x, y, r] = layout[i]
+                      return (
+                        <motion.button
+                          key={e.id}
+                          onClick={() => onOpen(e)}
+                          aria-label={`Open ${e.name}`}
+                          className="absolute w-[30%] max-w-[140px]"
+                          style={{ left: `${x}%`, top: `${y}%`, zIndex: i }}
+                          initial={{ opacity: 0, scale: 0.4, x: '-50%', y: '-50%', rotate: 0 }}
+                          animate={{ opacity: 1, scale: 1, x: '-50%', y: '-50%', rotate: r }}
+                          whileTap={{ scale: 0.94 }}
+                          transition={{ type: 'spring', stiffness: 260, damping: 17, delay: 0.1 + i * 0.06 }}
+                        >
+                          <DieCut src={photos[e.id]} sticker={e.sticker} foodId={e.foodId} alt={e.name} className="shadow-[0_8px_20px_rgba(0,0,0,.12)]" />
+                          <span className="label-tag mt-[-10px] inline-block max-w-full truncate">{e.name}</span>
+                        </motion.button>
+                      )
+                    })}
+                  </div>
+                </Section>
+              </motion.div>
             )
           })}
         </div>
       ) : view === 'month' ? (
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-5">
-          <Tile bodyClassName="block p-5" title="Month" desc="Each day wears its newest save. Tap a day.">
-            <MonthGrid entries={entries} photos={photos} todayKey={todayKey} selectedKey={selectedKey} onSelect={onSelect} />
-          </Tile>
-          <Tile bodyClassName="block p-5" title={dayLabel(selectedKey)} desc={`${dayItems.length} ${dayItems.length === 1 ? 'save' : 'saves'} · ~${fmt(dayItems.reduce((s, e) => s + e.kcal, 0))} kcal`}>
+        <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+          <Section>
+            <div className="p-4">
+              <MonthGrid entries={entries} photos={photos} todayKey={todayKey} selectedKey={selectedKey} onSelect={onSelect} />
+            </div>
+          </Section>
+          <Section title={dayLabel(selectedKey)} footer={`${dayItems.length} ${dayItems.length === 1 ? 'save' : 'saves'} · ${fmt(dayItems.reduce((s, e) => s + e.kcal, 0))} kcal`}>
             {dayItems.length ? (
-              <div className="grid grid-cols-3 gap-4">
-                {dayItems.map((e, i) => (
-                  <motion.button
-                    key={e.id}
-                    onClick={() => onOpen(e)}
-                    initial={{ opacity: 0, scale: 0.7 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ type: 'spring', stiffness: 300, damping: 20, delay: i * 0.04 }}
-                    className="text-center"
-                  >
-                    <DieCut src={photos[e.id]} sticker={e.sticker} foodId={e.foodId} tilt={i % 2 ? 3 : -3} alt={e.name} className="shadow-[0_8px_20px_rgba(0,0,0,.12)]" />
-                    <span className="mt-1.5 block truncate text-[12.5px] font-semibold">{e.name}</span>
-                    <span className="block text-[11.5px] text-[var(--muted)]">{timeOf(e.createdAt)}</span>
-                  </motion.button>
-                ))}
-              </div>
+              dayItems.map((e) => (
+                <Row
+                  key={e.id}
+                  onClick={() => onOpen(e)}
+                  leading={<DieCut src={photos[e.id]} sticker={e.sticker} foodId={e.foodId} size="sm" className="w-11" />}
+                  title={e.name}
+                  subtitle={timeOf(e.createdAt)}
+                  trailing={<span className="tabular-nums">{fmt(e.kcal)}</span>}
+                  chevron
+                />
+              ))
             ) : (
-              <p className="grid h-40 place-items-center text-[14px] text-[var(--muted)]">No saves on this day.</p>
+              <p className="p-6 text-center text-[15px] text-[var(--label-2)]">No saves on this day.</p>
             )}
-          </Tile>
+          </Section>
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 lg:gap-4">
-          {dishes.map((d, i) => (
-            <motion.button
-              key={d.name + i}
+        <Section footer="Every dish you have saved, most often first.">
+          {dishes.map((d) => (
+            <Row
+              key={d.name}
               onClick={() => onOpen(d.latest)}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: Math.min(i, 12) * 0.03, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="tile-card flex items-center gap-4 p-4 text-left"
-            >
-              <DieCut src={photos[d.latest.id]} sticker={d.latest.sticker} foodId={d.latest.foodId} size="sm" className="w-16 shrink-0 shadow-[0_6px_16px_rgba(0,0,0,.12)]" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[16px] font-bold tracking-[-0.01em]">{d.name}</span>
-                <span className="block text-[13px] text-[var(--muted)]">
-                  Last {dayLabel(d.latest.dateKey).toLowerCase() === 'today' ? 'today' : dateOf(d.latest.dateKey).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · ~{fmt(d.kcal / d.count)} kcal
-                </span>
-              </span>
-              <span className="text-[28px] leading-none font-extrabold tracking-[-0.04em] tabular-nums">
-                {d.count}
-                <span className="text-[16px] text-[var(--muted-2)]">×</span>
-              </span>
-            </motion.button>
+              leading={<DieCut src={photos[d.latest.id]} sticker={d.latest.sticker} foodId={d.latest.foodId} size="sm" className="w-11" />}
+              title={d.name}
+              subtitle={`Last ${dayLabel(d.latest.dateKey)} · about ${fmt(d.kcal / d.count)} kcal`}
+              trailing={<span className="font-semibold text-[var(--label)] tabular-nums">{d.count}×</span>}
+              chevron
+            />
           ))}
-        </div>
+        </Section>
       )}
     </div>
   )

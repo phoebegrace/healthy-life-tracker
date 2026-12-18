@@ -7,7 +7,7 @@ import { JournalView } from '@/components/app/journal-view'
 import { MonthGrid } from '@/components/app/month-grid'
 import { AddSheet, DetailSheet, MealSheet, SettingsSheet, type AiState, type Draft, type PhotoState } from '@/components/app/sheets'
 import { TodayView } from '@/components/app/today-view'
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { haptic } from '@/components/app/ios'
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { Toaster, toast } from '@/components/motion/animated-toast-stack'
 import { foodById } from '@/lib/foods'
@@ -21,7 +21,7 @@ type View = 'today' | 'journal' | 'insights'
 const TABS: { id: View; label: string; icon: typeof Home }[] = [
   { id: 'today', label: 'Today', icon: Home },
   { id: 'journal', label: 'Journal', icon: NotebookPen },
-  { id: 'insights', label: 'Insights', icon: BarChart3 },
+  { id: 'insights', label: 'Trends', icon: BarChart3 },
 ]
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -154,62 +154,43 @@ export default function App() {
 
   return (
     <div className="app-bg relative min-h-dvh overflow-x-clip">
-      {/* Desktop sidebar, like a docs site */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[248px] flex-col px-4 pt-6 pb-5 lg:flex">
-        <div className="flex items-center gap-2.5 px-2">
-          <span className="grid size-8 place-items-center rounded-full bg-[var(--ink)] text-white">
-            <span className="size-3 rounded-full bg-white" />
-          </span>
-          <div className="leading-[1.05]">
-            <p className="text-[14px] font-extrabold tracking-[-0.02em]">Healthy Life</p>
-            <p className="text-[10.5px] font-medium text-[var(--muted)]">food tracker · v3</p>
-          </div>
-        </div>
-
-        <p className="side-label mt-9">Track</p>
-        <nav className="space-y-0.5">
+      {/* Desktop / iPad sidebar */}
+      <aside className="ios-sidebar fixed inset-y-0 left-0 z-40 hidden w-[280px] flex-col px-3 pt-8 pb-5 lg:flex">
+        <h1 className="px-3 text-[28px] font-bold tracking-[-0.02em]">Healthy Life</h1>
+        <nav className="mt-5 space-y-0.5">
           {TABS.map((t) => {
             const active = view === t.id
             return (
-              <button key={t.id} onClick={() => go(t.id)} aria-current={active ? 'page' : undefined} className="side-link">
-                {active && <motion.span layoutId="side-active" className="absolute inset-0 rounded-[10px] bg-[var(--card)]" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
-                <t.icon className="relative size-4" strokeWidth={2} />
-                <span className="relative">{t.label}</span>
+              <button key={t.id} onClick={() => go(t.id)} aria-current={active ? 'page' : undefined} className={`ios-side-row ${active ? 'is-active' : ''}`}>
+                <t.icon className="size-[20px]" strokeWidth={2} />
+                {t.label}
               </button>
             )
           })}
         </nav>
-
-        <p className="side-label mt-7">Add food</p>
+        <p className="mt-7 mb-1 px-3 text-[13px] font-semibold text-[var(--label-2)] uppercase">Add Food</p>
         <nav className="space-y-0.5">
-          <button onClick={camera} className="side-link">
-            <Camera className="size-4" strokeWidth={2} /> Snap food
+          <button onClick={camera} className="ios-side-row">
+            <Camera className="size-[20px]" strokeWidth={2} /> Snap Food
           </button>
-          <button onClick={gallery} className="side-link">
-            <ImagePlus className="size-4" strokeWidth={2} /> From photos
+          <button onClick={gallery} className="ios-side-row">
+            <ImagePlus className="size-[20px]" strokeWidth={2} /> From Photos
           </button>
-          <button onClick={() => setSheetOpen(true)} className="side-link">
-            <Plus className="size-4" strokeWidth={2} /> Quick add
+          <button onClick={() => setSheetOpen(true)} className="ios-side-row">
+            <Plus className="size-[20px]" strokeWidth={2} /> Quick Add
           </button>
         </nav>
-
-        <p className="side-label mt-7">App</p>
-        <nav className="space-y-0.5">
-          <button onClick={() => setSettingsOpen(true)} className="side-link">
-            <Settings className="size-4" strokeWidth={2} /> Settings
-            <span className={`relative ml-auto rounded-full px-2 py-0.5 text-[10.5px] font-bold ${keySet ? 'bg-[var(--card)] text-[var(--muted)]' : 'bg-[var(--accent-soft)] text-[var(--accent)]'}`}>
-              {keySet ? 'AI on' : 'Add AI'}
-            </span>
-          </button>
-        </nav>
-
-        <div className="mt-auto px-3 text-[12px] leading-relaxed text-[var(--muted)]">
-          <p className="font-semibold text-[var(--ink)]">Phoebe</p>
-          <p>Saves stay on this device. Calories are rough guides.</p>
-        </div>
+        <button onClick={() => setSettingsOpen(true)} className="ios-side-row mt-auto">
+          <span className="ios-avatar size-8 text-[14px]">P</span>
+          <span className="flex-1 text-left">
+            <span className="block text-[15px] font-semibold text-[var(--label)]">Phoebe</span>
+            <span className="block text-[13px] text-[var(--label-2)]">{keySet ? 'Claude is on' : 'Add Claude key'}</span>
+          </span>
+          <Settings className="size-[18px] text-[var(--label-3)]" />
+        </button>
       </aside>
 
-      <div className="relative mx-auto max-w-[560px] px-4 pt-[max(22px,env(safe-area-inset-top))] pb-40 lg:max-w-[1440px] lg:pt-10 lg:pr-10 lg:pb-16 lg:pl-[288px]">
+      <div className="relative mx-auto max-w-[600px] px-4 pt-[max(14px,env(safe-area-inset-top))] pb-36 lg:max-w-[1240px] lg:pt-10 lg:pr-10 lg:pb-16 lg:pl-[320px]">
         <AnimatePresence mode="wait" initial={false}>
           <motion.main
             key={view}
@@ -226,11 +207,11 @@ export default function App() {
                 selectedKey={selectedKey}
                 onSelect={setSelectedKey}
                 onOpenMeal={setMeal}
+                onOpen={setDetail}
                 onCamera={camera}
                 onGallery={gallery}
                 onQuick={() => setSheetOpen(true)}
                 onOpenMonth={() => setMonthOpen(true)}
-                onInsights={() => go('insights')}
                 onSettings={() => setSettingsOpen(true)}
                 water={water}
                 onWater={(delta) => changeWater(selectedKey, delta)}
@@ -256,19 +237,23 @@ export default function App() {
         </AnimatePresence>
       </div>
 
-      {/* Phone tab bar: glass lens tabs plus the camera */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-center gap-2.5 px-4 pb-[max(16px,env(safe-area-inset-bottom))] lg:hidden">
-        <GlassTabs
-          aria-label="Main menu"
-          size="lg"
-          className="phone-tabs"
-          value={view}
-          onValueChange={go}
-          options={TABS.map((t) => ({ value: t.id, label: view === t.id ? t.label : '', 'aria-label': t.label, icon: <t.icon /> }))}
-        />
-        <GlassButton material="tinted" size="lg" aria-label="Snap food" className="!size-12 !rounded-full bg-[var(--accent)] !px-0 text-white" onClick={camera}>
-          <Camera className="size-5" />
-        </GlassButton>
+      {/* Phone tab bar, iOS style: a floating bar of tabs plus a separate camera button */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex items-end justify-center gap-3 px-4 pb-[max(10px,env(safe-area-inset-bottom))] lg:hidden" aria-label="Main menu">
+        <div className="ios-tabbar flex flex-1 items-stretch p-1">
+          {TABS.map((t) => {
+            const active = view === t.id
+            return (
+              <button key={t.id} onClick={() => { haptic(5); go(t.id) }} aria-current={active ? 'page' : undefined} className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-1.5 ${active ? 'text-[#007aff]' : 'text-[var(--label)]'}`}>
+                {active && <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-full bg-black/[.06]" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+                <t.icon className="relative size-[23px]" strokeWidth={active ? 2.3 : 1.9} />
+                <span className="relative text-[10.5px] font-semibold">{t.label}</span>
+              </button>
+            )
+          })}
+        </div>
+        <motion.button whileTap={{ scale: 0.9 }} onClick={() => { haptic(); camera() }} className="ios-tabbar grid size-[62px] shrink-0 place-items-center text-[#007aff]" aria-label="Snap food">
+          <Camera className="size-[26px]" strokeWidth={2.1} />
+        </motion.button>
       </nav>
 
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = '' }} />
@@ -318,7 +303,7 @@ export default function App() {
           toast(`Removed ${e.name}`)
         }}
       />
-      <BottomSheet open={monthOpen} onOpenChange={setMonthOpen} snapPoints={['auto']} className="lg:max-w-[520px]" title="Pick a day" description="Each day wears its newest save.">
+      <BottomSheet open={monthOpen} onOpenChange={setMonthOpen} snapPoints={['auto']} className="ios-sheet lg:max-w-[540px]" title="Pick a day" description="Each day wears its newest save.">
         <div className="pb-8">
           <MonthGrid
             entries={entries}
