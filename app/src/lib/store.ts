@@ -1,11 +1,15 @@
 import { del, get, set } from 'idb-keyval'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { downloadPhoto, pullEntries, pullWater, pushDelete, pushEntry, pushWater, subscribe } from './sync'
+
 /** One food save. Photos live apart from entries, as Blobs keyed `photo:<id>`. */
 export type Entry = {
   id: string
   dateKey: string // YYYY-MM-DD
   createdAt: number // ms; sort key and shown time
+  /** Last change, for syncing between devices. */
+  updatedAt?: number
   name: string
   note: string
   foodId: string
@@ -21,6 +25,7 @@ export type Entry = {
 }
 
 const ENTRIES_KEY = 'hlt:entries:v1'
+const TOMBSTONES_KEY = 'hlt:tombstones:v1'
 const photoKey = (id: string) => `photo:${id}`
 
 export const keyOf = (d: Date) =>
@@ -46,12 +51,63 @@ export async function shrinkPhoto(file: Blob, max = 900): Promise<Blob> {
   return new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? file), 'image/jpeg', 0.84))
 }
 
-/** Saves persist in IndexedDB on this device, so a refresh or app restart keeps them. */
-export function useEntries() {
+export type SyncState = { status: 'off' | 'syncing' | 'ok' | 'error'; at?: number; message?: string }
+
+/** Re-runs `fn` when the app comes back to the front and when another device changes data. */
+function useSyncTriggers(userId: string | null, table: 'entries' | 'water', fn: () => void) {
+  const fnRef = useRef(fn)
+  fnRef.current = fn
+  useEffect(() => {
+    if (!userId) return
+    fnRef.current()
+    let t: ReturnType<typeof setTimeout> | undefined
+    const soon = () => {
+      clearTimeout(t)
+      t = setTimeout(() => fnRef.current(), 400)
+    }
+    const onVisible = () => document.visibilityState === 'visible' && soon()
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', soon)
+    const stop = subscribe(userId, table, soon)
+    return () => {
+      clearTimeout(t)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', soon)
+      stop()
+    }
+  }, [userId, table])
+}
+
+/**
+ * Saves live in IndexedDB on this device first, so the app works offline.
+ * When signed in (`userId`), every change is also sent to the cloud, and a
+ * full two-way sync runs on sign-in, on return to the app and on live updates.
+ */
+export function useEntries(userId: string | null = null) {
   const [entries, setEntries] = useState<Entry[]>([])
   const [photos, setPhotos] = useState<Record<string, string>>({})
   const [ready, setReady] = useState(false)
+  const [sync, setSync] = useState<SyncState>({ status: 'off' })
   const urls = useRef<Record<string, string>>({})
+  const current = useRef<Entry[]>([])
+  const running = useRef<Promise<void> | null>(null)
+
+  const commit = useCallback((next: Entry[]) => {
+    next = [...next].sort((a, b) => b.createdAt - a.createdAt)
+    current.current = next
+    setEntries(next)
+    void set(ENTRIES_KEY, next)
+  }, [])
+
+  const showPhoto = useCallback((id: string, blob: Blob | null) => {
+    const old = urls.current[id]
+    if (old) URL.revokeObjectURL(old)
+    const next = { ...urls.current }
+    if (blob) next[id] = URL.createObjectURL(blob)
+    else delete next[id]
+    urls.current = next
+    setPhotos(next)
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -68,6 +124,7 @@ export function useEntries() {
       )
       if (!alive) return
       urls.current = map
+      current.current = list
       setPhotos(map)
       setEntries(list)
       setReady(true)
@@ -77,69 +134,171 @@ export function useEntries() {
     }
   }, [])
 
-  const persist = useCallback((next: Entry[]) => {
-    setEntries(next)
-    void set(ENTRIES_KEY, next)
-  }, [])
+  /** Two-way sync: newer side wins per save; deletions travel as tombstones. */
+  const syncNow = useCallback(async () => {
+    if (!userId || !ready) return
+    if (running.current) return running.current
+    const job = (async () => {
+      setSync((s) => ({ ...s, status: 'syncing' }))
+      try {
+        const tombstones = (await get<string[]>(TOMBSTONES_KEY)) ?? []
+        for (const id of tombstones) await pushDelete(id, userId)
+        await set(TOMBSTONES_KEY, [])
+
+        const remote = await pullEntries()
+        const remoteById = new Map(remote.map((r) => [r.entry.id, r]))
+        let list = [...current.current]
+        const localById = new Map(list.map((e) => [e.id, e]))
+
+        // Cloud → this device
+        for (const r of remote) {
+          const local = localById.get(r.entry.id)
+          if (r.deleted) {
+            if (local) {
+              list = list.filter((e) => e.id !== r.entry.id)
+              void del(photoKey(r.entry.id))
+              showPhoto(r.entry.id, null)
+            }
+            continue
+          }
+          if (!local || (r.entry.updatedAt ?? 0) > (local.updatedAt ?? local.createdAt)) {
+            list = local ? list.map((e) => (e.id === r.entry.id ? r.entry : e)) : [...list, r.entry]
+            if (r.photoPath && !urls.current[r.entry.id]) {
+              const blob = await downloadPhoto(r.photoPath)
+              if (blob) {
+                await set(photoKey(r.entry.id), blob)
+                showPhoto(r.entry.id, blob)
+              }
+            }
+          }
+        }
+        commit(list)
+
+        // This device → cloud
+        for (const e of list) {
+          const r = remoteById.get(e.id)
+          const needsRow = !r || (e.updatedAt ?? e.createdAt) > (r.entry.updatedAt ?? 0)
+          const needsPhoto = e.hasPhoto && (!r || !r.photoPath)
+          if (needsRow || needsPhoto) {
+            const blob = needsPhoto ? ((await get<Blob>(photoKey(e.id))) ?? null) : null
+            await pushEntry(e, userId, blob)
+          }
+        }
+        setSync({ status: 'ok', at: Date.now() })
+      } catch (err) {
+        setSync({ status: 'error', at: Date.now(), message: err instanceof Error ? err.message : 'Sync failed' })
+      } finally {
+        running.current = null
+      }
+    })()
+    running.current = job
+    return job
+  }, [userId, ready, commit, showPhoto])
+
+  useSyncTriggers(ready ? userId : null, 'entries', () => void syncNow())
+  useEffect(() => {
+    if (!userId) setSync({ status: 'off' })
+  }, [userId])
 
   const add = useCallback(
     async (entry: Entry, photo: Blob | null) => {
+      const e = { ...entry, updatedAt: entry.updatedAt ?? Date.now() }
       if (photo) {
-        await set(photoKey(entry.id), photo)
-        const url = URL.createObjectURL(photo)
-        urls.current = { ...urls.current, [entry.id]: url }
-        setPhotos(urls.current)
+        await set(photoKey(e.id), photo)
+        showPhoto(e.id, photo)
       }
-      setEntries((prev) => {
-        const next = [entry, ...prev].sort((a, b) => b.createdAt - a.createdAt)
-        void set(ENTRIES_KEY, next)
-        return next
-      })
+      commit([e, ...current.current])
+      if (userId) void pushEntry(e, userId, photo).catch(() => setSync({ status: 'error', at: Date.now(), message: 'Will retry' }))
     },
-    [],
+    [commit, showPhoto, userId],
   )
 
   const remove = useCallback(
     (id: string) => {
-      persist(entries.filter((e) => e.id !== id))
+      commit(current.current.filter((e) => e.id !== id))
       void del(photoKey(id))
-      const url = urls.current[id]
-      if (url) {
-        URL.revokeObjectURL(url)
-        const { [id]: _gone, ...rest } = urls.current
-        urls.current = rest
-        setPhotos(rest)
+      showPhoto(id, null)
+      if (userId) {
+        void pushDelete(id, userId).catch(async () => set(TOMBSTONES_KEY, [...((await get<string[]>(TOMBSTONES_KEY)) ?? []), id]))
+      } else {
+        void get<string[]>(TOMBSTONES_KEY).then((t) => set(TOMBSTONES_KEY, [...(t ?? []), id]))
       }
     },
-    [entries, persist],
+    [commit, showPhoto, userId],
   )
 
-  const update = useCallback((id: string, patch: Partial<Entry>) => {
-    setEntries((prev) => {
-      const next = prev.map((e) => (e.id === id ? { ...e, ...patch } : e))
-      void set(ENTRIES_KEY, next)
-      return next
-    })
-  }, [])
+  const update = useCallback(
+    (id: string, patch: Partial<Entry>) => {
+      const next = current.current.map((e) => (e.id === id ? { ...e, ...patch, updatedAt: Date.now() } : e))
+      commit(next)
+      const changed = next.find((e) => e.id === id)
+      if (userId && changed) void pushEntry(changed, userId, null).catch(() => {})
+    },
+    [commit, userId],
+  )
 
-  return { entries, photos, ready, add, remove, update }
+  return { entries, photos, ready, add, remove, update, sync, syncNow }
 }
 
 const WATER_KEY = 'hlt:water:v1'
+const WATER_AT_KEY = 'hlt:water-at:v1'
 export const WATER_GOAL = 8 // glasses (~250 ml each, about 2 litres)
 
-/** Glasses of water per day, saved on this device. */
-export function useWater() {
+/** Glasses of water per day, saved on this device and synced when signed in (newest change wins). */
+export function useWater(userId: string | null = null) {
   const [water, setWater] = useState<Record<string, number>>({})
+  const current = useRef<Record<string, number>>({})
+  const at = useRef<Record<string, number>>({})
+  const [ready, setReady] = useState(false)
+
   useEffect(() => {
-    void get<Record<string, number>>(WATER_KEY).then((w) => w && setWater(w))
-  }, [])
-  const change = useCallback((dateKey: string, delta: number) => {
-    setWater((prev) => {
-      const next = { ...prev, [dateKey]: Math.max(0, Math.min(20, (prev[dateKey] ?? 0) + delta)) }
-      void set(WATER_KEY, next)
-      return next
+    void Promise.all([get<Record<string, number>>(WATER_KEY), get<Record<string, number>>(WATER_AT_KEY)]).then(([w, a]) => {
+      current.current = w ?? {}
+      at.current = a ?? {}
+      setWater(current.current)
+      setReady(true)
     })
   }, [])
+
+  const save = useCallback(() => {
+    setWater({ ...current.current })
+    void set(WATER_KEY, current.current)
+    void set(WATER_AT_KEY, at.current)
+  }, [])
+
+  const syncNow = useCallback(async () => {
+    if (!userId || !ready) return
+    try {
+      const remote = await pullWater()
+      const remoteAt: Record<string, number> = {}
+      for (const r of remote) {
+        remoteAt[r.dateKey] = r.updatedAt
+        if (!at.current[r.dateKey] || r.updatedAt > at.current[r.dateKey]) {
+          current.current[r.dateKey] = r.glasses
+          at.current[r.dateKey] = r.updatedAt
+        }
+      }
+      save()
+      for (const [k, n] of Object.entries(current.current)) {
+        const t = at.current[k] ?? 0
+        if (!(k in remoteAt) || t > remoteAt[k]) await pushWater(k, n, t || Date.now(), userId)
+      }
+    } catch {
+      /* next sync retries */
+    }
+  }, [userId, ready, save])
+
+  useSyncTriggers(ready ? userId : null, 'water', () => void syncNow())
+
+  const change = useCallback(
+    (dateKey: string, delta: number) => {
+      const n = Math.max(0, Math.min(20, (current.current[dateKey] ?? 0) + delta))
+      current.current = { ...current.current, [dateKey]: n }
+      at.current = { ...at.current, [dateKey]: Date.now() }
+      save()
+      if (userId) void pushWater(dateKey, n, at.current[dateKey], userId).catch(() => {})
+    },
+    [save, userId],
+  )
   return { water, change }
 }

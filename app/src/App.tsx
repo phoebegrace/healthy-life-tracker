@@ -15,6 +15,7 @@ import { MEALS, groupByMeal, mealOf, type MealId } from '@/lib/meals'
 import { aiErrorMessage, hasApiKey, readFood, setApiKey, type FoodReading } from '@/lib/ai'
 import { makeSticker, preloadCutout } from '@/lib/cutout'
 import { flySticker, revealOnScroll } from '@/lib/motion'
+import { cloudAvailable, sendCode, signOut, useSession, verifyCode } from '@/lib/sync'
 import { dateOf, keyOf, shrinkPhoto, useEntries, useWater, type Entry } from '@/lib/store'
 
 type View = 'today' | 'journal' | 'insights'
@@ -28,8 +29,10 @@ const TABS: { id: View; label: string; icon: typeof Home }[] = [
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export default function App() {
-  const { entries, photos, add, remove, update } = useEntries()
-  const { water, change: changeWater } = useWater()
+  const { session } = useSession()
+  const userId = session?.user.id ?? null
+  const { entries, photos, add, remove, update, sync, syncNow } = useEntries(userId)
+  const { water, change: changeWater } = useWater(userId)
   const todayKey = useMemo(() => keyOf(new Date()), [])
   const [view, setView] = useState<View>('today')
   const [selectedKey, setSelectedKey] = useState(todayKey)
@@ -197,8 +200,12 @@ export default function App() {
         <button onClick={() => setSettingsOpen(true)} className="ios-side-row mt-auto">
           <span className="ios-avatar size-8 text-[14px]">P</span>
           <span className="flex-1 text-left">
-            <span className="block text-[15px] font-semibold text-[var(--label)]">Phoebe</span>
-            <span className="block text-[13px] text-[var(--label-2)]">{keySet ? 'Claude is on' : 'Add Claude key'}</span>
+            <span className="block truncate text-[15px] font-semibold text-[var(--label)]">{session?.user.email ?? 'Phoebe'}</span>
+            <span className="block text-[13px] text-[var(--label-2)]">
+              {session ? (sync.status === 'syncing' ? 'Syncing…' : sync.status === 'error' ? 'Sync paused' : 'Synced') : cloudAvailable ? 'Sign in to sync' : 'On this device'}
+              {' · '}
+              {keySet ? 'Claude on' : 'No Claude key'}
+            </span>
           </span>
           <Settings className="size-[18px] text-[var(--label-3)]" />
         </button>
@@ -291,6 +298,21 @@ export default function App() {
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         hasKey={keySet}
+        account={{
+          available: cloudAvailable,
+          email: session?.user.email ?? null,
+          sync,
+          onSendCode: sendCode,
+          onVerify: async (email, code) => {
+            await verifyCode(email, code)
+            toast.success('Signed in', { description: 'Your saves will sync to this device.' })
+          },
+          onSignOut: async () => {
+            await signOut()
+            toast('Signed out', { description: 'Saves stay on this device.' })
+          },
+          onSyncNow: syncNow,
+        }}
         onSaveKey={(k) => {
           setApiKey(k)
           setKeySet(!!k)

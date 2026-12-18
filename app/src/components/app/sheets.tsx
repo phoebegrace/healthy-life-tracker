@@ -1,4 +1,4 @@
-import { Camera, ImagePlus, KeyRound, Loader2, Minus, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { Camera, Cloud, ImagePlus, KeyRound, Loader2, Minus, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -6,7 +6,7 @@ import { BottomSheet } from '@/components/motion/bottom-sheet'
 import type { FoodReading } from '@/lib/ai'
 import { FOODS, QUICK, foodById } from '@/lib/foods'
 import { MEALS, timeOf, type MealId } from '@/lib/meals'
-import { dateOf, type Entry } from '@/lib/store'
+import { dateOf, type Entry, type SyncState } from '@/lib/store'
 import { DieCut } from './die-cut'
 import { FoodIcon } from './food-icon'
 import { IOSButton } from './ios'
@@ -389,56 +389,186 @@ export function MealSheet({
   )
 }
 
-/** Where the Claude API key is added. It is kept only on this device. */
+/** Settings: account and sync, then the Claude key (kept only on this device). */
 export function SettingsSheet({
   open,
   onOpenChange,
   hasKey,
   onSaveKey,
+  account,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
   hasKey: boolean
   onSaveKey: (key: string) => void
+  account: AccountProps
 }) {
   const [value, setValue] = useState('')
   useEffect(() => {
     if (!open) setValue('')
   }, [open])
   return (
-    <BottomSheet open={open} onOpenChange={onOpenChange} snapPoints={['auto']} className="ios-sheet lg:max-w-[540px]" title="Settings" description="Food reading with Claude">
-      <div className="space-y-4 pb-10">
-        <div className="rounded-[22px] bg-[var(--card)] p-4 text-[14px] leading-relaxed">
-          <p className="flex items-center gap-2 font-semibold">
-            <KeyRound className="size-4" /> Claude API key {hasKey ? '· saved' : '· not set'}
-          </p>
-          <p className="mt-1.5 text-[var(--muted)]">
-            With a key, each photo is sent to Claude to name the food, estimate calories and suggest a small tip. The key is saved only in this browser on this
-            device. Create one at console.anthropic.com, and give it a monthly spend limit there.
-          </p>
+    <BottomSheet open={open} onOpenChange={onOpenChange} snapPoints={[0.9]} className="ios-sheet lg:max-w-[540px]" title="Settings" description="Account, sync and food reading">
+      <div className="space-y-6 pb-10">
+        <AccountSection {...account} />
+
+        <div>
+          <p className="field-label mb-1.5">Food reading with Claude</p>
+          <div className="rounded-[12px] bg-white p-4 text-[15px] leading-relaxed">
+            <p className="flex items-center gap-2 font-semibold">
+              <KeyRound className="size-4" /> Claude API key {hasKey ? '· saved' : '· not set'}
+            </p>
+            <p className="mt-1.5 text-[var(--muted)]">
+              With a key, each photo is sent to Claude to name the food, estimate calories and suggest a small tip. The key is saved only in this browser on this device. Create one at console.anthropic.com and give it a monthly spend limit there.
+            </p>
+          </div>
         </div>
         <label className="block">
           <span className="field-label">{hasKey ? 'Replace key' : 'Paste key'}</span>
           <input className="field" type="password" value={value} onChange={(e) => setValue(e.target.value)} placeholder="sk-ant-…" autoComplete="off" spellCheck={false} />
         </label>
-        <div className="flex flex-wrap items-center justify-center gap-3">
+        <div className="space-y-3">
           <IOSButton
             disabled={!value.trim()}
             className="w-full"
             onClick={() => {
               onSaveKey(value.trim())
-              onOpenChange(false)
+              setValue('')
             }}
           >
             Save Key
           </IOSButton>
           {hasKey && (
-            <button className="text-[14px] font-semibold text-[#c2255c]" onClick={() => onSaveKey('')}>
-              Remove key
+            <button className="w-full text-center text-[16px] text-[#ff3b30]" onClick={() => onSaveKey('')}>
+              Remove Key
             </button>
           )}
         </div>
       </div>
     </BottomSheet>
+  )
+}
+
+export type AccountProps = {
+  available: boolean
+  email: string | null
+  sync: SyncState
+  onSendCode: (email: string) => Promise<void>
+  onVerify: (email: string, code: string) => Promise<void>
+  onSignOut: () => Promise<void>
+  onSyncNow: () => Promise<void> | void
+}
+
+/** Sign in with an emailed 6-digit code, then see sync status. */
+const friendly = (e: unknown, fallback: string) => {
+  const m = e instanceof Error ? e.message : ''
+  if (/fetch|network|load failed/i.test(m)) return 'Couldn’t reach the sync service. Check your connection and try again.'
+  if (/expired|invalid/i.test(m)) return 'That code is wrong or has expired. Ask for a new one.'
+  if (/rate|too many/i.test(m)) return 'Too many tries. Wait a minute, then try again.'
+  return m || fallback
+}
+
+function AccountSection({ available, email, sync, onSendCode, onVerify, onSignOut, onSyncNow }: AccountProps) {
+  const [addr, setAddr] = useState('')
+  const [code, setCode] = useState('')
+  const [step, setStep] = useState<'email' | 'code'>('email')
+  const [error, setError] = useState('')
+
+  if (!available) {
+    return (
+      <div>
+        <p className="field-label mb-1.5">Account</p>
+        <div className="rounded-[12px] bg-white p-4 text-[15px] leading-relaxed text-[var(--muted)]">
+          Sign-in isn’t switched on in this build yet. Once the cloud project is connected, you can sign in here to see your saves on every device.
+        </div>
+      </div>
+    )
+  }
+
+  if (email) {
+    const status =
+      sync.status === 'syncing' ? 'Syncing…' : sync.status === 'error' ? `Sync paused: ${sync.message ?? 'will retry'}` : sync.at ? `Synced ${new Date(sync.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : 'Ready to sync'
+    return (
+      <div>
+        <p className="field-label mb-1.5">Account</p>
+        <div className="overflow-hidden rounded-[12px] bg-white">
+          <div className="flex items-center gap-3 px-4 py-3">
+            <span className="ios-avatar">{email[0]?.toUpperCase()}</span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[17px] font-semibold">{email}</p>
+              <p className="flex items-center gap-1.5 text-[14px] text-[var(--muted)]">
+                {sync.status === 'syncing' ? <Loader2 className="size-3.5 animate-spin" /> : <Cloud className="size-3.5" />}
+                {status}
+              </p>
+            </div>
+          </div>
+          <button onClick={() => void onSyncNow()} className="w-full border-t border-[var(--separator)] px-4 py-3 text-left text-[17px] text-[#007aff]">
+            Sync Now
+          </button>
+          <button onClick={() => void onSignOut()} className="w-full border-t border-[var(--separator)] px-4 py-3 text-left text-[17px] text-[#ff3b30]">
+            Sign Out
+          </button>
+        </div>
+        <p className="mt-1.5 px-1 text-[13px] text-[var(--muted)]">Saves, photos and water sync between your phone and computer. Your Claude key stays on each device.</p>
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <p className="field-label mb-1.5">Account</p>
+      <div className="space-y-3 rounded-[12px] bg-white p-4">
+        <p className="text-[15px] leading-relaxed text-[var(--muted)]">
+          {step === 'email' ? 'Sign in to see your saves on your phone and computer. We’ll email you a 6-digit code — no password.' : `Enter the 6-digit code sent to ${addr}.`}
+        </p>
+        {step === 'email' ? (
+          <input className="field !bg-[var(--page)]" type="email" inputMode="email" autoComplete="email" value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="you@example.com" />
+        ) : (
+          <input className="field !bg-[var(--page)] text-center !text-[24px] tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="••••••" />
+        )}
+        {error && <p className="text-[14px] text-[#ff3b30]">{error}</p>}
+        {step === 'email' ? (
+          <IOSButton
+            className="w-full"
+            disabled={!/^\S+@\S+\.\S+$/.test(addr)}
+            doneLabel="Code sent"
+            action={async () => {
+              setError('')
+              try {
+                await onSendCode(addr.trim())
+                setStep('code')
+              } catch (e) {
+                setError(friendly(e, 'Could not send the code'))
+                throw e
+              }
+            }}
+          >
+            Email Me a Code
+          </IOSButton>
+        ) : (
+          <div className="space-y-2">
+            <IOSButton
+              className="w-full"
+              disabled={code.length < 6}
+              doneLabel="Signed in"
+              action={async () => {
+                setError('')
+                try {
+                  await onVerify(addr.trim(), code)
+                } catch (e) {
+                  setError(friendly(e, 'That code didn’t work'))
+                  throw e
+                }
+              }}
+            >
+              Sign In
+            </IOSButton>
+            <button className="w-full text-center text-[15px] text-[#007aff]" onClick={() => { setStep('email'); setCode('') }}>
+              Use a different email
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
   )
 }

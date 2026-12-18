@@ -1,6 +1,6 @@
 import { Droplet, Minus, Plus } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { GlassCounter } from '@/components/liquid-glass'
 import { WATER_GOAL } from '@/lib/store'
@@ -14,25 +14,19 @@ export function WaterCard({ glasses, onChange }: { glasses: number; onChange: (d
   const pct = Math.min(1, glasses / WATER_GOAL)
   const [drops, setDrops] = useState<number[]>([])
   const dropId = useRef(0)
-  const prev = useRef(glasses)
   const [celebrate, setCelebrate] = useState(false)
   const glassRef = useRef<HTMLDivElement>(null)
   const reached = glasses >= WATER_GOAL
 
-  useEffect(() => {
-    if (prev.current < WATER_GOAL && glasses >= WATER_GOAL) {
-      setCelebrate(true)
-      if (glassRef.current) burst(glassRef.current)
-      const t = setTimeout(() => setCelebrate(false), 1800)
-      prev.current = glasses
-      return () => clearTimeout(t)
-    }
-    prev.current = glasses
-  }, [glasses])
-
   const addGlass = () => {
     haptic()
     onChange(1)
+    // Celebrate only when this tap reaches the goal (not when saved water loads).
+    if (glasses + 1 === WATER_GOAL) {
+      setCelebrate(true)
+      setTimeout(() => glassRef.current && burst(glassRef.current), 250)
+      setTimeout(() => setCelebrate(false), 1800)
+    }
     const id = ++dropId.current
     setDrops((d) => [...d, id])
     setTimeout(() => setDrops((d) => d.filter((x) => x !== id)), 900)
