@@ -14,6 +14,7 @@ import { foodById } from '@/lib/foods'
 import { MEALS, groupByMeal, mealOf, type MealId } from '@/lib/meals'
 import { aiErrorMessage, hasApiKey, readFood, setApiKey, type FoodReading } from '@/lib/ai'
 import { makeSticker, preloadCutout } from '@/lib/cutout'
+import { flySticker, revealOnScroll } from '@/lib/motion'
 import { dateOf, keyOf, shrinkPhoto, useEntries, useWater, type Entry } from '@/lib/store'
 
 type View = 'today' | 'journal' | 'insights'
@@ -44,6 +45,7 @@ export default function App() {
   const job = useRef<{ id: number; blob: Blob; sticker: Promise<Blob | null>; reading: Promise<FoodReading | null> } | null>(null)
   const jobId = useRef(0)
   const cameraRef = useRef<HTMLInputElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
   const galleryRef = useRef<HTMLInputElement>(null)
 
   const selLabel =
@@ -55,6 +57,13 @@ export default function App() {
     const t = setTimeout(() => void preloadCutout(), 2500)
     return () => clearTimeout(t)
   }, [])
+
+  // Sections slide up as they come into view, on every screen.
+  useEffect(() => {
+    if (!mainRef.current) return
+    const stop = revealOnScroll(mainRef.current)
+    return stop
+  }, [view])
 
   const clearPhoto = () => {
     job.current = null
@@ -139,9 +148,14 @@ export default function App() {
       })
     }
 
+    // Remember where the sticker sits in the sheet so it can fly to the board.
+    const srcImg = document.querySelector<HTMLImageElement>('[data-fly="source"] img')
+    const flyFrom = srcImg?.getBoundingClientRect()
+    const flySrc = srcImg?.src
     void wait(550).then(() => {
       clearPhoto()
       setSheetOpen(false)
+      if (flyFrom && flySrc) setTimeout(() => flySticker(flyFrom, flySrc, entry.id), 320)
       toast.success(`Kept: ${entry.name}`, {
         description: `~${entry.kcal} kcal · ${selLabel}`,
         action: { label: 'Undo', onClick: () => remove(entry.id) },
@@ -161,7 +175,7 @@ export default function App() {
           {TABS.map((t) => {
             const active = view === t.id
             return (
-              <button key={t.id} onClick={() => go(t.id)} aria-current={active ? 'page' : undefined} className={`ios-side-row ${active ? 'is-active' : ''}`}>
+              <button key={t.id} data-fly-target={t.id === 'journal' ? '' : undefined} onClick={() => go(t.id)} aria-current={active ? 'page' : undefined} className={`ios-side-row ${active ? 'is-active' : ''}`}>
                 <t.icon className="size-[20px]" strokeWidth={2} />
                 {t.label}
               </button>
@@ -193,6 +207,7 @@ export default function App() {
       <div className="relative mx-auto max-w-[600px] px-4 pt-[max(14px,env(safe-area-inset-top))] pb-36 lg:max-w-[1240px] lg:pt-10 lg:pr-10 lg:pb-16 lg:pl-[320px]">
         <AnimatePresence mode="wait" initial={false}>
           <motion.main
+            ref={mainRef}
             key={view}
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
@@ -243,7 +258,7 @@ export default function App() {
           {TABS.map((t) => {
             const active = view === t.id
             return (
-              <button key={t.id} onClick={() => { haptic(5); go(t.id) }} aria-current={active ? 'page' : undefined} className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-1.5 ${active ? 'text-[#007aff]' : 'text-[var(--label)]'}`}>
+              <button key={t.id} data-fly-target={t.id === 'journal' ? '' : undefined} onClick={() => { haptic(5); go(t.id) }} aria-current={active ? 'page' : undefined} className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-1.5 ${active ? 'text-[#007aff]' : 'text-[var(--label)]'}`}>
                 {active && <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-full bg-black/[.06]" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
                 <t.icon className="relative size-[23px]" strokeWidth={active ? 2.3 : 1.9} />
                 <span className="relative text-[10.5px] font-semibold">{t.label}</span>

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { GlassCounter } from '@/components/liquid-glass'
 import { WATER_GOAL } from '@/lib/store'
+import { burst } from '@/lib/motion'
 import { haptic } from './ios'
 
 const ML = 250
@@ -15,11 +16,13 @@ export function WaterCard({ glasses, onChange }: { glasses: number; onChange: (d
   const dropId = useRef(0)
   const prev = useRef(glasses)
   const [celebrate, setCelebrate] = useState(false)
+  const glassRef = useRef<HTMLDivElement>(null)
   const reached = glasses >= WATER_GOAL
 
   useEffect(() => {
     if (prev.current < WATER_GOAL && glasses >= WATER_GOAL) {
       setCelebrate(true)
+      if (glassRef.current) burst(glassRef.current)
       const t = setTimeout(() => setCelebrate(false), 1800)
       prev.current = glasses
       return () => clearTimeout(t)
@@ -52,7 +55,7 @@ export function WaterCard({ glasses, onChange }: { glasses: number; onChange: (d
             </motion.span>
           ))}
         </AnimatePresence>
-        <div className="water-glass water-glass-sm">
+        <div ref={glassRef} className="water-glass water-glass-sm">
           <motion.div className="water-fill" initial={false} animate={{ height: `${Math.max(pct * 100, glasses ? 8 : 0)}%`, opacity: glasses ? 1 : 0 }} transition={{ type: 'spring', stiffness: 120, damping: 16 }}>
             <span className="water-wave" />
             <span className="water-wave water-wave-2" />

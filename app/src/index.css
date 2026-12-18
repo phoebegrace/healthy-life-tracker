@@ -465,3 +465,11 @@ img { -webkit-touch-callout: none; -webkit-user-drag: none; }
 .ios-sheet { background: var(--page) !important; border: 0 !important; border-radius: 14px 14px 0 0 !important; }
 .ios-sheet .text-base { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; color: var(--label); }
 .ios-sheet .chip { background: #fff; }
+
+/* ───────────── v6: motion layer ───────────── */
+.t-skel { display: grid; }
+.t-skel > .t-skel-skeleton, .t-skel > .t-skel-content { position: relative; inset: auto; grid-area: 1 / 1; }
+.fly-ghost { position: fixed; z-index: 90; object-fit: contain; pointer-events: none; filter: drop-shadow(0 12px 24px rgba(0,0,0,.25)); will-change: transform; }
+.burst-bit { position: fixed; z-index: 90; border-radius: 999px; pointer-events: none; margin: -4px 0 0 -4px; will-change: transform; }
+.t-tilt { perspective: 700px; }
+.t-tilt-card { border-radius: 12px; }

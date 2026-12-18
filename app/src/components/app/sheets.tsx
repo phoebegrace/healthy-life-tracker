@@ -10,6 +10,7 @@ import { dateOf, type Entry } from '@/lib/store'
 import { DieCut } from './die-cut'
 import { FoodIcon } from './food-icon'
 import { IOSButton } from './ios'
+import { SkeletonReveal } from './fx'
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
 
@@ -107,6 +108,7 @@ export function AddSheet({
                 exit={{ opacity: 0, scale: 1.08 }}
                 transition={{ type: 'spring', stiffness: 260, damping: 16 }}
                 className="w-full"
+                data-fly="source"
               >
                 <DieCut src={shownSrc ?? undefined} sticker={isSticker} foodId={foodId} size="lg" alt="Your food" className="shadow-[0_18px_40px_rgba(0,0,0,.14)]" />
               </motion.div>
@@ -229,38 +231,44 @@ function AiCard({ ai, onOpenSettings }: { ai: AiState; onOpenSettings: () => voi
           </button>
         </div>
       )}
-      {ai.status === 'reading' && (
-        <div className="mt-2 space-y-2" aria-live="polite">
-          <p className="flex items-center gap-2 text-[14px] font-medium">
-            <Loader2 className="size-4 animate-spin" /> Reading your plate…
-          </p>
-          <div className="shimmer h-3 w-3/4 rounded-full" />
-          <div className="shimmer h-3 w-1/2 rounded-full" />
-        </div>
-      )}
       {ai.status === 'error' && <p className="mt-2 text-[14px] text-[var(--muted)]">{ai.message}</p>}
       {ai.status === 'done' && !ai.reading.is_food && <p className="mt-2 text-[14px] text-[var(--muted)]">This doesn’t look like food. You can still keep it.</p>}
-      {ai.status === 'done' && ai.reading.is_food && (
-        <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-2" aria-live="polite">
-          <div className="flex items-baseline justify-between gap-3">
-            <p className="text-[17px] leading-tight font-bold tracking-[-0.01em]">{ai.reading.name}</p>
-            <p className="shrink-0 text-[15px] font-bold tabular-nums">~{fmt(ai.reading.total_kcal)} kcal</p>
-          </div>
-          <p className="mt-1 text-[13px] text-[var(--muted)]">
-            {[ai.reading.cuisine, ...ai.reading.tags.map((t) => `#${t}`)].filter(Boolean).join(' · ')}
-          </p>
-          {ai.reading.dishes.length > 1 && (
-            <ul className="mt-2 space-y-0.5 text-[13px]">
-              {ai.reading.dishes.map((d, i) => (
-                <li key={i} className="flex justify-between gap-2">
-                  <span className="truncate">{d.name}</span>
-                  <span className="text-[var(--muted)] tabular-nums">~{fmt(d.kcal)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="mt-3 rounded-2xl bg-white p-3 text-[14px] leading-snug">{ai.reading.recommendation}</p>
-        </motion.div>
+      {(ai.status === 'reading' || (ai.status === 'done' && ai.reading.is_food)) && (
+        <div className="mt-2" aria-live="polite">
+          <SkeletonReveal
+            loading={ai.status === 'reading'}
+            skeleton={
+              <div className="space-y-2">
+                <p className="flex items-center gap-2 text-[14px] font-medium">
+                  <Loader2 className="size-4 animate-spin" /> Reading your plate…
+                </p>
+                <div className="shimmer h-3 w-3/4 rounded-full" />
+                <div className="shimmer h-3 w-1/2 rounded-full" />
+              </div>
+            }
+          >
+            {ai.status === 'done' && (
+              <div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="text-[17px] leading-tight font-bold tracking-[-0.01em]">{ai.reading.name}</p>
+                  <p className="shrink-0 text-[15px] font-bold tabular-nums">~{fmt(ai.reading.total_kcal)} kcal</p>
+                </div>
+                <p className="mt-1 text-[13px] text-[var(--muted)]">{[ai.reading.cuisine, ...ai.reading.tags.map((t) => `#${t}`)].filter(Boolean).join(' · ')}</p>
+                {ai.reading.dishes.length > 1 && (
+                  <ul className="mt-2 space-y-0.5 text-[13px]">
+                    {ai.reading.dishes.map((d, i) => (
+                      <li key={i} className="flex justify-between gap-2">
+                        <span className="truncate">{d.name}</span>
+                        <span className="text-[var(--muted)] tabular-nums">~{fmt(d.kcal)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="mt-3 rounded-2xl bg-white p-3 text-[14px] leading-snug">{ai.reading.recommendation}</p>
+              </div>
+            )}
+          </SkeletonReveal>
+        </div>
       )}
     </motion.div>
   )

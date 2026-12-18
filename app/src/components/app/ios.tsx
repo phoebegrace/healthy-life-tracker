@@ -1,8 +1,9 @@
-import { Check, ChevronRight, Loader2, type LucideIcon } from 'lucide-react'
+import { ChevronRight, Loader2, type LucideIcon } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
+import { SuccessCheck, TextsReveal } from './fx'
 
 /** iOS system colours, matching the app's pink / blue / purple. */
 export const IOS = {
@@ -32,10 +33,13 @@ export function LargeTitle({ eyebrow, title, trailing }: { eyebrow?: ReactNode; 
         <span className="text-[17px] font-semibold">{title}</span>
       </div>
       <header className="flex items-end justify-between gap-3 px-1 pt-1">
-        <div>
-          {eyebrow && <p className="text-[13px] font-semibold tracking-wide text-[var(--label-2)] uppercase">{eyebrow}</p>}
-          <h1 className="text-[34px] leading-[1.1] font-bold tracking-[-0.02em]">{title}</h1>
-        </div>
+        <TextsReveal
+          key={title}
+          lines={[
+            ...(eyebrow ? [{ node: <p className="text-[13px] font-semibold tracking-wide text-[var(--label-2)] uppercase">{eyebrow}</p> }] : []),
+            { node: <h1 className="text-[34px] leading-[1.1] font-bold tracking-[-0.02em]">{title}</h1> },
+          ]}
+        />
         {trailing && <div className="flex items-center gap-2 pb-1">{trailing}</div>}
       </header>
     </>
@@ -45,7 +49,7 @@ export function LargeTitle({ eyebrow, title, trailing }: { eyebrow?: ReactNode; 
 /** Grouped section: grey caption above a white rounded card, like iOS Settings / Health. */
 export function Section({ title, action, footer, children, className, bodyClassName }: { title?: ReactNode; action?: ReactNode; footer?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string }) {
   return (
-    <section className={className}>
+    <section className={className} data-reveal>
       {(title || action) && (
         <div className="mb-1.5 flex items-end justify-between px-4">
           {title && <h2 className="text-[20px] font-bold tracking-[-0.01em]">{title}</h2>}
@@ -189,7 +193,7 @@ export function IOSButton({
       disabled={disabled || state === 'busy'}
       className={cn('ios-btn', `ios-btn-${variant}`, state === 'done' && 'is-done', className)}
     >
-      {state === 'busy' ? <Loader2 className="size-[18px] animate-spin" /> : state === 'done' ? <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }}><Check className="size-[18px]" strokeWidth={3} /></motion.span> : icon}
+      {state === 'busy' ? <Loader2 className="size-[18px] animate-spin" /> : state === 'done' ? <SuccessCheck show /> : icon}
       <span>{state === 'done' ? doneLabel : children}</span>
     </motion.button>
   )

@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { DieCut } from './die-cut'
 import { IOS, IOSButton, IconSquare, LargeTitle, Rings, Row, Section, haptic } from './ios'
 import { WaterCard } from './water-card'
+import { TiltCard } from './fx'
 
 export function TodayView({
   entries,
@@ -202,23 +203,24 @@ export function TodayView({
 
         {/* Latest saves, photo first */}
         {dayEntries.length > 0 && (
-          <section className="lg:col-span-2">
+          <section className="lg:col-span-2" data-reveal>
             <div className="mb-1.5 flex items-end justify-between px-4">
               <h2 className="text-[20px] font-bold tracking-[-0.01em]">{isToday ? 'Today’s Plates' : 'Plates'}</h2>
               <span className="flex items-center gap-1 text-[15px] text-[var(--label-2)]">
                 <Flame className="size-4 text-[#ff2d55]" /> {fmt(kcal)} kcal
               </span>
             </div>
-            <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
+            <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pt-1 pb-3 [scrollbar-width:none]">
               {[...dayEntries].sort((a, b) => b.createdAt - a.createdAt).map((e, i) => (
+                <TiltCard key={e.id} className="w-[150px] shrink-0 snap-start">
                 <motion.button
-                  key={e.id}
+                  data-entry={e.id}
                   onClick={() => onOpen(e)}
                   initial={{ opacity: 0, scale: 0.85 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ type: 'spring', stiffness: 300, damping: 22, delay: i * 0.04 }}
                   whileTap={{ scale: 0.95 }}
-                  className="ios-card w-[150px] shrink-0 snap-start p-3 text-left"
+                  className="ios-card w-full p-3 text-left"
                 >
                   <DieCut src={photos[e.id]} sticker={e.sticker} foodId={e.foodId} tilt={i % 2 ? 2 : -2} alt={e.name} className="shadow-[0_6px_16px_rgba(0,0,0,.12)]" />
                   <span className="mt-2 block truncate text-[15px] font-semibold">{e.name}</span>
@@ -226,6 +228,7 @@ export function TodayView({
                     {timeOf(e.createdAt)} · {fmt(e.kcal)} kcal
                   </span>
                 </motion.button>
+                </TiltCard>
               ))}
             </div>
           </section>
