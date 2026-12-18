@@ -1,17 +1,18 @@
-import { BarChart3, Camera, Home, ImagePlus, Leaf, NotebookPen, Zap } from 'lucide-react'
+import { BarChart3, Camera, Home, ImagePlus, NotebookPen, Plus } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { InsightsView } from '@/components/app/insights-view'
 import { JournalView } from '@/components/app/journal-view'
 import { MonthGrid } from '@/components/app/month-grid'
-import { AddSheet, DetailSheet, type Draft } from '@/components/app/sheets'
+import { AddSheet, DetailSheet, MealSheet, type Draft } from '@/components/app/sheets'
 import { TodayView } from '@/components/app/today-view'
+import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { Toaster, toast } from '@/components/motion/animated-toast-stack'
 import { foodById } from '@/lib/foods'
+import { groupByMeal, type MealId } from '@/lib/meals'
 import { dateOf, keyOf, shrinkPhoto, useEntries, type Entry } from '@/lib/store'
-import { cn } from '@/lib/utils'
 
 type View = 'today' | 'journal' | 'insights'
 
@@ -21,6 +22,8 @@ const TABS: { id: View; label: string; icon: typeof Home }[] = [
   { id: 'insights', label: 'Insights', icon: BarChart3 },
 ]
 
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
 export default function App() {
   const { entries, photos, add, remove } = useEntries()
   const todayKey = useMemo(() => keyOf(new Date()), [])
@@ -28,13 +31,15 @@ export default function App() {
   const [selectedKey, setSelectedKey] = useState(todayKey)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [monthOpen, setMonthOpen] = useState(false)
+  const [meal, setMeal] = useState<MealId | null>(null)
   const [detail, setDetail] = useState<Entry | null>(null)
   const [pending, setPending] = useState<{ blob: Blob; url: string } | null>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
   const galleryRef = useRef<HTMLInputElement>(null)
 
   const selLabel =
-    selectedKey === todayKey ? 'today' : dateOf(selectedKey).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
+    selectedKey === todayKey ? 'Today' : dateOf(selectedKey).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
+  const mealItems = useMemo(() => (meal ? groupByMeal(entries.filter((e) => e.dateKey === selectedKey))[meal] : []), [entries, meal, selectedKey])
 
   useEffect(() => () => void (pending && URL.revokeObjectURL(pending.url)), [pending])
 
@@ -66,74 +71,70 @@ export default function App() {
       kcal: Math.round(f.kcal * d.portion),
       hasPhoto: !!pending,
     }
-    await add(entry, pending?.blob ?? null)
-    setPending(null)
-    setSheetOpen(false)
-    toast.success(`Kept: ${entry.name}`, {
-      description: `~${entry.kcal} kcal · ${selLabel}`,
-      action: { label: 'Undo', onClick: () => remove(entry.id) },
+    await Promise.all([add(entry, pending?.blob ?? null), wait(650)])
+    // Let the button show "Kept" for a beat before the sheet drops.
+    void wait(550).then(() => {
+      setPending(null)
+      setSheetOpen(false)
+      toast.success(`Kept: ${entry.name}`, {
+        description: `~${entry.kcal} kcal · ${selLabel}`,
+        action: { label: 'Undo', onClick: () => remove(entry.id) },
+      })
     })
   }
 
   const camera = () => cameraRef.current?.click()
+  const gallery = () => galleryRef.current?.click()
 
   return (
     <div className="app-bg relative min-h-dvh overflow-x-clip">
-      <div aria-hidden className="bg-blobs" />
-
-      {/* Desktop sidebar */}
-      <aside className="sidebar fixed inset-y-0 left-0 z-40 hidden w-[256px] flex-col px-4 py-6 lg:flex">
-        <div className="flex items-center gap-3 px-2">
-          <span className="grid size-9 place-items-center rounded-[11px] bg-[var(--ink)] text-white">
-            <Leaf className="size-[18px]" strokeWidth={2} />
+      {/* Desktop sidebar, like a docs site */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[248px] flex-col px-4 pt-6 pb-5 lg:flex">
+        <div className="flex items-center gap-2.5 px-2">
+          <span className="grid size-8 place-items-center rounded-full bg-[var(--ink)] text-white">
+            <span className="size-3 rounded-full bg-white" />
           </span>
-          <div className="leading-tight">
-            <p className="text-[15px] font-bold tracking-[-0.01em]">Healthy Life</p>
-            <p className="label-mono">food tracker</p>
+          <div className="leading-[1.05]">
+            <p className="text-[14px] font-extrabold tracking-[-0.02em]">Healthy Life</p>
+            <p className="text-[10.5px] font-medium text-[var(--muted)]">food tracker · v3</p>
           </div>
         </div>
 
-        <p className="label-mono mt-9 mb-2 px-3">menu</p>
-        <nav className="space-y-1">
+        <p className="side-label mt-9">Track</p>
+        <nav className="space-y-0.5">
           {TABS.map((t) => {
             const active = view === t.id
             return (
               <button key={t.id} onClick={() => go(t.id)} aria-current={active ? 'page' : undefined} className="side-link">
-                {active && (
-                  <motion.span layoutId="side-active" className="absolute inset-0 rounded-[12px] border border-[var(--hairline)] bg-white shadow-[0_1px_2px_rgba(20,18,14,.05)]" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />
-                )}
-                <t.icon className="relative size-[18px]" strokeWidth={1.9} />
+                {active && <motion.span layoutId="side-active" className="absolute inset-0 rounded-[10px] bg-[var(--card)]" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
+                <t.icon className="relative size-4" strokeWidth={2} />
                 <span className="relative">{t.label}</span>
               </button>
             )
           })}
         </nav>
 
-        <p className="label-mono mt-8 mb-2 px-3">add food</p>
-        <div className="space-y-2">
-          <motion.button whileTap={{ scale: 0.97 }} onClick={camera} className="cta !min-h-11 !text-[14px]">
-            <Camera className="size-[17px]" /> Snap food
-          </motion.button>
-          <button onClick={() => galleryRef.current?.click()} className="outline-btn">
-            <ImagePlus className="size-[17px]" /> From photos
+        <p className="side-label mt-7">Add food</p>
+        <nav className="space-y-0.5">
+          <button onClick={camera} className="side-link">
+            <Camera className="size-4" strokeWidth={2} /> Snap food
           </button>
-          <button onClick={() => setSheetOpen(true)} className="outline-btn">
-            <Zap className="size-[17px]" /> Quick add
+          <button onClick={gallery} className="side-link">
+            <ImagePlus className="size-4" strokeWidth={2} /> From photos
           </button>
-        </div>
+          <button onClick={() => setSheetOpen(true)} className="side-link">
+            <Plus className="size-4" strokeWidth={2} /> Quick add
+            <span className="relative ml-auto rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--accent)]">New</span>
+          </button>
+        </nav>
 
-        <div className="mt-auto rounded-2xl border border-[var(--hairline)] bg-white p-4">
-          <div className="flex items-center gap-3">
-            <span className="grid size-9 place-items-center rounded-full bg-linear-to-br from-[var(--pink)] to-[var(--purple)] text-[14px] font-bold text-white">P</span>
-            <div className="leading-tight">
-              <p className="text-[14px] font-semibold">Phoebe</p>
-              <p className="text-[12px] text-[var(--muted)]">Saves stay on this device</p>
-            </div>
-          </div>
+        <div className="mt-auto px-3 text-[12px] leading-relaxed text-[var(--muted)]">
+          <p className="font-semibold text-[var(--ink)]">Phoebe</p>
+          <p>Saves stay on this device. Calories are rough guides.</p>
         </div>
       </aside>
 
-      <div className="relative mx-auto max-w-[560px] px-4 pt-[max(18px,env(safe-area-inset-top))] pb-40 lg:max-w-[1480px] lg:pt-10 lg:pr-10 lg:pb-16 lg:pl-[296px]">
+      <div className="relative mx-auto max-w-[560px] px-4 pt-[max(22px,env(safe-area-inset-top))] pb-40 lg:max-w-[1440px] lg:pt-10 lg:pr-10 lg:pb-16 lg:pl-[288px]">
         <AnimatePresence mode="wait" initial={false}>
           <motion.main
             key={view}
@@ -149,11 +150,12 @@ export default function App() {
                 todayKey={todayKey}
                 selectedKey={selectedKey}
                 onSelect={setSelectedKey}
-                onOpen={setDetail}
+                onOpenMeal={setMeal}
                 onCamera={camera}
-                onGallery={() => galleryRef.current?.click()}
+                onGallery={gallery}
                 onQuick={() => setSheetOpen(true)}
                 onOpenMonth={() => setMonthOpen(true)}
+                onInsights={() => go('insights')}
               />
             )}
             {view === 'journal' && (
@@ -173,43 +175,21 @@ export default function App() {
             )}
           </motion.main>
         </AnimatePresence>
-        <p className="mt-10 text-center text-[12.5px] leading-relaxed text-[var(--muted-2)]">
-          Saves stay on this device · calories are rough guides
-        </p>
       </div>
 
-      {/* Bottom bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(14px,env(safe-area-inset-bottom))] lg:hidden">
-        <div className="mx-auto flex max-w-[560px] items-center gap-2.5">
-          <div className="navbar flex flex-1 items-center justify-between p-1.5">
-            {TABS.map((t) => {
-              const active = view === t.id
-              return (
-                <button
-                  key={t.id}
-                  onClick={() => go(t.id)}
-                  aria-current={active ? 'page' : undefined}
-                  className={cn('relative flex h-12 flex-1 items-center justify-center gap-1.5 rounded-full text-[13.5px] font-semibold', active ? 'text-white' : 'text-[var(--muted)]')}
-                >
-                  {active && (
-                    <motion.span layoutId="nav-active" className="absolute inset-0 rounded-full bg-[var(--ink)]" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />
-                  )}
-                  <t.icon className="relative size-[18px]" />
-                  <span className={cn('relative', !active && 'sr-only sm:not-sr-only')}>{t.label}</span>
-                </button>
-              )
-            })}
-          </div>
-          <motion.button
-            whileTap={{ scale: 0.9 }}
-            whileHover={{ scale: 1.04 }}
-            aria-label="Snap food"
-            onClick={camera}
-            className="fab grid size-[62px] shrink-0 place-items-center rounded-full text-white"
-          >
-            <Camera className="size-[26px]" strokeWidth={2.2} />
-          </motion.button>
-        </div>
+      {/* Phone tab bar: glass lens tabs plus the camera */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-center gap-2.5 px-4 pb-[max(16px,env(safe-area-inset-bottom))] lg:hidden">
+        <GlassTabs
+          aria-label="Main menu"
+          size="lg"
+          className="phone-tabs"
+          value={view}
+          onValueChange={go}
+          options={TABS.map((t) => ({ value: t.id, label: view === t.id ? t.label : '', 'aria-label': t.label, icon: <t.icon /> }))}
+        />
+        <GlassButton material="tinted" size="lg" aria-label="Snap food" className="!size-12 !rounded-full bg-[var(--accent)] !px-0 text-white" onClick={camera}>
+          <Camera className="size-5" />
+        </GlassButton>
       </nav>
 
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = '' }} />
@@ -221,10 +201,21 @@ export default function App() {
           setSheetOpen(o)
           if (!o) setPending(null)
         }}
-        dayLabel={selLabel}
+        dayLabel={selLabel.toLowerCase() === 'today' ? 'today' : selLabel}
         photoUrl={pending?.url ?? null}
-        onPickPhoto={(src) => (src === 'camera' ? cameraRef : galleryRef).current?.click()}
-        onKeep={(d) => void keep(d)}
+        onPickPhoto={(src) => (src === 'camera' ? camera() : gallery())}
+        onKeep={keep}
+      />
+      <MealSheet
+        meal={meal}
+        items={mealItems}
+        photos={photos}
+        dayLabel={selLabel}
+        onClose={() => setMeal(null)}
+        onOpen={(e) => {
+          setMeal(null)
+          setDetail(e)
+        }}
       />
       <DetailSheet
         entry={detail}

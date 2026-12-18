@@ -2,12 +2,12 @@ import { Camera, ImagePlus, Minus, Plus, Trash2 } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { GlassButton } from '@/components/liquid-glass'
+import { GlassActionButton } from '@/components/liquid-glass'
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { FOODS, QUICK, foodById } from '@/lib/foods'
 import { dateOf, type Entry } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { timeOf } from '@/lib/meals'
+import { MEALS, timeOf, type MealId } from '@/lib/meals'
 import { DieCut } from './die-cut'
 import { FoodIcon } from './food-icon'
 
@@ -28,7 +28,7 @@ export function AddSheet({
   dayLabel: string
   photoUrl: string | null
   onPickPhoto: (source: 'camera' | 'gallery') => void
-  onKeep: (draft: Draft) => void
+  onKeep: (draft: Draft) => Promise<void>
 }) {
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
@@ -46,6 +46,8 @@ export function AddSheet({
   }, [open])
 
   const keep = (overrideFood?: string) => onKeep({ name, note, foodId: overrideFood ?? foodId, portion: overrideFood ? 1 : portion })
+  const [resetKey, setResetKey] = useState(0)
+  useEffect(() => { if (open) setResetKey((k) => k + 1) }, [open])
 
   return (
     <BottomSheet open={open} onOpenChange={onOpenChange} snapPoints={[0.92]} className="lg:max-w-[520px]" title="New save" description={`For ${dayLabel}. Snap, keep, done. Nothing else is required.`}>
@@ -108,9 +110,19 @@ export function AddSheet({
           Rough calories: <span className="font-normal text-[var(--muted)]">~{fmt(kcal)} kcal</span>
         </p>
 
-        <GlassButton material="tinted" size="xl" className="w-full bg-[var(--ink)] text-white" onClick={() => keep()}>
-          Keep this save
-        </GlassButton>
+        <div className="flex justify-center">
+          <GlassActionButton
+            material="tinted"
+            size="lg"
+            className="bg-[var(--accent)] text-white"
+            resetKey={resetKey}
+            pendingLabel="Keeping"
+            successLabel="Kept"
+            onAction={() => keep()}
+          >
+            Keep this save
+          </GlassActionButton>
+        </div>
 
         {!photoUrl && (
           <div>
@@ -119,7 +131,7 @@ export function AddSheet({
               {QUICK.map((id) => {
                 const f = foodById(id)
                 return (
-                  <motion.button key={id} whileTap={{ scale: 0.9 }} className="chip" onClick={() => keep(id)}>
+                  <motion.button key={id} whileTap={{ scale: 0.9 }} className="chip" onClick={() => void keep(id)}>
                     <FoodIcon foodId={id} className="size-6 rounded-full" iconClassName="size-3.5" />
                     {f.name.split(',')[0]}
                   </motion.button>
@@ -165,22 +177,77 @@ export function DetailSheet({
             <DieCut src={photoUrl} foodId={e.foodId} size="lg" alt={e.name} className="shadow-[0_18px_40px_rgba(25,24,29,.16)]" />
           </motion.div>
           <dl className="grid grid-cols-2 gap-2.5 text-center">
-            <div className="rounded-2xl bg-[var(--pink-light)] p-3">
+            <div className="rounded-2xl bg-[var(--card)] p-3">
               <dt className="eyebrow">Rough kcal</dt>
               <dd className="text-xl font-bold tabular-nums">~{fmt(e.kcal)}</dd>
             </div>
-            <div className="rounded-2xl bg-[var(--blue-light)] p-3">
+            <div className="rounded-2xl bg-[var(--card)] p-3">
               <dt className="eyebrow">Portion</dt>
               <dd className="text-xl font-bold tabular-nums">×{e.portion}</dd>
             </div>
           </dl>
-          {e.note && <p className={cn('rounded-2xl bg-[var(--soft)] p-4 text-[15px]')}>{e.note}</p>}
+          {e.note && <p className={cn('rounded-2xl bg-[var(--card)] p-4 text-[15px]')}>{e.note}</p>}
           <p className="text-center text-sm text-[var(--muted)]">Counted as: {foodById(e.foodId).name}</p>
           <button className="pill-btn w-full !text-[var(--pink-deep)]" onClick={() => onDelete(e)}>
             <Trash2 className="size-4" /> Remove this save
           </button>
         </div>
       )}
+    </BottomSheet>
+  )
+}
+
+export function MealSheet({
+  meal,
+  items,
+  photos,
+  dayLabel,
+  onClose,
+  onOpen,
+}: {
+  meal: MealId | null
+  items: Entry[]
+  photos: Record<string, string>
+  dayLabel: string
+  onClose: () => void
+  onOpen: (entry: Entry) => void
+}) {
+  const lastMeal = useRef<MealId | null>(null)
+  if (meal) lastMeal.current = meal
+  const m = MEALS.find((x) => x.id === (meal ?? lastMeal.current)) ?? MEALS[0]
+  const total = items.reduce((s, e) => s + e.kcal, 0)
+  return (
+    <BottomSheet
+      open={!!meal}
+      onOpenChange={(o) => !o && onClose()}
+      snapPoints={['auto']}
+      className="lg:max-w-[520px]"
+      title={m.label}
+      description={`${dayLabel} · ${items.length} ${items.length === 1 ? 'save' : 'saves'} · ~${fmt(total)} kcal`}
+    >
+      <div className="pb-8">
+        {items.length === 0 ? (
+          <p className="rounded-2xl bg-[var(--card)] px-4 py-8 text-center text-[14px] text-[var(--muted)]">Nothing saved for {m.label.toLowerCase()} yet.</p>
+        ) : (
+          <ul className="space-y-1">
+            {items.map((e) => (
+              <li key={e.id}>
+                <motion.button whileTap={{ scale: 0.98 }} onClick={() => onOpen(e)} className="flex w-full items-center gap-3 rounded-2xl p-2 text-left hover:bg-[var(--card)]">
+                  <DieCut src={photos[e.id]} foodId={e.foodId} size="sm" className="w-14 shrink-0 shadow-[0_4px_12px_rgba(0,0,0,.12)]" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15.5px] font-semibold">{e.name}</span>
+                    <span className="block truncate text-[13px] text-[var(--muted)]">
+                      {timeOf(e.createdAt)}
+                      {e.note ? ` · ${e.note}` : ''}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-[14px] font-semibold tabular-nums">~{fmt(e.kcal)}</span>
+                </motion.button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </BottomSheet>
   )
 }
