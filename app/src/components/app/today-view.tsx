@@ -1,4 +1,4 @@
-import { CalendarDays, Camera, ChevronLeft, ChevronRight, Clock3, ImagePlus, Plus } from 'lucide-react'
+import { CalendarDays, Camera, ChevronLeft, ChevronRight, Clock3, ImagePlus, Plus, Settings } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 
@@ -9,6 +9,7 @@ import { dateOf, keyOf, type Entry } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { DieCut } from './die-cut'
 import { Tile } from './tile'
+import { WaterCard } from './water-card'
 
 type Range = 'day' | 'week' | 'month'
 
@@ -38,6 +39,9 @@ export function TodayView({
   onQuick,
   onOpenMonth,
   onInsights,
+  onSettings,
+  water,
+  onWater,
 }: {
   entries: Entry[]
   photos: Record<string, string>
@@ -50,6 +54,9 @@ export function TodayView({
   onQuick: () => void
   onOpenMonth: () => void
   onInsights: () => void
+  onSettings: () => void
+  water: Record<string, number>
+  onWater: (delta: number) => void
 }) {
   const [range, setRange] = useState<Range>('day')
   const sel = dateOf(selectedKey)
@@ -92,9 +99,14 @@ export function TodayView({
             {isToday ? 'Your food, today.' : `${sel.toLocaleDateString('en-US', { weekday: 'long' })}'s food.`}
           </h1>
         </div>
-        <motion.button whileTap={{ scale: 0.9 }} onClick={onOpenMonth} className="soft-btn shrink-0" aria-label="Open month calendar">
-          <CalendarDays className="size-[18px]" />
-        </motion.button>
+        <div className="flex shrink-0 gap-2">
+          <motion.button whileTap={{ scale: 0.9 }} onClick={onSettings} className="soft-btn lg:hidden" aria-label="Settings">
+            <Settings className="size-[18px]" />
+          </motion.button>
+          <motion.button whileTap={{ scale: 0.9 }} onClick={onOpenMonth} className="soft-btn" aria-label="Open month calendar">
+            <CalendarDays className="size-[18px]" />
+          </motion.button>
+        </div>
       </header>
 
       {/* Week strip */}
@@ -178,6 +190,8 @@ export function TodayView({
           </div>
         </Tile>
 
+        <WaterCard className="col-span-2 min-h-[300px] lg:col-span-1 lg:row-span-2" glasses={water[selectedKey] ?? 0} onChange={onWater} delay={0.06} />
+
         {MEALS.map((m, i) => {
           const items = meals[m.id]
           const total = items.reduce((s, e) => s + e.kcal, 0)
@@ -218,8 +232,8 @@ export function TodayView({
           </div>
         </Tile>
 
-        <Tile className="min-h-[220px] lg:min-h-[280px]" title="Daily guide" desc={`~${fmt(Math.max(0, GUIDE_KCAL - dayKcal))} kcal left in the guide`} delay={0.28}>
-          <div className="w-full max-w-[260px]">
+        <Tile className="min-h-[220px] lg:col-span-2 lg:min-h-[280px]" title="Daily guide" desc={`~${fmt(Math.max(0, GUIDE_KCAL - dayKcal))} kcal left in the guide`} delay={0.28}>
+          <div className="w-full max-w-[420px]">
             <div className="flex items-center justify-between text-[13px] font-semibold">
               <span className="text-[var(--muted)]">Progress</span>
               <span className="tabular-nums">{Math.round(pct * 100)}%</span>
@@ -259,7 +273,7 @@ function StickerStack({ items, photos, onClick }: { items: Entry[]; photos: Reco
           transition={{ type: 'spring', stiffness: 300, damping: 22, delay: i * 0.05 }}
           style={{ zIndex: i }}
         >
-          <DieCut src={photos[e.id]} foodId={e.foodId} size="md" className="shadow-[0_10px_24px_rgba(0,0,0,.14)]" alt={e.name} />
+          <DieCut src={photos[e.id]} sticker={e.sticker} foodId={e.foodId} size="md" className="shadow-[0_10px_24px_rgba(0,0,0,.14)]" alt={e.name} />
         </motion.span>
       ))}
     </button>

@@ -1,18 +1,20 @@
-import { BarChart3, Camera, Home, ImagePlus, NotebookPen, Plus } from 'lucide-react'
+import { BarChart3, Camera, Home, ImagePlus, NotebookPen, Plus, Settings } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { InsightsView } from '@/components/app/insights-view'
 import { JournalView } from '@/components/app/journal-view'
 import { MonthGrid } from '@/components/app/month-grid'
-import { AddSheet, DetailSheet, MealSheet, type Draft } from '@/components/app/sheets'
+import { AddSheet, DetailSheet, MealSheet, SettingsSheet, type AiState, type Draft, type PhotoState } from '@/components/app/sheets'
 import { TodayView } from '@/components/app/today-view'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { Toaster, toast } from '@/components/motion/animated-toast-stack'
 import { foodById } from '@/lib/foods'
-import { groupByMeal, type MealId } from '@/lib/meals'
-import { dateOf, keyOf, shrinkPhoto, useEntries, type Entry } from '@/lib/store'
+import { MEALS, groupByMeal, mealOf, type MealId } from '@/lib/meals'
+import { aiErrorMessage, hasApiKey, readFood, setApiKey, type FoodReading } from '@/lib/ai'
+import { makeSticker, preloadCutout } from '@/lib/cutout'
+import { dateOf, keyOf, shrinkPhoto, useEntries, useWater, type Entry } from '@/lib/store'
 
 type View = 'today' | 'journal' | 'insights'
 
@@ -25,7 +27,8 @@ const TABS: { id: View; label: string; icon: typeof Home }[] = [
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export default function App() {
-  const { entries, photos, add, remove } = useEntries()
+  const { entries, photos, add, remove, update } = useEntries()
+  const { water, change: changeWater } = useWater()
   const todayKey = useMemo(() => keyOf(new Date()), [])
   const [view, setView] = useState<View>('today')
   const [selectedKey, setSelectedKey] = useState(todayKey)
@@ -33,7 +36,13 @@ export default function App() {
   const [monthOpen, setMonthOpen] = useState(false)
   const [meal, setMeal] = useState<MealId | null>(null)
   const [detail, setDetail] = useState<Entry | null>(null)
-  const [pending, setPending] = useState<{ blob: Blob; url: string } | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [keySet, setKeySet] = useState(hasApiKey)
+  // The photo being added: the original, its cut-out sticker and Claude's reading.
+  const [photo, setPhoto] = useState<PhotoState | null>(null)
+  const [ai, setAi] = useState<AiState>({ status: 'off' })
+  const job = useRef<{ id: number; blob: Blob; sticker: Promise<Blob | null>; reading: Promise<FoodReading | null> } | null>(null)
+  const jobId = useRef(0)
   const cameraRef = useRef<HTMLInputElement>(null)
   const galleryRef = useRef<HTMLInputElement>(null)
 
@@ -41,7 +50,17 @@ export default function App() {
     selectedKey === todayKey ? 'Today' : dateOf(selectedKey).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
   const mealItems = useMemo(() => (meal ? groupByMeal(entries.filter((e) => e.dateKey === selectedKey))[meal] : []), [entries, meal, selectedKey])
 
-  useEffect(() => () => void (pending && URL.revokeObjectURL(pending.url)), [pending])
+  // Warm up the cut-out model in the background so the first snap is quick.
+  useEffect(() => {
+    const t = setTimeout(() => void preloadCutout(), 2500)
+    return () => clearTimeout(t)
+  }, [])
+
+  const clearPhoto = () => {
+    job.current = null
+    setPhoto(null)
+    setAi({ status: 'off' })
+  }
 
   const go = (v: View) => {
     setView(v)
@@ -51,30 +70,77 @@ export default function App() {
   const onFile = async (file?: File | null) => {
     if (!file) return
     const blob = await shrinkPhoto(file)
-    setPending({ blob, url: URL.createObjectURL(blob) })
+    const id = ++jobId.current
+    const isCurrent = () => jobId.current === id
+    setPhoto({ url: URL.createObjectURL(blob) })
     setSheetOpen(true)
+
+    const sticker = makeSticker(blob, (p) => isCurrent() && setPhoto((ph) => (ph && ph.sticker === undefined ? { ...ph, progress: p } : ph))).then((b) => {
+      if (isCurrent()) setPhoto((ph) => (ph ? { ...ph, sticker: b ? URL.createObjectURL(b) : null } : ph))
+      return b
+    })
+
+    let reading: Promise<FoodReading | null> = Promise.resolve(null)
+    if (hasApiKey()) {
+      setAi({ status: 'reading' })
+      const eatenToday = entries.filter((e) => e.dateKey === todayKey).reduce((s, e) => s + e.kcal, 0)
+      reading = readFood(blob, { eatenToday, time: new Date() }).then(
+        (r) => {
+          if (isCurrent()) setAi({ status: 'done', reading: r })
+          return r
+        },
+        (err) => {
+          if (isCurrent()) setAi({ status: 'error', message: aiErrorMessage(err) })
+          return null
+        },
+      )
+    } else {
+      setAi({ status: 'nokey' })
+    }
+    job.current = { id, blob, sticker, reading }
   }
 
   const keep = async (d: Draft) => {
-    const f = foodById(d.foodId)
+    const current = job.current
     const now = new Date()
     const day = dateOf(selectedKey)
     day.setHours(now.getHours(), now.getMinutes(), now.getSeconds())
+
+    // Wait for the cut-out (it is quick); never wait for Claude.
+    const [stickerBlob] = await Promise.all([current ? current.sticker : Promise.resolve(null), wait(650)])
+    const done = ai.status === 'done' && ai.reading.is_food ? ai.reading : null
+    const useAiFood = (r: FoodReading | null) => !!r && !d.foodTouched
+    const f = foodById(useAiFood(done) ? done!.closest_food_id : d.foodId)
+    const baseKcal = useAiFood(done) ? done!.total_kcal : f.kcal
     const entry: Entry = {
       id: `${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       dateKey: selectedKey,
       createdAt: day.getTime(),
-      name: d.name.trim() || f.name,
+      name: d.name.trim() || done?.name || (d.foodTouched || !current ? f.name : `${MEALS.find((m) => m.id === mealOf(day.getTime()))!.label} plate`),
       note: d.note.trim(),
       foodId: f.id,
       portion: d.portion,
-      kcal: Math.round(f.kcal * d.portion),
-      hasPhoto: !!pending,
+      kcal: Math.round(baseKcal * d.portion),
+      hasPhoto: !!current,
+      sticker: !!stickerBlob,
+      ai: done ? { cuisine: done.cuisine, tags: done.tags, recommendation: done.recommendation, dishes: done.dishes } : undefined,
     }
-    await Promise.all([add(entry, pending?.blob ?? null), wait(650)])
-    // Let the button show "Kept" for a beat before the sheet drops.
+    await add(entry, current ? (stickerBlob ?? current.blob) : null)
+
+    // Claude finished after Keep: fill in what the person left blank.
+    if (current && !done) {
+      void current.reading.then((r) => {
+        if (!r || !r.is_food) return
+        update(entry.id, {
+          ai: { cuisine: r.cuisine, tags: r.tags, recommendation: r.recommendation, dishes: r.dishes },
+          ...(d.name.trim() ? {} : { name: r.name }),
+          ...(d.foodTouched ? {} : { kcal: Math.round(r.total_kcal * d.portion), foodId: foodById(r.closest_food_id).id }),
+        })
+      })
+    }
+
     void wait(550).then(() => {
-      setPending(null)
+      clearPhoto()
       setSheetOpen(false)
       toast.success(`Kept: ${entry.name}`, {
         description: `~${entry.kcal} kcal · ${selLabel}`,
@@ -124,7 +190,16 @@ export default function App() {
           </button>
           <button onClick={() => setSheetOpen(true)} className="side-link">
             <Plus className="size-4" strokeWidth={2} /> Quick add
-            <span className="relative ml-auto rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--accent)]">New</span>
+          </button>
+        </nav>
+
+        <p className="side-label mt-7">App</p>
+        <nav className="space-y-0.5">
+          <button onClick={() => setSettingsOpen(true)} className="side-link">
+            <Settings className="size-4" strokeWidth={2} /> Settings
+            <span className={`relative ml-auto rounded-full px-2 py-0.5 text-[10.5px] font-bold ${keySet ? 'bg-[var(--card)] text-[var(--muted)]' : 'bg-[var(--accent-soft)] text-[var(--accent)]'}`}>
+              {keySet ? 'AI on' : 'Add AI'}
+            </span>
           </button>
         </nav>
 
@@ -156,14 +231,18 @@ export default function App() {
                 onQuick={() => setSheetOpen(true)}
                 onOpenMonth={() => setMonthOpen(true)}
                 onInsights={() => go('insights')}
+                onSettings={() => setSettingsOpen(true)}
+                water={water}
+                onWater={(delta) => changeWater(selectedKey, delta)}
               />
             )}
             {view === 'journal' && (
-              <JournalView entries={entries} photos={photos} todayKey={todayKey} selectedKey={selectedKey} onOpen={setDetail} onCamera={camera} />
+              <JournalView entries={entries} photos={photos} todayKey={todayKey} selectedKey={selectedKey} onSelect={setSelectedKey} onOpen={setDetail} onCamera={camera} />
             )}
             {view === 'insights' && (
               <InsightsView
                 entries={entries}
+                water={water}
                 photos={photos}
                 todayKey={todayKey}
                 selectedKey={selectedKey}
@@ -199,12 +278,24 @@ export default function App() {
         open={sheetOpen}
         onOpenChange={(o) => {
           setSheetOpen(o)
-          if (!o) setPending(null)
+          if (!o) clearPhoto()
         }}
         dayLabel={selLabel.toLowerCase() === 'today' ? 'today' : selLabel}
-        photoUrl={pending?.url ?? null}
+        photo={photo}
+        ai={ai}
         onPickPhoto={(src) => (src === 'camera' ? camera() : gallery())}
         onKeep={keep}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+      <SettingsSheet
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        hasKey={keySet}
+        onSaveKey={(k) => {
+          setApiKey(k)
+          setKeySet(!!k)
+          toast.success(k ? 'Claude key saved on this device' : 'Claude key removed')
+        }}
       />
       <MealSheet
         meal={meal}

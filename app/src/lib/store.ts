@@ -14,6 +14,10 @@ export type Entry = {
   portion: number
   kcal: number
   hasPhoto: boolean
+  /** The stored photo is a cut-out sticker (transparent PNG with its own white edge). */
+  sticker?: boolean
+  /** What Claude read from the photo, if it was read. */
+  ai?: { cuisine: string; tags: string[]; recommendation: string; dishes: { name: string; kcal: number }[] }
 }
 
 const ENTRIES_KEY = 'hlt:entries:v1'
@@ -110,5 +114,32 @@ export function useEntries() {
     [entries, persist],
   )
 
-  return { entries, photos, ready, add, remove }
+  const update = useCallback((id: string, patch: Partial<Entry>) => {
+    setEntries((prev) => {
+      const next = prev.map((e) => (e.id === id ? { ...e, ...patch } : e))
+      void set(ENTRIES_KEY, next)
+      return next
+    })
+  }, [])
+
+  return { entries, photos, ready, add, remove, update }
+}
+
+const WATER_KEY = 'hlt:water:v1'
+export const WATER_GOAL = 8 // glasses (~250 ml each, about 2 litres)
+
+/** Glasses of water per day, saved on this device. */
+export function useWater() {
+  const [water, setWater] = useState<Record<string, number>>({})
+  useEffect(() => {
+    void get<Record<string, number>>(WATER_KEY).then((w) => w && setWater(w))
+  }, [])
+  const change = useCallback((dateKey: string, delta: number) => {
+    setWater((prev) => {
+      const next = { ...prev, [dateKey]: Math.max(0, Math.min(20, (prev[dateKey] ?? 0) + delta)) }
+      void set(WATER_KEY, next)
+      return next
+    })
+  }, [])
+  return { water, change }
 }
