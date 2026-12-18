@@ -9,6 +9,7 @@ import { dateOf, type Entry } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { timeOf } from '@/lib/meals'
 import { DieCut } from './die-cut'
+import { FoodIcon } from './food-icon'
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
 
@@ -47,7 +48,7 @@ export function AddSheet({
   const keep = (overrideFood?: string) => onKeep({ name, note, foodId: overrideFood ?? foodId, portion: overrideFood ? 1 : portion })
 
   return (
-    <BottomSheet open={open} onOpenChange={onOpenChange} snapPoints={[0.92]} title="New save" description={`For ${dayLabel}. Snap, keep, done. Nothing else is required.`}>
+    <BottomSheet open={open} onOpenChange={onOpenChange} snapPoints={[0.92]} className="lg:max-w-[520px]" title="New save" description={`For ${dayLabel}. Snap, keep, done. Nothing else is required.`}>
       <div className="space-y-5 pb-8">
         {photoUrl ? (
           <motion.div
@@ -57,7 +58,7 @@ export function AddSheet({
             transition={{ type: 'spring', stiffness: 320, damping: 20 }}
             className="mx-auto w-52"
           >
-            <DieCut src={photoUrl} emoji={food.emoji} size="lg" className="shadow-[0_18px_40px_rgba(25,24,29,.16)]" alt="Your food photo" />
+            <DieCut src={photoUrl} foodId={food.id} size="lg" className="shadow-[0_18px_40px_rgba(25,24,29,.16)]" alt="Your food photo" />
           </motion.div>
         ) : null}
         <div className="grid grid-cols-2 gap-2.5">
@@ -84,7 +85,7 @@ export function AddSheet({
             <select className="field" value={foodId} onChange={(e) => setFoodId(e.target.value)}>
               {FOODS.map((f) => (
                 <option key={f.id} value={f.id}>
-                  {f.emoji} {f.name} · ~{f.kcal}
+                  {f.name} · ~{f.kcal} kcal
                 </option>
               ))}
             </select>
@@ -119,7 +120,8 @@ export function AddSheet({
                 const f = foodById(id)
                 return (
                   <motion.button key={id} whileTap={{ scale: 0.9 }} className="chip" onClick={() => keep(id)}>
-                    {f.emoji} {f.name.split(',')[0]}
+                    <FoodIcon foodId={id} className="size-6 rounded-full" iconClassName="size-3.5" />
+                    {f.name.split(',')[0]}
                   </motion.button>
                 )
               })}
@@ -151,7 +153,7 @@ export function DetailSheet({
     [e],
   )
   return (
-    <BottomSheet open={!!entry} onOpenChange={(o) => !o && onClose()} snapPoints={['auto']} title={e?.name ?? 'Save'} description={when}>
+    <BottomSheet open={!!entry} onOpenChange={(o) => !o && onClose()} snapPoints={['auto']} className="lg:max-w-[520px]" title={e?.name ?? 'Save'} description={when}>
       {e && (
         <div className="space-y-5 pb-8">
           <motion.div
@@ -160,7 +162,7 @@ export function DetailSheet({
             transition={{ type: 'spring', stiffness: 300, damping: 22 }}
             className="mx-auto w-60"
           >
-            <DieCut src={photoUrl} emoji={e.emoji} size="lg" alt={e.name} className="shadow-[0_18px_40px_rgba(25,24,29,.16)]" />
+            <DieCut src={photoUrl} foodId={e.foodId} size="lg" alt={e.name} className="shadow-[0_18px_40px_rgba(25,24,29,.16)]" />
           </motion.div>
           <dl className="grid grid-cols-2 gap-2.5 text-center">
             <div className="rounded-2xl bg-[var(--pink-light)] p-3">

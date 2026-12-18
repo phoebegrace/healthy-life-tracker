@@ -9,7 +9,8 @@ export type Entry = {
   name: string
   note: string
   foodId: string
-  emoji: string
+  /** Kept only so older saves still load; never shown. */
+  emoji?: string
   portion: number
   kcal: number
   hasPhoto: boolean

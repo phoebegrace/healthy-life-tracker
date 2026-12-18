@@ -1,4 +1,4 @@
-import { BarChart3, Camera, Home, NotebookPen } from 'lucide-react'
+import { BarChart3, Camera, Home, ImagePlus, Leaf, NotebookPen, Zap } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -62,7 +62,6 @@ export default function App() {
       name: d.name.trim() || f.name,
       note: d.note.trim(),
       foodId: f.id,
-      emoji: f.emoji,
       portion: d.portion,
       kcal: Math.round(f.kcal * d.portion),
       hasPhoto: !!pending,
@@ -81,7 +80,60 @@ export default function App() {
   return (
     <div className="app-bg relative min-h-dvh overflow-x-clip">
       <div aria-hidden className="bg-blobs" />
-      <div className="relative mx-auto max-w-[560px] px-4 pt-[max(18px,env(safe-area-inset-top))] pb-40">
+
+      {/* Desktop sidebar */}
+      <aside className="sidebar fixed inset-y-0 left-0 z-40 hidden w-[256px] flex-col px-4 py-6 lg:flex">
+        <div className="flex items-center gap-3 px-2">
+          <span className="grid size-9 place-items-center rounded-[11px] bg-[var(--ink)] text-white">
+            <Leaf className="size-[18px]" strokeWidth={2} />
+          </span>
+          <div className="leading-tight">
+            <p className="text-[15px] font-bold tracking-[-0.01em]">Healthy Life</p>
+            <p className="label-mono">food tracker</p>
+          </div>
+        </div>
+
+        <p className="label-mono mt-9 mb-2 px-3">menu</p>
+        <nav className="space-y-1">
+          {TABS.map((t) => {
+            const active = view === t.id
+            return (
+              <button key={t.id} onClick={() => go(t.id)} aria-current={active ? 'page' : undefined} className="side-link">
+                {active && (
+                  <motion.span layoutId="side-active" className="absolute inset-0 rounded-[12px] border border-[var(--hairline)] bg-white shadow-[0_1px_2px_rgba(20,18,14,.05)]" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />
+                )}
+                <t.icon className="relative size-[18px]" strokeWidth={1.9} />
+                <span className="relative">{t.label}</span>
+              </button>
+            )
+          })}
+        </nav>
+
+        <p className="label-mono mt-8 mb-2 px-3">add food</p>
+        <div className="space-y-2">
+          <motion.button whileTap={{ scale: 0.97 }} onClick={camera} className="cta !min-h-11 !text-[14px]">
+            <Camera className="size-[17px]" /> Snap food
+          </motion.button>
+          <button onClick={() => galleryRef.current?.click()} className="outline-btn">
+            <ImagePlus className="size-[17px]" /> From photos
+          </button>
+          <button onClick={() => setSheetOpen(true)} className="outline-btn">
+            <Zap className="size-[17px]" /> Quick add
+          </button>
+        </div>
+
+        <div className="mt-auto rounded-2xl border border-[var(--hairline)] bg-white p-4">
+          <div className="flex items-center gap-3">
+            <span className="grid size-9 place-items-center rounded-full bg-linear-to-br from-[var(--pink)] to-[var(--purple)] text-[14px] font-bold text-white">P</span>
+            <div className="leading-tight">
+              <p className="text-[14px] font-semibold">Phoebe</p>
+              <p className="text-[12px] text-[var(--muted)]">Saves stay on this device</p>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <div className="relative mx-auto max-w-[560px] px-4 pt-[max(18px,env(safe-area-inset-top))] pb-40 lg:max-w-[1480px] lg:pt-10 lg:pr-10 lg:pb-16 lg:pl-[296px]">
         <AnimatePresence mode="wait" initial={false}>
           <motion.main
             key={view}
@@ -122,12 +174,12 @@ export default function App() {
           </motion.main>
         </AnimatePresence>
         <p className="mt-10 text-center text-[12.5px] leading-relaxed text-[var(--muted-2)]">
-          Saves stay on this phone · calories are rough guides
+          Saves stay on this device · calories are rough guides
         </p>
       </div>
 
       {/* Bottom bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(14px,env(safe-area-inset-bottom))]">
+      <nav className="fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(14px,env(safe-area-inset-bottom))] lg:hidden">
         <div className="mx-auto flex max-w-[560px] items-center gap-2.5">
           <div className="navbar flex flex-1 items-center justify-between p-1.5">
             {TABS.map((t) => {
@@ -184,7 +236,7 @@ export default function App() {
           toast(`Removed ${e.name}`)
         }}
       />
-      <BottomSheet open={monthOpen} onOpenChange={setMonthOpen} snapPoints={['auto']} title="Pick a day" description="Each day wears its newest save.">
+      <BottomSheet open={monthOpen} onOpenChange={setMonthOpen} snapPoints={['auto']} className="lg:max-w-[520px]" title="Pick a day" description="Each day wears its newest save.">
         <div className="pb-8">
           <MonthGrid
             entries={entries}

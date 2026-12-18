@@ -79,7 +79,7 @@ export function MonthGrid({
               )}
             >
               <span>{d.getDate()}</span>
-              {t && <DieCut src={photos[t.id]} emoji={t.emoji} size="xs" className="w-7 shadow-sm" />}
+              {t && <DieCut src={photos[t.id]} foodId={t.foodId} size="xs" className="w-7 shadow-sm" />}
             </motion.button>
           )
         })}
