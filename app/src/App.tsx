@@ -1,34 +1,47 @@
-import { Calendar, Camera, LayoutGrid } from 'lucide-react'
+import { BarChart3, Camera, Home, NotebookPen } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { AnimatedCounter } from '@/components/arc/animated-counter/animated-counter'
-import { BoardView } from '@/components/app/board-view'
-import { CalendarView } from '@/components/app/calendar-view'
+import { InsightsView } from '@/components/app/insights-view'
+import { JournalView } from '@/components/app/journal-view'
+import { MonthGrid } from '@/components/app/month-grid'
 import { AddSheet, DetailSheet, type Draft } from '@/components/app/sheets'
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { TodayView } from '@/components/app/today-view'
+import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { Toaster, toast } from '@/components/motion/animated-toast-stack'
-import { GUIDE_KCAL, foodById } from '@/lib/foods'
+import { foodById } from '@/lib/foods'
 import { dateOf, keyOf, shrinkPhoto, useEntries, type Entry } from '@/lib/store'
+import { cn } from '@/lib/utils'
 
-type View = 'calendar' | 'board'
+type View = 'today' | 'journal' | 'insights'
+
+const TABS: { id: View; label: string; icon: typeof Home }[] = [
+  { id: 'today', label: 'Today', icon: Home },
+  { id: 'journal', label: 'Journal', icon: NotebookPen },
+  { id: 'insights', label: 'Insights', icon: BarChart3 },
+]
 
 export default function App() {
   const { entries, photos, add, remove } = useEntries()
   const todayKey = useMemo(() => keyOf(new Date()), [])
-  const [view, setView] = useState<View>('calendar')
+  const [view, setView] = useState<View>('today')
   const [selectedKey, setSelectedKey] = useState(todayKey)
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [monthOpen, setMonthOpen] = useState(false)
   const [detail, setDetail] = useState<Entry | null>(null)
   const [pending, setPending] = useState<{ blob: Blob; url: string } | null>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
   const galleryRef = useRef<HTMLInputElement>(null)
 
-  const todayKcal = entries.filter((e) => e.dateKey === todayKey).reduce((s, e) => s + e.kcal, 0)
   const selLabel =
     selectedKey === todayKey ? 'today' : dateOf(selectedKey).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
 
   useEffect(() => () => void (pending && URL.revokeObjectURL(pending.url)), [pending])
+
+  const go = (v: View) => {
+    setView(v)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 
   const onFile = async (file?: File | null) => {
     if (!file) return
@@ -57,88 +70,94 @@ export default function App() {
     await add(entry, pending?.blob ?? null)
     setPending(null)
     setSheetOpen(false)
-    setView('board')
     toast.success(`Kept: ${entry.name}`, {
       description: `~${entry.kcal} kcal · ${selLabel}`,
       action: { label: 'Undo', onClick: () => remove(entry.id) },
     })
   }
 
+  const camera = () => cameraRef.current?.click()
+
   return (
-    <div className="relative min-h-dvh overflow-x-clip">
+    <div className="app-bg relative min-h-dvh overflow-x-clip">
       <div aria-hidden className="bg-blobs" />
-      <div className="relative mx-auto max-w-[720px] px-4 pt-[max(20px,env(safe-area-inset-top))] pb-36 sm:px-6">
-        <motion.header initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}>
-          <span className="date-pill">{new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</span>
-          <div className="mt-4 flex items-end justify-between gap-4">
-            <h1 className="text-[34px] leading-[1.05] font-extrabold tracking-[-0.035em]">
-              Your food,
-              <br />
-              <span className="font-normal text-[var(--muted)]">as a board.</span>
-            </h1>
-            <div className="today-kcal shrink-0 text-right">
-              <AnimatedCounter value={todayKcal} prefix="~" label="kcal today" />
-              <p className="mt-1 text-[12px] text-[var(--muted)]">guide ~{GUIDE_KCAL.toLocaleString('en-US')}</p>
-            </div>
-          </div>
-        </motion.header>
-
-        <main className="mt-7">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={view}
-              initial={{ opacity: 0, y: 14, filter: 'blur(4px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
-              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            >
-              {view === 'calendar' ? (
-                <CalendarView
-                  entries={entries}
-                  photos={photos}
-                  todayKey={todayKey}
-                  selectedKey={selectedKey}
-                  onSelect={setSelectedKey}
-                  onOpen={setDetail}
-                  onAdd={() => setSheetOpen(true)}
-                />
-              ) : (
-                <BoardView entries={entries} photos={photos} todayKey={todayKey} selectedKey={selectedKey} onOpen={setDetail} />
-              )}
-            </motion.div>
-          </AnimatePresence>
-
-          <p className="mt-12 text-center text-[13px] leading-relaxed text-[var(--muted-2)]">
-            For Phoebe · a little board of your days.
-            <br />
-            Saves stay on this phone. Calories are rough guides.
-          </p>
-        </main>
+      <div className="relative mx-auto max-w-[560px] px-4 pt-[max(18px,env(safe-area-inset-top))] pb-40">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.main
+            key={view}
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {view === 'today' && (
+              <TodayView
+                entries={entries}
+                photos={photos}
+                todayKey={todayKey}
+                selectedKey={selectedKey}
+                onSelect={setSelectedKey}
+                onOpen={setDetail}
+                onCamera={camera}
+                onGallery={() => galleryRef.current?.click()}
+                onQuick={() => setSheetOpen(true)}
+                onOpenMonth={() => setMonthOpen(true)}
+              />
+            )}
+            {view === 'journal' && (
+              <JournalView entries={entries} photos={photos} todayKey={todayKey} selectedKey={selectedKey} onOpen={setDetail} onCamera={camera} />
+            )}
+            {view === 'insights' && (
+              <InsightsView
+                entries={entries}
+                photos={photos}
+                todayKey={todayKey}
+                selectedKey={selectedKey}
+                onSelect={(k) => {
+                  setSelectedKey(k)
+                  go('today')
+                }}
+              />
+            )}
+          </motion.main>
+        </AnimatePresence>
+        <p className="mt-10 text-center text-[12.5px] leading-relaxed text-[var(--muted-2)]">
+          Saves stay on this phone · calories are rough guides
+        </p>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-center gap-3 px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-        <GlassTabs
-          aria-label="Main menu"
-          size="lg"
-          value={view}
-          onValueChange={(v) => {
-            setView(v)
-            window.scrollTo({ top: 0, behavior: 'smooth' })
-          }}
-          options={[
-            { value: 'calendar', label: 'Calendar', icon: <Calendar /> },
-            { value: 'board', label: 'Board', icon: <LayoutGrid /> },
-          ]}
-        />
-        <GlassButton
-          material="tinted"
-          size="xl"
-          aria-label="Capture food"
-          className="!h-14 w-14 !rounded-full bg-linear-to-br from-[var(--pink)] to-[var(--purple)] !px-0 text-white"
-          onClick={() => cameraRef.current?.click()}
-        >
-          <Camera className="size-6" />
-        </GlassButton>
+      {/* Bottom bar */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(14px,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex max-w-[560px] items-center gap-2.5">
+          <div className="navbar flex flex-1 items-center justify-between p-1.5">
+            {TABS.map((t) => {
+              const active = view === t.id
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => go(t.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn('relative flex h-12 flex-1 items-center justify-center gap-1.5 rounded-full text-[13.5px] font-semibold', active ? 'text-white' : 'text-[var(--muted)]')}
+                >
+                  {active && (
+                    <motion.span layoutId="nav-active" className="absolute inset-0 rounded-full bg-[var(--ink)]" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />
+                  )}
+                  <t.icon className="relative size-[18px]" />
+                  <span className={cn('relative', !active && 'sr-only sm:not-sr-only')}>{t.label}</span>
+                </button>
+              )
+            })}
+          </div>
+          <motion.button
+            whileTap={{ scale: 0.9 }}
+            whileHover={{ scale: 1.04 }}
+            aria-label="Snap food"
+            onClick={camera}
+            className="fab grid size-[62px] shrink-0 place-items-center rounded-full text-white"
+          >
+            <Camera className="size-[26px]" strokeWidth={2.2} />
+          </motion.button>
+        </div>
       </nav>
 
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = '' }} />
@@ -165,6 +184,20 @@ export default function App() {
           toast(`Removed ${e.name}`)
         }}
       />
+      <BottomSheet open={monthOpen} onOpenChange={setMonthOpen} snapPoints={['auto']} title="Pick a day" description="Each day wears its newest save.">
+        <div className="pb-8">
+          <MonthGrid
+            entries={entries}
+            photos={photos}
+            todayKey={todayKey}
+            selectedKey={selectedKey}
+            onSelect={(k) => {
+              setSelectedKey(k)
+              setMonthOpen(false)
+            }}
+          />
+        </div>
+      </BottomSheet>
       <Toaster position="top-center" />
     </div>
   )

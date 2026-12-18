@@ -7,7 +7,7 @@ import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { FOODS, QUICK, foodById } from '@/lib/foods'
 import { dateOf, type Entry } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { timeOf } from './calendar-view'
+import { timeOf } from '@/lib/meals'
 import { DieCut } from './die-cut'
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
