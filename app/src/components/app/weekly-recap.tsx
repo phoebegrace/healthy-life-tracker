@@ -18,7 +18,9 @@ export function WeeklyRecap({ checks, todayKey, steps, stepGoal, workoutTarget, 
   const workouts = keys.filter((k) => checks.isDone(k, 'workout')).length
   const stepDays = keys.filter((k) => (steps[k] ?? 0) >= stepGoal).length
   const skin = keys.reduce((a, k) => a + (checks.isDone(k, 'skin-am') ? 1 : 0) + (checks.isDone(k, 'skin-pm') ? 1 : 0), 0)
-  const masses = keys.filter((k) => checks.isDone(k, SIMBANG_GABI)).length
+  // Simbang Gabi is a 9-night novena (Dec 16–24), so count the whole season, not just this week.
+  const novena = Array.from({ length: 9 }, (_, i) => keyOf(new Date(today.getFullYear(), 11, 16 + i)))
+  const masses = today.getMonth() === 11 ? novena.filter((k) => checks.isDone(k, SIMBANG_GABI)).length : 0
   const sleepDays = keys.map((k) => sleep.filter((s) => s.dateKey === k).reduce((a, s) => a + s.mins, 0)).filter((m) => m > 0)
   const sleepAvg = sleepDays.length ? sleepDays.reduce((a, m) => a + m, 0) / sleepDays.length : 0
   const target = Math.max(1, Math.round((workoutTarget * n) / 7))
@@ -29,7 +31,7 @@ export function WeeklyRecap({ checks, todayKey, steps, stepGoal, workoutTarget, 
     { emoji: '🧴', label: 'Skincare', value: `${skin}/${n * 2}`, sub: 'routines done', pct: skin / (n * 2) },
     { emoji: '😴', label: 'Sleep', value: sleepAvg ? fmtMins(sleepAvg) : '–', sub: sleepAvg ? 'average a day' : 'none logged', pct: sleepAvg / 420 },
   ]
-  if (today.getMonth() === 11 && masses) tiles.push({ emoji: '⛪', label: 'Simbang Gabi', value: `${masses}`, sub: masses === 1 ? 'night' : 'nights', pct: 1 })
+  if (masses) tiles.push({ emoji: '⛪', label: 'Simbang Gabi', value: `${masses}/9`, sub: masses === 9 ? 'novena complete 🙏' : 'nights so far', pct: masses / 9 })
   const tracked = tiles.filter((t) => t.pct > 0)
   const score = tiles.reduce((a, t) => a + Math.min(1, t.pct), 0) / tiles.length
   const headline =
