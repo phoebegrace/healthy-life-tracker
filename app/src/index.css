@@ -473,3 +473,6 @@ img { -webkit-touch-callout: none; -webkit-user-drag: none; }
 .burst-bit { position: fixed; z-index: 90; border-radius: 999px; pointer-events: none; margin: -4px 0 0 -4px; will-change: transform; }
 .t-tilt { perspective: 700px; }
 .t-tilt-card { border-radius: 12px; }
+
+/* Water: − ½ + fits next to the glass on a phone */
+.water-stepper button { width: 38px; }

@@ -9,6 +9,9 @@ import { haptic } from './ios'
 
 const ML = 250
 
+/** 2.5 → "2½", 3 → "3". */
+export const glassesText = (n: number) => `${Math.floor(n) || (n % 1 ? '' : '0')}${n % 1 ? '½' : ''}`
+
 /** Water for the day, iOS style: a small glass that fills with a wave, drops that fall in, and a stepper. */
 export function WaterCard({ glasses, onChange }: { glasses: number; onChange: (delta: number) => void }) {
   const pct = Math.min(1, glasses / WATER_GOAL)
@@ -18,11 +21,11 @@ export function WaterCard({ glasses, onChange }: { glasses: number; onChange: (d
   const glassRef = useRef<HTMLDivElement>(null)
   const reached = glasses >= WATER_GOAL
 
-  const addGlass = () => {
+  const addGlass = (amount = 1) => {
     haptic()
-    onChange(1)
+    onChange(amount)
     // Celebrate only when this tap reaches the goal (not when saved water loads).
-    if (glasses + 1 === WATER_GOAL) {
+    if (glasses < WATER_GOAL && glasses + amount >= WATER_GOAL) {
       setCelebrate(true)
       setTimeout(() => glassRef.current && burst(glassRef.current), 250)
       setTimeout(() => setCelebrate(false), 1800)
@@ -33,7 +36,7 @@ export function WaterCard({ glasses, onChange }: { glasses: number; onChange: (d
   }
 
   return (
-    <div className="flex items-center gap-4 p-4">
+    <div className="flex items-center gap-3 p-4">
       <div className="relative shrink-0">
         <AnimatePresence>
           {drops.map((id) => (
@@ -68,20 +71,27 @@ export function WaterCard({ glasses, onChange }: { glasses: number; onChange: (d
 
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-1">
-          <GlassCounter value={glasses} follow className="text-[34px] leading-none font-bold tracking-[-0.02em] text-[#007aff]" />
-          <span className="text-[15px] font-semibold text-[var(--label-2)]">of {WATER_GOAL} glasses</span>
+          <span className="flex items-baseline text-[#007aff]">
+            <GlassCounter value={Math.floor(glasses)} follow className="text-[34px] leading-none font-bold tracking-[-0.02em]" />
+            {glasses % 1 !== 0 && <span className="text-[26px] leading-none font-bold">½</span>}
+          </span>
+          <span className="text-[15px] font-semibold whitespace-nowrap text-[var(--label-2)]">of {WATER_GOAL}</span>
         </div>
-        <p className="mt-1 text-[14px] text-[var(--label-2)] tabular-nums">
-          {glasses * ML} ml · {reached ? 'goal reached' : `${WATER_GOAL - glasses} to go`}
+        <p className="mt-1 text-[13.5px] whitespace-nowrap text-[var(--label-2)] tabular-nums">
+          {Math.round(glasses * ML)} ml · {reached ? 'goal!' : `${glassesText(WATER_GOAL - glasses)} to go`}
         </p>
       </div>
 
-      <div className="ios-stepper" role="group" aria-label="Glasses of water">
-        <button onClick={() => { haptic(); onChange(-1) }} disabled={!glasses} aria-label="Remove a glass">
+      <div className="ios-stepper water-stepper" role="group" aria-label="Glasses of water">
+        <button onClick={() => { haptic(); onChange(glasses % 1 !== 0 ? -0.5 : -1) }} disabled={!glasses} aria-label="Remove water">
           <Minus className="size-[18px]" strokeWidth={2.4} />
         </button>
         <span className="ios-stepper-sep" />
-        <button onClick={addGlass} aria-label="Add a glass">
+        <button onClick={() => addGlass(0.5)} aria-label="Add half a glass" className="text-[15px] font-semibold">
+          ½
+        </button>
+        <span className="ios-stepper-sep" />
+        <button onClick={() => addGlass(1)} aria-label="Add a glass">
           <Plus className="size-[18px]" strokeWidth={2.4} />
         </button>
       </div>

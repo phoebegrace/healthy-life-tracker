@@ -9,7 +9,7 @@ import { WATER_GOAL, dateOf, keyOf, type Entry } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { DieCut } from './die-cut'
 import { IOS, IOSButton, IconSquare, LargeTitle, Rings, Row, Section, haptic } from './ios'
-import { WaterCard } from './water-card'
+import { WaterCard, glassesText } from './water-card'
 import { ChecklistCard } from './checklist-card'
 import { TiltCard } from './fx'
 
@@ -132,7 +132,7 @@ export function TodayView({
               <div>
                 <p className="text-[15px] font-semibold">Water</p>
                 <p className="flex items-baseline gap-1 text-[#007aff]">
-                  <span className="text-[26px] leading-none font-bold tracking-[-0.02em] tabular-nums">{glasses}</span>
+                  <span className="text-[26px] leading-none font-bold tracking-[-0.02em] tabular-nums">{glassesText(glasses)}</span>
                   <span className="text-[15px] font-semibold">/{WATER_GOAL} GLASSES</span>
                 </p>
               </div>

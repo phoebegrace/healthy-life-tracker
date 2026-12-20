@@ -292,7 +292,7 @@ export function useWater(userId: string | null = null) {
 
   const change = useCallback(
     (dateKey: string, delta: number) => {
-      const n = Math.max(0, Math.min(20, (current.current[dateKey] ?? 0) + delta))
+      const n = Math.max(0, Math.min(20, Math.round(((current.current[dateKey] ?? 0) + delta) * 2) / 2))
       current.current = { ...current.current, [dateKey]: n }
       at.current = { ...at.current, [dateKey]: Date.now() }
       save()

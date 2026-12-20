@@ -26,10 +26,13 @@ create index if not exists entries_user_idx on public.entries (user_id);
 create table if not exists public.water (
   user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
   date_key    text not null,
-  glasses     integer not null default 0,
+  glasses     real not null default 0,
   updated_at  bigint not null,
   primary key (user_id, date_key)
 );
+
+-- Half glasses: older setups made this a whole number
+alter table public.water alter column glasses type real;
 
 -- Daily checklist (probiotics and so on) ----------------------------------
 create table if not exists public.checks (
