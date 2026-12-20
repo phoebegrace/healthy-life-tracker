@@ -335,8 +335,9 @@ export const stepsId = (dateKey: string) => `steps-${dateKey}`
 /** The fitness survey answers, one entry; the answers are JSON in `note`. */
 export const FITNESS_PROFILE = 'fitness-profile'
 export const SKIN_PROFILE = 'skin-profile'
+export const SKIN_SCAN = 'skin-scan'
 /** Entries that are not food: journal notes, steps, fitness profile. */
-export const isMeta = (e: Entry) => e.foodId === JOURNAL_NOTE || e.foodId === STEPS || e.foodId === SLEEP || e.foodId === FITNESS_PROFILE || e.foodId === SKIN_PROFILE
+export const isMeta = (e: Entry) => e.foodId === JOURNAL_NOTE || e.foodId === STEPS || e.foodId === SLEEP || e.foodId === FITNESS_PROFILE || e.foodId === SKIN_PROFILE || e.foodId === SKIN_SCAN
 
 /** Habits tab: daily ticks for faith and fitness. Add more here. */
 export const SPIRITUAL_ITEMS: CheckItem[] = []

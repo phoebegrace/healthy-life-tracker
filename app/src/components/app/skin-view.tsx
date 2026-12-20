@@ -1,6 +1,6 @@
-import { Check, ChevronDown, SlidersHorizontal } from 'lucide-react'
+import { Camera, Check, ChevronDown, Loader2, SlidersHorizontal } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import {
@@ -18,6 +18,7 @@ import {
   weekPlan,
   type Concern,
   type SkinProfile,
+  type SkinReading,
   type Step,
 } from '@/lib/skincare'
 import { dateOf } from '@/lib/store'
@@ -115,7 +116,7 @@ function ShelfItem({ id }: { id: keyof typeof PRODUCTS }) {
   )
 }
 
-export function SkinView({ checks, todayKey, profile, onSurvey }: { checks: Checks; todayKey: string; profile: SkinProfile | null; onSurvey: () => void }) {
+export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, onScan, signedIn }: { checks: Checks; todayKey: string; profile: SkinProfile | null; onSurvey: () => void; scan: SkinReading | null; scanning: boolean; onScan: (f: File) => void; signedIn: boolean }) {
   const p = profile ?? DEFAULT_SKIN
   const date = dateOf(todayKey)
   const concerns = CONCERNS.filter((c) => checks.isDone(todayKey, concernItem(c.v))).map((c) => c.v)
@@ -134,6 +135,10 @@ export function SkinView({ checks, todayKey, profile, onSurvey }: { checks: Chec
   return (
     <div className="space-y-6">
       <LargeTitle eyebrow="Your routine, built from your shelf" title="Skin" />
+
+      <Section title="Face scan" footer="Your photo is only read, never saved. Natural daylight, no makeup or filter works best.">
+        <FaceScan scan={scan} scanning={scanning} onScan={onScan} signedIn={signedIn} />
+      </Section>
 
       <Section title="How’s your skin today?" footer="Tap all that fit. Tonight’s routine and tips change with your answer.">
         <div className="flex flex-wrap gap-2 p-4">
@@ -260,6 +265,116 @@ export function SkinView({ checks, todayKey, profile, onSurvey }: { checks: Chec
           ))}
         </ul>
       </Section>
+    </div>
+  )
+}
+
+function FaceScan({ scan, scanning, onScan, signedIn }: { scan: SkinReading | null; scanning: boolean; onScan: (f: File) => void; signedIn: boolean }) {
+  const input = useRef<HTMLInputElement>(null)
+  const pick = () => input.current?.click()
+  return (
+    <div className="p-4">
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        capture="user"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          if (f) onScan(f)
+          e.target.value = ''
+        }}
+      />
+      {scanning ? (
+        <div className="flex items-center gap-3 py-3">
+          <Loader2 className="size-6 animate-spin" style={{ color: PINK }} />
+          <span className="text-[16px]">Looking at your skin…</span>
+        </div>
+      ) : scan && scan.is_face ? (
+        <div>
+          <p className="text-[16px] leading-snug">{scan.summary}</p>
+          {!scan.photo_ok && <p className="mt-2 rounded-[10px] bg-[#ff9500]/12 px-3 py-2 text-[14px]">📸 The photo was hard to read, so take this lightly. Try daylight facing a window, no makeup.</p>}
+          {scan.observations.length > 0 && (
+            <ul className="mt-3 space-y-1.5">
+              {scan.observations.map((o, i) => (
+                <li key={i} className="text-[15px] leading-snug">
+                  <span className="font-semibold">{o.area}:</span> <span className="text-[var(--label-2)]">{o.note}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-3 rounded-[14px] bg-[#ff2d55]/[.07] p-3.5">
+            <p className="mb-1.5 text-[15px] font-semibold">
+              Tonight: {NIGHTS[scan.tonight].emoji} {NIGHTS[scan.tonight].label.toLowerCase()}
+            </p>
+            <ul className="space-y-1.5">
+              {scan.tips.map((t) => (
+                <li key={t} className="flex gap-2 text-[14px] leading-snug">
+                  <span style={{ color: PINK }}>•</span>
+                  {t}
+                </li>
+              ))}
+            </ul>
+          </div>
+          {scan.see_derm && <p className="mt-3 rounded-[10px] bg-[#ff3b30]/10 px-3 py-2 text-[14px] leading-snug">🩺 Something here is worth showing a dermatologist, especially if it hurts, spreads or doesn’t settle in a couple of weeks.</p>}
+          <p className="mt-3 text-[13px] text-[var(--label-2)]">Your skin check below was filled in from this scan. Tap to adjust.</p>
+          <button onClick={pick} className="mt-2 flex items-center gap-1.5 text-[15px] text-[#007aff]">
+            <Camera className="size-4" /> Scan again
+          </button>
+        </div>
+      ) : (
+        <div>
+          <p className="text-[16px] leading-snug">{scan && !scan.is_face ? 'Couldn’t find a face in that photo. Try a front-facing selfie.' : 'Take a selfie and Claude looks at your skin today: pimples, oil, dryness, redness and marks. Then it picks tonight’s routine from your own products.'}</p>
+          <motion.button whileTap={{ scale: 0.97 }} onClick={pick} disabled={!signedIn} className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-[12px] py-3 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: PINK }}>
+            <Camera className="size-5" /> Scan my face
+          </motion.button>
+          {!signedIn && <p className="mt-2 text-[13px] text-[var(--label-2)]">Sign in (Settings) to use the face scan.</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Compact morning and night skincare checklist for the Today tab. */
+export function SkinToday({ checks, dateKey, profile, onOpenSkin }: { checks: Checks; dateKey: string; profile: SkinProfile | null; onOpenSkin: () => void }) {
+  const date = dateOf(dateKey)
+  const concerns = CONCERNS.filter((c) => checks.isDone(dateKey, concernItem(c.v))).map((c) => c.v)
+  const n = NIGHTS[tonight(profile ?? DEFAULT_SKIN, date, concerns).kind]
+  const [open, setOpen] = useState<'am' | 'pm' | null>(() => (new Date().getHours() < 14 ? 'am' : 'pm'))
+  const rows = [
+    { slot: 'am' as const, title: '☀️ Morning', steps: AM_ROUTINE, color: '#ff9500' },
+    { slot: 'pm' as const, title: `🌙 Night · ${n.label.replace(' night', '')}`, steps: n.steps, color: n.color },
+  ]
+  return (
+    <div>
+      {rows.map((r, i) => {
+        const done = r.steps.filter((s) => checks.isDone(dateKey, `skin-${r.slot}:${s.product}`)).length
+        const all = done === r.steps.length
+        return (
+          <div key={r.slot} className={i ? 'border-t border-black/[.06]' : ''}>
+            <button onClick={() => setOpen(open === r.slot ? null : r.slot)} aria-expanded={open === r.slot} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
+              <span className="flex-1 text-[17px]">{r.title}</span>
+              <span className="text-[15px] font-semibold tabular-nums" style={{ color: all ? '#34c759' : 'var(--label-2)' }}>
+                {all ? 'Done ✓' : `${done}/${r.steps.length}`}
+              </span>
+              <ChevronDown className={`size-4 text-[var(--label-2)] transition-transform ${open === r.slot ? 'rotate-180' : ''}`} />
+            </button>
+            <AnimatePresence initial={false}>
+              {open === r.slot && (
+                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+                  <div className="-mt-2">
+                    <Routine steps={r.steps} slot={r.slot} checks={checks} todayKey={dateKey} color={r.color} />
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )
+      })}
+      <button onClick={onOpenSkin} className="w-full border-t border-black/[.06] px-4 py-3 text-left text-[15px] text-[#007aff]">
+        Skin check, face scan and tips →
+      </button>
     </div>
   )
 }

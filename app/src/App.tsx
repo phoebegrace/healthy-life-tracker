@@ -4,9 +4,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { HabitsView } from '@/components/app/habits-view'
 import { StepsSetupSheet, SurveySheet } from '@/components/app/fitness'
-import { SkinSurveySheet, SkinView } from '@/components/app/skin-view'
+import { SkinSurveySheet, SkinToday, SkinView } from '@/components/app/skin-view'
 import { LogSleepSheet } from '@/components/app/sleep'
 import { sessionEntry, sessionsOf } from '@/lib/sleep'
+import { concernItem, type SkinReading } from '@/lib/skincare'
 import type { SkinProfile } from '@/lib/skincare'
 import { InsightsView } from '@/components/app/insights-view'
 import { JournalView } from '@/components/app/journal-view'
@@ -18,12 +19,12 @@ import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { Toaster, toast } from '@/components/motion/animated-toast-stack'
 import { foodById } from '@/lib/foods'
 import { MEALS, MEAL_TIME, groupByMeal, mealOf, type MealId } from '@/lib/meals'
-import { aiErrorMessage, canRead, readFood, type FoodReading } from '@/lib/ai'
+import { readSkin, aiErrorMessage, canRead, readFood, type FoodReading } from '@/lib/ai'
 import { useReminders } from '@/lib/reminders'
 import { makeSticker, preloadCutout } from '@/lib/cutout'
 import { flySticker, revealOnScroll } from '@/lib/motion'
 import { cloudAvailable, signIn, signOut, signUp, useSession } from '@/lib/sync'
-import { FITNESS_PROFILE, SKIN_PROFILE, JOURNAL_NOTE, STEPS, dateOf, isMeta, isNote, keyOf, noteId, shrinkPhoto, stepsId, useChecks, useEntries, useWater, type Entry, type JournalExtras } from '@/lib/store'
+import { FITNESS_PROFILE, SKIN_PROFILE, SKIN_SCAN, JOURNAL_NOTE, STEPS, dateOf, isMeta, isNote, keyOf, noteId, shrinkPhoto, stepsId, useChecks, useEntries, useWater, type Entry, type JournalExtras } from '@/lib/store'
 import type { FitnessProfile } from '@/lib/workouts'
 
 type View = 'today' | 'journal' | 'habits' | 'skin' | 'insights'
@@ -136,6 +137,34 @@ export default function App() {
   const checks = useChecks(userId)
   const reminders = useReminders(userId)
   const todayKey = useMemo(() => keyOf(new Date()), [])
+  const [scanning, setScanning] = useState(false)
+  const skinScan = useMemo<SkinReading | null>(() => {
+    const e = allEntries.find((x) => x.id === `skinscan-${todayKey}`)
+    try {
+      return e ? (JSON.parse(e.note) as SkinReading) : null
+    } catch {
+      return null
+    }
+  }, [allEntries, todayKey])
+  const scanFace = async (file: File) => {
+    setScanning(true)
+    try {
+      const photo = await shrinkPhoto(file, 1200)
+      const hour = new Date().getHours()
+      const r = await readSkin(photo, `It is ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}. ${skinProfile ? `My skin survey: ${JSON.stringify(skinProfile)}.` : ''}`)
+      saveMeta(`skinscan-${todayKey}`, todayKey, SKIN_SCAN, { note: JSON.stringify({ ...r, at: Date.now() }), name: 'Face scan' })
+      if (r.is_face) {
+        // Fill today's skin check from what was seen.
+        const all = ['calm', 'pimple', 'oily', 'dry', 'irritated', 'marks'] as const
+        for (const c of all) if (checks.isDone(todayKey, concernItem(c)) !== r.concerns.includes(c)) checks.toggle(todayKey, concernItem(c))
+      }
+      toast.success(r.is_face ? 'Skin scanned' : 'No face found', { description: r.is_face ? 'Tonight’s routine is updated.' : 'Try a front-facing selfie.' })
+    } catch (err) {
+      toast.error(aiErrorMessage(err))
+    } finally {
+      setScanning(false)
+    }
+  }
   const [view, setView] = useState<View>('today')
   const [selectedKey, setSelectedKey] = useState(todayKey)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -346,13 +375,14 @@ export default function App() {
                 onWater={(delta) => changeWater(selectedKey, delta)}
                 checks={checks}
                 signedIn={!!session}
+                skin={<SkinToday checks={checks} dateKey={selectedKey} profile={skinProfile} onOpenSkin={() => setView('skin')} />}
               />
             )}
             {view === 'journal' && (
               <JournalView entries={entries} photos={photos} todayKey={todayKey} onOpen={setDetail} notes={notes} steps={steps} sleep={sleepByDay} water={water} checks={checks} onSaveNote={saveNote} />
             )}
             {view === 'habits' && <HabitsView checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} sleep={sleep} onAddSleep={addSleep} onRemoveSleep={remove} onLogSleep={() => setLogSleepOpen(true)} syncedAt={stepsSyncedAt} />}
-            {view === 'skin' && <SkinView checks={checks} todayKey={todayKey} profile={skinProfile} onSurvey={() => setSkinSurveyOpen(true)} />}
+            {view === 'skin' && <SkinView checks={checks} todayKey={todayKey} profile={skinProfile} onSurvey={() => setSkinSurveyOpen(true)} scan={skinScan} scanning={scanning} onScan={scanFace} signedIn={!!session} />}
             {view === 'insights' && (
               <InsightsView
                 entries={entries}

@@ -1,6 +1,6 @@
 import { CalendarDays, Camera, Flame, ImagePlus, Plus, RefreshCw, Sparkles } from 'lucide-react'
 import { motion } from 'motion/react'
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 
 import { GlassCounter } from '@/components/liquid-glass'
 import { GUIDE_KCAL } from '@/lib/foods'
@@ -30,7 +30,9 @@ export function TodayView({
   onWater,
   checks,
   signedIn,
+  skin,
 }: {
+  skin?: ReactNode
   entries: Entry[]
   photos: Record<string, string>
   todayKey: string
@@ -182,6 +184,8 @@ export function TodayView({
             teeth
           />
         </Section>
+
+        {skin && <Section title="Skincare">{skin}</Section>}
 
         {/* Meals list */}
         <Section title="Meals" action={<button onClick={onQuick} className="text-[17px] text-[#007aff]">Add</button>}>

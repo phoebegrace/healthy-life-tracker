@@ -230,3 +230,17 @@ export const RULES = [
   'Thinnest to thickest: serums, then cream, then sunscreen.',
   'Stinging that lasts? Rest your skin with recovery nights.',
 ]
+
+/* ───────── face scan ───────── */
+
+export type SkinReading = {
+  is_face: boolean
+  photo_ok: boolean
+  concerns: Exclude<Concern, 'sun'>[]
+  observations: { area: string; note: string }[]
+  summary: string
+  tonight: NightKind
+  tips: string[]
+  see_derm: boolean
+  at?: number
+}

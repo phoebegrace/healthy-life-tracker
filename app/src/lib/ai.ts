@@ -116,6 +116,8 @@ export function aiErrorMessage(err: unknown): string {
       case 'busy': return 'Too many reads at once. Try again in a minute.'
       case 'offline': return 'Offline. The photo is kept; reading needs a connection.'
       case 'no-key': case 'bad-key': return 'Claude isn’t set up on the server yet.'
+      case 'not-deployed': return 'Face scan isn’t switched on on the server yet.'
+      case 'refused': return 'Claude couldn’t read this one. Try another photo.'
       default: return 'Claude could not read this photo right now.'
     }
   }
@@ -133,4 +135,21 @@ function blobToBase64(blob: Blob): Promise<string> {
     r.onerror = reject
     r.readAsDataURL(blob)
   })
+}
+
+/** Reads a selfie for skincare tips (signed in only). The photo is not stored anywhere. */
+export async function readSkin(photo: Blob, context: string): Promise<import('./skincare').SkinReading> {
+  if (!supabase) throw new ReadError('signed-out')
+  const image = await blobToBase64(photo)
+  const media_type = photo.type === 'image/png' ? 'image/png' : 'image/jpeg'
+  const { data: out, error } = await supabase.functions.invoke('read-skin', { body: { image, media_type, context } })
+  if (error) {
+    let code = 'claude'
+    const res = (error as { context?: Response }).context
+    if (res && typeof res.json === 'function') code = (await res.json().catch(() => ({})))?.error ?? code
+    else if (error.name === 'FunctionsFetchError') code = 'offline'
+    if (res && res.status === 404) code = 'not-deployed'
+    throw new ReadError(code)
+  }
+  return out as import('./skincare').SkinReading
 }
