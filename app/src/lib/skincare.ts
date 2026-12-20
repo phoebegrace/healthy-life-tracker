@@ -13,7 +13,7 @@ export const PRODUCTS: Record<ProductId, Product> = {
     emoji: '✨',
     color: '#ff9f0a',
     does: 'Exfoliates dead skin for glow, smoother texture and fewer clogged pores.',
-    when: 'Night only, 2–3× a week',
+    when: 'Night only, 2–3× a week (face); body: see Body care',
     careful: 'Makes skin more sun-sensitive, so sunscreen the next morning is a must. Not on the same night as the Belo cream. Skip on broken, stinging or sunburned skin.',
   },
   niacinamide: { id: 'niacinamide', brand: 'The Ordinary', name: 'Niacinamide 10% + Zinc 1%', emoji: '💧', color: '#30b0c7', does: 'Calms oil and redness, helps pimples and pores, supports the skin barrier.', when: 'Mornings (and clear-skin nights)', careful: 'A few drops is enough. Too much can pill under sunscreen.' },
@@ -258,3 +258,23 @@ export type SkinReading = {
   see_derm: boolean
   at?: number
 }
+
+/* ───────── body care (glycolic, a few nights a week) ───────── */
+
+export type BodyArea = { id: 'underarm' | 'bikini'; label: string; emoji: string; days: number[]; how: string; does: string }
+
+/** days: 0 = Sunday. Spread out so skin gets rest nights in between. */
+export const BODY_AREAS: BodyArea[] = [
+  { id: 'underarm', label: 'Underarms', emoji: '💪', days: [1, 3, 5], does: 'Evens out darkening and helps with odor.', how: 'Glycolic on a cotton pad over clean, dry underarms at night. Let it dry. No deodorant until morning.' },
+  { id: 'bikini', label: 'Bikini line', emoji: '🩲', days: [2, 6], does: 'Helps ingrown hairs, bumps and dark spots from shaving.', how: 'Glycolic on a cotton pad along the bikini line and inner thighs only, on the outer skin. Let it dry before clothes.' },
+]
+
+export const bodyItem = (id: BodyArea['id']) => `body:${id}`
+export const bodyDue = (date: Date) => BODY_AREAS.filter((a) => a.days.includes(date.getDay()))
+
+export const BODY_RULES = [
+  'Outer skin only. Never inside or on the most sensitive inner areas.',
+  'Wait 24–48 hours after shaving or waxing, and skip any cuts, bumps that are open, or irritated skin.',
+  'If it stings a lot or turns red, rinse it off and skip that area for a few days.',
+  'Try a small patch first the first time.',
+]

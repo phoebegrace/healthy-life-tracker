@@ -12,6 +12,10 @@ import {
   PRODUCTS,
   RULES,
   SKIN_SURVEY,
+  BODY_AREAS,
+  BODY_RULES,
+  bodyDue,
+  bodyItem,
   concernItem,
   shelfTips,
   tonight,
@@ -194,6 +198,10 @@ export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, 
         <Routine steps={n.steps} slot="pm" checks={checks} todayKey={todayKey} color={n.color} />
       </Section>
 
+      <Section title="🧴 Body care" footer="Glycolic for the body, a few nights a week. Do it on a night when you’re not rushing to get dressed.">
+        <BodyCare checks={checks} dateKey={todayKey} />
+      </Section>
+
       <Section title="This week’s nights">
         <div className="flex gap-1.5 p-4">
           {week.map((k, i) => {
@@ -336,6 +344,65 @@ function FaceScan({ scan, scanning, onScan, signedIn }: { scan: SkinReading | nu
   )
 }
 
+function BodyCare({ checks, dateKey }: { checks: Checks; dateKey: string }) {
+  const date = dateOf(dateKey)
+  const due = bodyDue(date)
+  const [rules, setRules] = useState(false)
+  return (
+    <div>
+      {BODY_AREAS.map((a) => {
+        const isDue = due.includes(a)
+        const done = checks.isDone(dateKey, bodyItem(a.id))
+        return (
+          <button
+            key={a.id}
+            role="checkbox"
+            aria-checked={done}
+            onClick={() => {
+              haptic()
+              checks.toggle(dateKey, bodyItem(a.id))
+            }}
+            className="flex w-full items-start gap-3 border-b border-black/[.06] px-4 py-3 text-left active:bg-black/[.04]"
+          >
+            <motion.span
+              className="mt-0.5 grid size-[26px] shrink-0 place-items-center rounded-full border-2"
+              animate={{ backgroundColor: done ? '#ff9f0a' : 'rgba(0,0,0,0)', borderColor: done ? '#ff9f0a' : 'rgba(60,60,67,.3)' }}
+            >
+              {done && <Check className="size-3.5 text-white" strokeWidth={3.4} />}
+            </motion.span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2 text-[16px]">
+                {a.emoji} {a.label}
+                <span className={`rounded-full px-2 py-0.5 text-[12px] font-semibold ${isDue ? 'bg-[#ff9f0a]/15 text-[#c45f00]' : 'bg-black/[.05] text-[var(--label-2)]'}`}>
+                  {isDue ? 'Tonight' : a.days.map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(' · ')}
+                </span>
+              </span>
+              <span className="mt-0.5 block text-[14px] leading-snug text-[var(--label-2)]">{a.how}</span>
+              <span className="mt-0.5 block text-[13px] leading-snug text-[var(--label-2)]">✨ {a.does}</span>
+            </span>
+          </button>
+        )
+      })}
+      <button onClick={() => setRules((r) => !r)} className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-[#007aff]">
+        Safety rules for body glycolic
+        <ChevronDown className={`size-4 transition-transform ${rules ? 'rotate-180' : ''}`} />
+      </button>
+      <AnimatePresence initial={false}>
+        {rules && (
+          <motion.ul initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="space-y-1.5 overflow-hidden px-4 pb-3.5">
+            {BODY_RULES.map((r) => (
+              <li key={r} className="flex gap-2 text-[14px] leading-snug">
+                <span className="text-[#c93400]">⚠️</span>
+                {r}
+              </li>
+            ))}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
 /** Compact morning and night skincare checklist for the Today tab. */
 export function SkinToday({ checks, dateKey, profile, onOpenSkin }: { checks: Checks; dateKey: string; profile: SkinProfile | null; onOpenSkin: () => void }) {
   const date = dateOf(dateKey)
@@ -372,6 +439,32 @@ export function SkinToday({ checks, dateKey, profile, onOpenSkin }: { checks: Ch
           </div>
         )
       })}
+      {bodyDue(date).length > 0 && (
+        <div className="border-t border-black/[.06] px-4 py-3">
+          <p className="text-[17px]">🧴 Body tonight</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {bodyDue(date).map((a) => {
+              const done = checks.isDone(dateKey, bodyItem(a.id))
+              return (
+                <motion.button
+                  key={a.id}
+                  whileTap={{ scale: 0.94 }}
+                  role="checkbox"
+                  aria-checked={done}
+                  onClick={() => {
+                    haptic()
+                    checks.toggle(dateKey, bodyItem(a.id))
+                  }}
+                  className={`rounded-full px-3.5 py-2 text-[15px] ${done ? 'bg-[#ff9f0a] font-semibold text-white' : 'bg-black/[.05]'}`}
+                >
+                  {done ? '✓ ' : ''}
+                  {a.emoji} {a.label} glycolic
+                </motion.button>
+              )
+            })}
+          </div>
+        </div>
+      )}
       <button onClick={onOpenSkin} className="w-full border-t border-black/[.06] px-4 py-3 text-left text-[15px] text-[#007aff]">
         Skin check, face scan and tips →
       </button>
