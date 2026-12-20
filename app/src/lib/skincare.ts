@@ -1,6 +1,6 @@
 /* Skincare: Phoebe's shelf, the routines built from it, and how a skin check changes tonight. */
 
-export type ProductId = 'cleanser' | 'glycolic' | 'niacinamide' | 'arbutin' | 'moisturizer' | 'sunscreen' | 'belo' | 'aloe'
+export type ProductId = 'cleanser' | 'glycolic' | 'niacinamide' | 'arbutin' | 'moisturizer' | 'sunscreen' | 'belo' | 'aloe' | 'vaseline'
 
 export type Product = { id: ProductId; name: string; brand: string; emoji: string; color: string; does: string; when: string; careful?: string }
 
@@ -30,6 +30,16 @@ export const PRODUCTS: Record<ProductId, Product> = {
     when: 'Brighten nights',
     careful: 'Kojic acid can irritate. Never with glycolic on the same night; pause it if skin stings.',
   },
+  vaseline: {
+    id: 'vaseline',
+    brand: 'Vaseline',
+    name: 'Petroleum Jelly',
+    emoji: '💋',
+    color: '#ff8fab',
+    does: 'Seals in moisture. Best for lips, and for dry, flaky patches (sides of the nose, around the mouth).',
+    when: 'Night, last step: lips + dry spots',
+    careful: 'It has no SPF, so in the daytime use a lip balm with SPF. Skip it over pimple areas, and don’t layer it on top of glycolic or the Belo cream, where it can make them sting more.',
+  },
   aloe: { id: 'aloe', brand: 'Luxe Organix', name: 'Aloe Vera Soothing Gel', emoji: '🌿', color: '#34c759', does: 'Cools and soothes redness, irritation, sun and angry pimples.', when: 'Recovery nights or whenever skin feels hot' },
 }
 
@@ -55,6 +65,7 @@ export const NIGHTS: Record<NightKind, { label: string; emoji: string; color: st
       { product: 'cleanser', how: 'Wash and dry your face completely.' },
       { product: 'glycolic', how: 'On a cotton pad, sweep over face and neck. Skip eyes and lips. Do not rinse.' },
       { product: 'moisturizer', how: 'Wait a few minutes, then moisturize.' },
+      { product: 'vaseline', how: 'Lips only tonight. Keep it off the glycolic areas.' },
     ],
     skip: 'No Belo cream, arbutin or niacinamide tonight.',
   },
@@ -68,6 +79,7 @@ export const NIGHTS: Record<NightKind, { label: string; emoji: string; color: st
       { product: 'arbutin', how: '3–4 drops, face and neck.' },
       { product: 'belo', how: 'A pea-sized amount on face and neck.' },
       { product: 'moisturizer', how: 'Only if skin still feels dry.' },
+      { product: 'vaseline', how: 'Lips only. Keep it off the Belo cream areas.' },
     ],
     skip: 'No glycolic tonight.',
   },
@@ -81,6 +93,7 @@ export const NIGHTS: Record<NightKind, { label: string; emoji: string; color: st
       { product: 'niacinamide', how: '2–3 drops all over.' },
       { product: 'aloe', how: 'Dab a little on red or sore spots.' },
       { product: 'moisturizer', how: 'A light layer.' },
+      { product: 'vaseline', how: 'Lips only. Not on pimple areas.' },
     ],
   },
   recovery: {
@@ -92,6 +105,7 @@ export const NIGHTS: Record<NightKind, { label: string; emoji: string; color: st
       { product: 'cleanser', how: 'Wash gently with cool water.' },
       { product: 'aloe', how: 'A thin layer all over.' },
       { product: 'moisturizer', how: 'Seal it in.' },
+      { product: 'vaseline', how: 'Lips, plus a thin layer on any dry or flaky patches.' },
     ],
     skip: 'No glycolic, Belo cream or arbutin tonight.',
   },
@@ -173,7 +187,7 @@ export const ADVICE: Record<Concern, { title: string; tips: string[] }> = {
   },
   dry: {
     title: 'For dry or tight skin',
-    tips: ['Skip glycolic tonight. Exfoliating dry skin makes it worse.', 'Layer aloe gel under your moisturizer, morning and night.', 'Wash with lukewarm, not hot, water and keep it short.'],
+    tips: ['Skip glycolic tonight. Exfoliating dry skin makes it worse.', 'Layer aloe gel under your moisturizer, morning and night.', 'At night, a thin layer of Vaseline over dry patches as the very last step locks moisture in.', 'Wash with lukewarm, not hot, water and keep it short.'],
   },
   irritated: {
     title: 'For red or stinging skin',
