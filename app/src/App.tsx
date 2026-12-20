@@ -13,6 +13,7 @@ import { Toaster, toast } from '@/components/motion/animated-toast-stack'
 import { foodById } from '@/lib/foods'
 import { MEALS, MEAL_TIME, groupByMeal, mealOf, type MealId } from '@/lib/meals'
 import { aiErrorMessage, canRead, readFood, type FoodReading } from '@/lib/ai'
+import { useReminders } from '@/lib/reminders'
 import { makeSticker, preloadCutout } from '@/lib/cutout'
 import { flySticker, revealOnScroll } from '@/lib/motion'
 import { cloudAvailable, signIn, signOut, signUp, useSession } from '@/lib/sync'
@@ -34,6 +35,7 @@ export default function App() {
   const { entries, photos, add, remove, update, sync, syncNow } = useEntries(userId)
   const { water, change: changeWater } = useWater(userId)
   const checks = useChecks(userId)
+  const reminders = useReminders(userId)
   const todayKey = useMemo(() => keyOf(new Date()), [])
   const [view, setView] = useState<View>('today')
   const [selectedKey, setSelectedKey] = useState(todayKey)
@@ -320,6 +322,16 @@ export default function App() {
             toast('Signed out', { description: 'Saves stay on this device.' })
           },
           onSyncNow: syncNow,
+        }}
+        reminders={{
+          push: reminders.push,
+          prefs: reminders.prefs,
+          onEnable: async () => {
+            await reminders.enable()
+            toast.success('Notifications on', { description: 'Reminders will come to this device.' })
+          },
+          onDisable: reminders.disable,
+          onChange: (p) => void reminders.savePrefs(p).catch(() => toast.error('Couldn’t save reminders. Check your connection.')),
         }}
       />
       <MealSheet

@@ -46,6 +46,19 @@ Open the app → tap **Sign In** on Today (or Settings → **Account**) → **Ne
 
 Then snap a photo while signed in: Claude names the food and gives a tip.
 
-## 7. Lock the door (after your own account exists)
+## 7. Turn on reminders (phone notifications)
+
+1. Run the current [`supabase/setup.sql`](supabase/setup.sql) again in the SQL Editor (adds the reminder tables; safe to re-run).
+2. **Edge Functions** → **Deploy a new function** → **Via Editor** → name it `send-reminders`. It has two files:
+   - `index.ts`: paste [`supabase/functions/send-reminders/index.ts`](supabase/functions/send-reminders/index.ts)
+   - add a file `plan.ts`: paste [`supabase/functions/send-reminders/plan.ts`](supabase/functions/send-reminders/plan.ts)
+   Turn **Verify JWT off** for this one (Supabase's own timer calls it), then **Deploy**.
+3. **Edge Functions** → **Secrets** → add `VAPID_PRIVATE_KEY` = the key in `VAPID-PRIVATE-KEY.txt` (on the computer, not on GitHub).
+4. SQL Editor → paste [`supabase/reminders.sql`](supabase/reminders.sql) → **Run**. This runs the sender every 15 minutes.
+5. On your iPhone, open Healthy Life **from the home screen**, sign in, **Settings** → **Reminders** → turn on **Notifications** → **Allow**. Pick your times there.
+
+Reminders skip anything already done today (water goal reached, probiotics ticked, meal logged).
+
+## 8. Lock the door (after your own account exists)
 
 **Authentication** → **Sign In / Providers** → turn off **Allow new users to sign up**. Your account keeps working; nobody else can create one.

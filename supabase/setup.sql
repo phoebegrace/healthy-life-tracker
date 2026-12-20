@@ -44,10 +44,34 @@ create table if not exists public.checks (
   primary key (user_id, date_key, item)
 );
 
+-- Reminders: where to send notifications, what to remind, what was sent ---
+create table if not exists public.push_subscriptions (
+  endpoint    text primary key,
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  p256dh      text not null,
+  auth        text not null,
+  created_at  timestamptz not null default now()
+);
+create table if not exists public.reminder_prefs (
+  user_id     uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  tz          text not null default 'Asia/Manila',
+  prefs       jsonb not null default '{}',
+  updated_at  timestamptz not null default now()
+);
+create table if not exists public.reminder_log (
+  user_id     uuid not null references auth.users (id) on delete cascade,
+  date_key    text not null,
+  reminder    text not null,
+  primary key (user_id, date_key, reminder)
+);
+
 -- Only you can see and change your own rows ------------------------------
 alter table public.entries enable row level security;
 alter table public.water enable row level security;
 alter table public.checks enable row level security;
+alter table public.push_subscriptions enable row level security;
+alter table public.reminder_prefs enable row level security;
+alter table public.reminder_log enable row level security; -- no policies: only the reminder sender uses it
 
 drop policy if exists "own entries" on public.entries;
 create policy "own entries" on public.entries
@@ -63,6 +87,18 @@ create policy "own water" on public.water
 
 drop policy if exists "own checks" on public.checks;
 create policy "own checks" on public.checks
+  for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+drop policy if exists "own push" on public.push_subscriptions;
+create policy "own push" on public.push_subscriptions
+  for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+drop policy if exists "own reminder prefs" on public.reminder_prefs;
+create policy "own reminder prefs" on public.reminder_prefs
   for all to authenticated
   using (user_id = (select auth.uid()))
   with check (user_id = (select auth.uid()));

@@ -7,6 +7,7 @@ import type { FoodReading } from '@/lib/ai'
 import { FOODS, QUICK, foodById } from '@/lib/foods'
 import { MEALS, MEAL_TIME, mealOf, timeOf, type MealId } from '@/lib/meals'
 import { dateOf, type Entry, type SyncState } from '@/lib/store'
+import type { PushState, ReminderPrefs } from '@/lib/reminders'
 import { DieCut } from './die-cut'
 import { FoodIcon } from './food-icon'
 import { IOSButton } from './ios'
@@ -551,17 +552,151 @@ export function MealSheet({
 }
 
 /** Settings: account and sync. */
-export function SettingsSheet({ open, onOpenChange, account }: { open: boolean; onOpenChange: (o: boolean) => void; account: AccountProps }) {
+export function SettingsSheet({
+  open,
+  onOpenChange,
+  account,
+  reminders,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  account: AccountProps
+  reminders: RemindersProps
+}) {
   return (
     <BottomSheet open={open} onOpenChange={onOpenChange} snapPoints={[0.9]} className="ios-sheet lg:max-w-[540px]" title="Settings" description="Your account and sync">
       <div className="space-y-6 pb-10">
         <AccountSection {...account} />
+        <RemindersSection {...reminders} signedIn={!!account.email} />
         <p className="px-1 text-[13px] leading-snug text-[var(--label-2)]">
           <Sparkles className="mr-1 inline size-3.5 text-[#af52de]" />
           Once you’re signed in, Claude names your food and gives a small tip for each photo.
         </p>
       </div>
     </BottomSheet>
+  )
+}
+
+export type RemindersProps = {
+  push: PushState
+  prefs: ReminderPrefs
+  onEnable: () => Promise<void>
+  onDisable: () => Promise<void>
+  onChange: (prefs: ReminderPrefs) => void
+}
+
+function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (on: boolean) => void; label: string; disabled?: boolean }) {
+  return <button role="switch" aria-checked={on} aria-label={label} disabled={disabled} className="ios-switch" onClick={() => onChange(!on)} />
+}
+
+function TimeField({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+  return <input type="time" aria-label={label} className="ios-time" value={value} onChange={(e) => e.target.value && onChange(e.target.value)} />
+}
+
+/** Phone notifications: turn on for this device, then pick what to be reminded of. */
+function RemindersSection({ push, prefs, onEnable, onDisable, onChange, signedIn }: RemindersProps & { signedIn: boolean }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const on = push === 'on'
+  const set = <K extends keyof ReminderPrefs>(k: K, patch: Partial<ReminderPrefs[K]>) => onChange({ ...prefs, [k]: { ...prefs[k], ...patch } })
+  const row = 'flex items-center justify-between gap-3 border-t border-[var(--separator)] px-4 py-3 text-[17px]'
+  const sub = 'flex items-center justify-between gap-3 px-4 pb-3 -mt-1 text-[15px] text-[var(--label-2)]'
+
+  const note =
+    push === 'needs-home-screen'
+      ? 'On iPhone, notifications work in the home-screen app. Open Healthy Life from your home screen, then turn them on here.'
+      : push === 'unsupported'
+        ? 'This browser can’t show notifications.'
+        : push === 'blocked'
+          ? 'Notifications are blocked. Turn them on in iPhone Settings → Notifications → Healthy Life.'
+          : !signedIn
+            ? 'Sign in first, so reminders know what you’ve already done today.'
+            : ''
+
+  return (
+    <div>
+      <p className="field-label mb-1.5">Reminders</p>
+      <div className="overflow-hidden rounded-[12px] bg-white">
+        <div className="flex items-center justify-between gap-3 px-4 py-3 text-[17px]">
+          <span>
+            <span className="block">Notifications</span>
+            <span className="block text-[14px] text-[var(--label-2)]">{on ? 'On for this device' : 'Off on this device'}</span>
+          </span>
+          <Switch
+            label="Notifications"
+            on={on}
+            disabled={busy || !signedIn || (push !== 'on' && push !== 'off')}
+            onChange={async (next) => {
+              setError('')
+              setBusy(true)
+              try {
+                await (next ? onEnable() : onDisable())
+              } catch (e) {
+                setError(e instanceof Error ? e.message : 'Couldn’t change notifications')
+              } finally {
+                setBusy(false)
+              }
+            }}
+          />
+        </div>
+
+        <div className={row}>
+          Water
+          <Switch label="Water reminders" on={prefs.water.on} onChange={(v) => set('water', { on: v })} />
+        </div>
+        {prefs.water.on && (
+          <div className="-mt-1 flex flex-wrap items-center gap-2 px-4 pb-3 text-[15px] text-[var(--label-2)]">
+            <select className="ios-time" aria-label="How often" value={prefs.water.every} onChange={(e) => set('water', { every: Number(e.target.value) })}>
+              <option value={60}>Every hour</option>
+              <option value={90}>Every 1½ hours</option>
+              <option value={120}>Every 2 hours</option>
+              <option value={180}>Every 3 hours</option>
+            </select>
+            <span className="flex items-center gap-1.5 whitespace-nowrap">
+              from
+              <TimeField label="Water from" value={prefs.water.start} onChange={(v) => set('water', { start: v })} />
+              to
+              <TimeField label="Water until" value={prefs.water.end} onChange={(v) => set('water', { end: v })} />
+            </span>
+          </div>
+        )}
+
+        <div className={row}>
+          Probiotics
+          <span className="flex items-center gap-2.5">
+            {prefs.probiotics.on && <TimeField label="Probiotics time" value={prefs.probiotics.time} onChange={(v) => set('probiotics', { time: v })} />}
+            <Switch label="Probiotics reminder" on={prefs.probiotics.on} onChange={(v) => set('probiotics', { on: v })} />
+          </span>
+        </div>
+        <div className={row}>
+          Bath
+          <span className="flex items-center gap-2.5">
+            {prefs.bath.on && <TimeField label="Bath time" value={prefs.bath.time} onChange={(v) => set('bath', { time: v })} />}
+            <Switch label="Bath reminder" on={prefs.bath.on} onChange={(v) => set('bath', { on: v })} />
+          </span>
+        </div>
+
+        <div className={row}>
+          <span>
+            <span className="block">Unlogged meals</span>
+            <span className="block text-[14px] text-[var(--label-2)]">Only if nothing’s saved yet</span>
+          </span>
+          <Switch label="Meal reminders" on={prefs.meals.on} onChange={(v) => set('meals', { on: v })} />
+        </div>
+        {prefs.meals.on && (
+          <div className="grid grid-cols-3 gap-2 px-4 pb-3 text-[13px] text-[var(--label-2)]">
+            {(['breakfast', 'lunch', 'dinner'] as const).map((m) => (
+              <label key={m} className="flex flex-col gap-1">
+                {m[0].toUpperCase() + m.slice(1)}
+                <TimeField label={`${m} reminder`} value={prefs.meals[m]} onChange={(v) => set('meals', { [m]: v })} />
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+      {(error || note) && <p className={`mt-1.5 px-1 text-[13px] ${error ? 'text-[#ff3b30]' : 'text-[var(--muted)]'}`}>{error || note}</p>}
+      {!error && !note && <p className="mt-1.5 px-1 text-[13px] text-[var(--muted)]">Reminders skip anything you’ve already done today.</p>}
+    </div>
   )
 }
 
