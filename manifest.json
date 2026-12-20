@@ -1,7 +1,7 @@
 {
-  "name": "Healthy Life Tracker",
-  "short_name": "Healthy Life",
-  "description": "Phoebe's Healthy Life Tracker - a simple food board. Snap, keep, done.",
+  "name": "Life Journal",
+  "short_name": "Life Journal",
+  "description": "Phoebe's Life Journal: a journal of your daily life. Meals, water, habits and faith.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#f2f2f7",

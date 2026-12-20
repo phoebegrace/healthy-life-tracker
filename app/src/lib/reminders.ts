@@ -8,6 +8,7 @@ export type ReminderPrefs = {
   probiotics: { on: boolean; time: string }
   bath: { on: boolean; time: string }
   meals: { on: boolean; breakfast: string; lunch: string; dinner: string }
+  toothbrush: { on: boolean; after: number }
 }
 
 export const DEFAULT_REMINDERS: ReminderPrefs = {
@@ -15,6 +16,7 @@ export const DEFAULT_REMINDERS: ReminderPrefs = {
   probiotics: { on: true, time: '08:00' },
   bath: { on: true, time: '21:00' },
   meals: { on: true, breakfast: '10:00', lunch: '13:30', dinner: '19:30' },
+  toothbrush: { on: true, after: 20 },
 }
 
 const VAPID = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
@@ -82,7 +84,7 @@ export function useReminders(userId: string | null) {
     const permission = await Notification.requestPermission()
     if (permission !== 'granted') {
       setPush(permission === 'denied' ? 'blocked' : 'off')
-      throw new Error(permission === 'denied' ? 'Notifications are blocked. Turn them on in iPhone Settings → Notifications → Healthy Life.' : 'Notifications weren’t allowed')
+      throw new Error(permission === 'denied' ? 'Notifications are blocked. Turn them on in iPhone Settings → Notifications → Life Journal.' : 'Notifications weren’t allowed')
     }
     const reg = await navigator.serviceWorker.ready
     const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID) }))

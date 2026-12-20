@@ -1,7 +1,7 @@
-// Healthy Life Tracker service worker.
+// Life Journal service worker.
 // Pages: network first (so new versions show up), cache as offline fallback.
 // Built assets (hashed names): cache first.
-const CACHE = 'healthy-life-v3';
+const CACHE = 'life-journal-v4';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.json'])).then(() => self.skipWaiting()));
 });
@@ -35,7 +35,7 @@ self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
   e.waitUntil(
-    self.registration.showNotification(d.title || 'Healthy Life', {
+    self.registration.showNotification(d.title || 'Life Journal', {
       body: d.body || '',
       tag: d.tag,
       icon: './icons/icon-192.png',

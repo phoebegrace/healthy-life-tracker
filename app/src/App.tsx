@@ -1,7 +1,8 @@
-import { BarChart3, Camera, Home, ImagePlus, NotebookPen, Plus, Settings } from 'lucide-react'
+import { BarChart3, Camera, Home, ImagePlus, NotebookPen, Plus, Settings, Sparkles } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { HabitsView } from '@/components/app/habits-view'
 import { InsightsView } from '@/components/app/insights-view'
 import { JournalView } from '@/components/app/journal-view'
 import { MonthGrid } from '@/components/app/month-grid'
@@ -17,13 +18,14 @@ import { useReminders } from '@/lib/reminders'
 import { makeSticker, preloadCutout } from '@/lib/cutout'
 import { flySticker, revealOnScroll } from '@/lib/motion'
 import { cloudAvailable, signIn, signOut, signUp, useSession } from '@/lib/sync'
-import { dateOf, keyOf, shrinkPhoto, useChecks, useEntries, useWater, type Entry } from '@/lib/store'
+import { JOURNAL_NOTE, dateOf, isNote, keyOf, noteId, shrinkPhoto, useChecks, useEntries, useWater, type Entry } from '@/lib/store'
 
-type View = 'today' | 'journal' | 'insights'
+type View = 'today' | 'journal' | 'habits' | 'insights'
 
 const TABS: { id: View; label: string; icon: typeof Home }[] = [
   { id: 'today', label: 'Today', icon: Home },
   { id: 'journal', label: 'Journal', icon: NotebookPen },
+  { id: 'habits', label: 'Habits', icon: Sparkles },
   { id: 'insights', label: 'Trends', icon: BarChart3 },
 ]
 
@@ -32,7 +34,24 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 export default function App() {
   const { session } = useSession()
   const userId = session?.user.id ?? null
-  const { entries, photos, add, remove, update, sync, syncNow } = useEntries(userId)
+  const { entries: allEntries, photos, add, remove, update, sync, syncNow } = useEntries(userId)
+  // Journal notes ride along with food saves but never count as food.
+  const entries = useMemo(() => allEntries.filter((e) => !isNote(e)), [allEntries])
+  const notes = useMemo(() => {
+    const m: Record<string, Entry> = {}
+    for (const e of allEntries) if (isNote(e)) m[e.dateKey] = e
+    return m
+  }, [allEntries])
+  const saveNote = (dateKey: string, text: string, mood: string) => {
+    const existing = notes[dateKey]
+    if (existing) update(existing.id, { note: text, name: mood })
+    else if (text || mood) {
+      const day = dateOf(dateKey)
+      day.setHours(23, 0, 0, 0)
+      void add({ id: noteId(dateKey), dateKey, createdAt: day.getTime(), name: mood, note: text, foodId: JOURNAL_NOTE, portion: 0, kcal: 0, hasPhoto: false }, null)
+    }
+    toast.success('Saved to your journal')
+  }
   const { water, change: changeWater } = useWater(userId)
   const checks = useChecks(userId)
   const reminders = useReminders(userId)
@@ -183,7 +202,7 @@ export default function App() {
     <div className="app-bg relative min-h-dvh overflow-x-clip">
       {/* Desktop / iPad sidebar */}
       <aside className="ios-sidebar fixed inset-y-0 left-0 z-40 hidden w-[280px] flex-col px-3 pt-8 pb-5 lg:flex">
-        <h1 className="px-3 text-[28px] font-bold tracking-[-0.02em]">Healthy Life</h1>
+        <h1 className="px-3 text-[28px] font-bold tracking-[-0.02em]">Life Journal</h1>
         <nav className="mt-5 space-y-0.5">
           {TABS.map((t) => {
             const active = view === t.id
@@ -250,8 +269,9 @@ export default function App() {
               />
             )}
             {view === 'journal' && (
-              <JournalView entries={entries} photos={photos} todayKey={todayKey} selectedKey={selectedKey} onSelect={setSelectedKey} onOpen={setDetail} onCamera={camera} onAddMeal={(m, k) => { setSelectedKey(k); setAddMeal(m); setSheetOpen(true) }} />
+              <JournalView entries={entries} photos={photos} todayKey={todayKey} selectedKey={selectedKey} onSelect={setSelectedKey} onOpen={setDetail} onCamera={camera} onAddMeal={(m, k) => { setSelectedKey(k); setAddMeal(m); setSheetOpen(true) }} notes={notes} water={water} checks={checks} onSaveNote={saveNote} />
             )}
+            {view === 'habits' && <HabitsView checks={checks} todayKey={todayKey} />}
             {view === 'insights' && (
               <InsightsView
                 entries={entries}

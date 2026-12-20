@@ -179,6 +179,7 @@ export function TodayView({
             isDone={(item) => checks.isDone(selectedKey, item)}
             streak={(item) => checks.streak(selectedKey, item)}
             onToggle={(item) => checks.toggle(selectedKey, item)}
+            teeth
           />
         </Section>
 

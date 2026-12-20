@@ -33,10 +33,20 @@ Deno.serve(async () => {
       db.from('reminder_log').select('reminder').eq('user_id', userId).eq('date_key', dateKey),
     ])
     const hourIn = (ms: number) => Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(new Date(ms)))
+    const minutesIn = (ms: number) => localNow(new Date(ms), tz).minutes
+    const mealTimes: DayData['mealTimes'] = {}
+    for (const e of entries.data ?? []) {
+      const ms = Number(e.created_at)
+      const meal = mealOfHour(hourIn(ms))
+      if (meal === 'snacks') continue
+      const m = minutesIn(ms)
+      if (mealTimes[meal] == null || m < mealTimes[meal]!) mealTimes[meal] = m
+    }
     const day: DayData = {
       glasses: Number(water.data?.glasses ?? 0),
       checks: Object.fromEntries((checks.data ?? []).map((c) => [c.item, !!c.done])),
       mealsLogged: new Set((entries.data ?? []).map((e) => mealOfHour(hourIn(Number(e.created_at))))),
+      mealTimes,
     }
     const due = dueReminders(prefs, minutes, day, new Set((log.data ?? []).map((l) => l.reminder as string)))
 

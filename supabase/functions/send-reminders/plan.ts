@@ -5,6 +5,8 @@ export type Prefs = {
   probiotics: { on: boolean; time: string }
   bath: { on: boolean; time: string }
   meals: { on: boolean; breakfast: string; lunch: string; dinner: string }
+  /** Brush teeth this many minutes after the first save of breakfast, lunch or dinner. */
+  toothbrush: { on: boolean; after: number }
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -12,6 +14,7 @@ export const DEFAULT_PREFS: Prefs = {
   probiotics: { on: true, time: '08:00' },
   bath: { on: true, time: '21:00' },
   meals: { on: true, breakfast: '10:00', lunch: '13:30', dinner: '19:30' },
+  toothbrush: { on: true, after: 20 },
 }
 
 export type DayData = {
@@ -19,6 +22,8 @@ export type DayData = {
   checks: Record<string, boolean>
   /** Meals that already have at least one save today. */
   mealsLogged: Set<'breakfast' | 'lunch' | 'snacks' | 'dinner'>
+  /** Minutes since midnight of the first save of each main meal today. */
+  mealTimes?: Partial<Record<'breakfast' | 'lunch' | 'dinner', number>>
 }
 
 export type Reminder = { id: string; title: string; body: string }
@@ -76,6 +81,15 @@ export function dueReminders(prefs: Prefs, minutes: number, day: DayData, alread
       if (!day.mealsLogged.has(meal) && due(mins(prefs.meals[meal]))) {
         const label = meal[0].toUpperCase() + meal.slice(1)
         add({ id: `meal-${meal}`, title: `${label}?`, body: `Nothing logged for ${meal} yet. Snap it or add it in a few taps.` })
+      }
+    }
+  }
+  const brush = prefs.toothbrush ?? DEFAULT_PREFS.toothbrush
+  if (brush.on && day.mealTimes) {
+    for (const meal of ['breakfast', 'lunch', 'dinner'] as const) {
+      const ate = day.mealTimes[meal]
+      if (ate != null && !day.checks[`brush-${meal}`] && due(ate + Math.max(5, brush.after))) {
+        add({ id: `brush-${meal}`, title: 'Brush your teeth', body: `You had ${meal} a little while ago. Time to brush, then tick it off.` })
       }
     }
   }

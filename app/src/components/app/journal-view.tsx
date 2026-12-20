@@ -3,12 +3,13 @@ import { motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 
 import { MEALS, fmt, groupByMeal, mealOf, timeOf, type MealId } from '@/lib/meals'
-import { dateOf, type Entry } from '@/lib/store'
+import { CHECK_ITEMS, FITNESS_ITEMS, SIMBANG_GABI, SPIRITUAL_ITEMS, BRUSH_MEALS, brushId, dateOf, keyOf, type Entry } from '@/lib/store'
+import { DayCard } from './day-card'
 import { DieCut } from './die-cut'
 import { IOSButton, IconSquare, LargeTitle, Row, Section, Segmented } from './ios'
 import { MonthGrid } from './month-grid'
 
-type View = 'moments' | 'month' | 'list'
+type View = 'days' | 'moments' | 'month' | 'list'
 
 /** Saves grouped into moments: one card per meal per day, newest first. */
 function toMoments(entries: Entry[]) {
@@ -41,6 +42,10 @@ export function JournalView({
   onOpen,
   onCamera,
   onAddMeal,
+  notes,
+  water,
+  checks,
+  onSaveNote,
 }: {
   entries: Entry[]
   photos: Record<string, string>
@@ -51,8 +56,31 @@ export function JournalView({
   onCamera: () => void
   /** Add a food to this meal on this day. */
   onAddMeal: (meal: MealId, dateKey: string) => void
+  /** Written journal entries, one per day. */
+  notes: Record<string, Entry>
+  water: Record<string, number>
+  checks: { isDone: (dateKey: string, item: string) => boolean }
+  onSaveNote: (dateKey: string, text: string, mood: string) => void
 }) {
-  const [view, setView] = useState<View>('moments')
+  const [view, setView] = useState<View>('days')
+  // Today, then every earlier day (last 60) with anything in it: food, words, water or ticks.
+  const days = useMemo(() => {
+    const foodDays = new Set(entries.map((e) => e.dateKey))
+    const ids = [...CHECK_ITEMS.map((c) => c.id as string), ...SPIRITUAL_ITEMS.map((c) => c.id), ...FITNESS_ITEMS.map((c) => c.id), SIMBANG_GABI, ...BRUSH_MEALS.map(brushId)]
+    const out: string[] = []
+    const d = dateOf(todayKey)
+    for (let i = 0; i < 60; i++) {
+      const k = keyOf(d)
+      if (k === todayKey || foodDays.has(k) || notes[k]?.note || notes[k]?.name || (water[k] ?? 0) > 0 || ids.some((id) => checks.isDone(k, id))) out.push(k)
+      d.setDate(d.getDate() - 1)
+    }
+    return out
+  }, [entries, notes, water, checks, todayKey])
+  const foodByDay = useMemo(() => {
+    const m: Record<string, Entry[]> = {}
+    for (const e of entries) (m[e.dateKey] ??= []).push(e)
+    return m
+  }, [entries])
   const moments = useMemo(() => toMoments(entries), [entries])
   const dishes = useMemo(() => {
     const m = new Map<string, { name: string; count: number; latest: Entry; kcal: number }>()
@@ -74,20 +102,38 @@ export function JournalView({
 
   return (
     <div className="space-y-6">
-      <LargeTitle eyebrow="Every plate, as you ate it" title="Journal" />
+      <LargeTitle eyebrow="Your days, as you lived them" title="Journal" />
       <Segmented
         label="Journal view"
         value={view}
         onChange={setView}
         className="lg:max-w-[420px]"
         options={[
-          { value: 'moments', label: 'Moments' },
+          { value: 'days', label: 'Days' },
+          { value: 'moments', label: 'Meals' },
           { value: 'month', label: 'Month' },
           { value: 'list', label: 'List' },
         ]}
       />
 
-      {entries.length === 0 ? (
+      {view === 'days' ? (
+        <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+          {days.map((k) => (
+            <DayCard
+              key={k}
+              dateKey={k}
+              todayKey={todayKey}
+              food={foodByDay[k] ?? []}
+              note={notes[k]}
+              glasses={water[k] ?? 0}
+              checks={checks}
+              photos={photos}
+              onOpen={onOpen}
+              onSaveNote={onSaveNote}
+            />
+          ))}
+        </div>
+      ) : entries.length === 0 ? (
         <Section footer="Snap a meal and it lands here as a sticker.">
           <div className="p-6 text-center">
             <p className="text-[17px] font-semibold">No Saves Yet</p>

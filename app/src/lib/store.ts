@@ -312,6 +312,25 @@ export const CHECK_ITEMS = [
 ] as const
 export type CheckId = (typeof CHECK_ITEMS)[number]['id']
 
+/** A daily tick shown as a row (Checklist on Today, and the Habits tab). */
+export type CheckItem = { id: string; label: string; hint: string; done: string }
+
+/** Teeth: one tick per main meal, saved as brush-breakfast, brush-lunch and brush-dinner. */
+export const BRUSH_MEALS = ['breakfast', 'lunch', 'dinner'] as const
+export type BrushMeal = (typeof BRUSH_MEALS)[number]
+export const brushId = (meal: BrushMeal) => `brush-${meal}`
+
+/** A written journal entry for a day is saved as a special entry (synced like food, never counted as food). */
+export const JOURNAL_NOTE = 'journal-note'
+export const isNote = (e: Entry) => e.foodId === JOURNAL_NOTE
+export const noteId = (dateKey: string) => `note-${dateKey}`
+
+/** Habits tab: daily ticks for faith and fitness. Add more here. */
+export const SPIRITUAL_ITEMS: CheckItem[] = [{ id: 'prayer', label: 'Prayer', hint: 'Once a day', done: 'Prayed today' }]
+export const FITNESS_ITEMS: CheckItem[] = [{ id: 'workout', label: 'Workout', hint: 'Move your body', done: 'Worked out today' }]
+/** Simbang Gabi: the nine dawn Masses, December 16 to 24. */
+export const SIMBANG_GABI = 'simbang-gabi'
+
 const CHECKS_KEY = 'hlt:checks:v1'
 const CHECKS_AT_KEY = 'hlt:checks-at:v1'
 const ck = (dateKey: string, item: string) => `${dateKey}|${item}`

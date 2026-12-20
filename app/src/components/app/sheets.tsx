@@ -604,11 +604,11 @@ function RemindersSection({ push, prefs, onEnable, onDisable, onChange, signedIn
 
   const note =
     push === 'needs-home-screen'
-      ? 'On iPhone, notifications work in the home-screen app. Open Healthy Life from your home screen, then turn them on here.'
+      ? 'On iPhone, notifications work in the home-screen app. Open Life Journal from your home screen, then turn them on here.'
       : push === 'unsupported'
         ? 'This browser can’t show notifications.'
         : push === 'blocked'
-          ? 'Notifications are blocked. Turn them on in iPhone Settings → Notifications → Healthy Life.'
+          ? 'Notifications are blocked. Turn them on in iPhone Settings → Notifications → Life Journal.'
           : !signedIn
             ? 'Sign in first, so reminders know what you’ve already done today.'
             : ''
@@ -673,6 +673,23 @@ function RemindersSection({ push, prefs, onEnable, onDisable, onChange, signedIn
           <span className="flex items-center gap-2.5">
             {prefs.bath.on && <TimeField label="Bath time" value={prefs.bath.time} onChange={(v) => set('bath', { time: v })} />}
             <Switch label="Bath reminder" on={prefs.bath.on} onChange={(v) => set('bath', { on: v })} />
+          </span>
+        </div>
+
+        <div className={row}>
+          <span>
+            <span className="block">Toothbrush</span>
+            <span className="block text-[14px] text-[var(--label-2)]">After breakfast, lunch and dinner</span>
+          </span>
+          <span className="flex items-center gap-2.5">
+            {prefs.toothbrush.on && (
+              <select className="ios-time" aria-label="How long after eating" value={prefs.toothbrush.after} onChange={(e) => set('toothbrush', { after: Number(e.target.value) })}>
+                <option value={10}>10 min after</option>
+                <option value={20}>20 min after</option>
+                <option value={30}>30 min after</option>
+              </select>
+            )}
+            <Switch label="Toothbrush reminder" on={prefs.toothbrush.on} onChange={(v) => set('toothbrush', { on: v })} />
           </span>
         </div>
 
