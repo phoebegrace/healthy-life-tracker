@@ -324,9 +324,20 @@ export const brushId = (meal: BrushMeal) => `brush-${meal}`
 export const JOURNAL_NOTE = 'journal-note'
 export const isNote = (e: Entry) => e.foodId === JOURNAL_NOTE
 export const noteId = (dateKey: string) => `note-${dateKey}`
+/** Extra journal fields, stored on the note entry. */
+export type JournalExtras = { highlight?: string; grateful?: string; sleep?: number; energy?: number }
+export const extrasOf = (e?: Entry): JournalExtras => ((e?.ai as unknown as { journal?: JournalExtras } | undefined)?.journal ?? {})
+
+/** Steps from Apple Health (sent in by an iPhone Shortcut), one entry per day; the count is in `portion`. */
+export const STEPS = 'steps'
+export const stepsId = (dateKey: string) => `steps-${dateKey}`
+/** The fitness survey answers, one entry; the answers are JSON in `note`. */
+export const FITNESS_PROFILE = 'fitness-profile'
+/** Entries that are not food: journal notes, steps, fitness profile. */
+export const isMeta = (e: Entry) => e.foodId === JOURNAL_NOTE || e.foodId === STEPS || e.foodId === FITNESS_PROFILE
 
 /** Habits tab: daily ticks for faith and fitness. Add more here. */
-export const SPIRITUAL_ITEMS: CheckItem[] = [{ id: 'prayer', label: 'Prayer', hint: 'Once a day', done: 'Prayed today' }]
+export const SPIRITUAL_ITEMS: CheckItem[] = []
 export const FITNESS_ITEMS: CheckItem[] = [{ id: 'workout', label: 'Workout', hint: 'Move your body', done: 'Worked out today' }]
 /** Simbang Gabi: the nine dawn Masses, December 16 to 24. */
 export const SIMBANG_GABI = 'simbang-gabi'

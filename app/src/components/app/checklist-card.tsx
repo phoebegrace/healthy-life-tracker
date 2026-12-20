@@ -1,4 +1,4 @@
-import { Bath, Check, Church, Dumbbell, HandHeart, Pill, Smile, type LucideIcon } from 'lucide-react'
+import { Bath, Check, Church, Dumbbell, Pill, Smile, type LucideIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 
 import { BRUSH_MEALS, CHECK_ITEMS, brushId, type CheckItem } from '@/lib/store'
@@ -9,7 +9,6 @@ export const CHECK_LOOK: Record<string, { icon: LucideIcon; color: string }> = {
   probiotics: { icon: Pill, color: '#34c759' },
   bath: { icon: Bath, color: '#32ade6' },
   teeth: { icon: Smile, color: '#5ac8fa' },
-  prayer: { icon: HandHeart, color: '#af52de' },
   'simbang-gabi': { icon: Church, color: '#ff9500' },
   workout: { icon: Dumbbell, color: '#ff2d55' },
 }

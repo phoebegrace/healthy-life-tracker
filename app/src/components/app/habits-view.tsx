@@ -1,7 +1,9 @@
 import { Check } from 'lucide-react'
 import { motion } from 'motion/react'
 
-import { FITNESS_ITEMS, SIMBANG_GABI, SPIRITUAL_ITEMS, dateOf, keyOf } from '@/lib/store'
+import { FITNESS_ITEMS, SIMBANG_GABI, dateOf, keyOf } from '@/lib/store'
+import type { FitnessProfile } from '@/lib/workouts'
+import { StepsCard, WorkoutPick } from './fitness'
 import { CHECK_LOOK, ChecklistCard } from './checklist-card'
 import { LargeTitle, Section, haptic } from './ios'
 
@@ -116,7 +118,21 @@ function WeekStrip({ checks, todayKey, item }: { checks: Checks; todayKey: strin
 }
 
 /** Habits: faith and fitness, one tick a day. */
-export function HabitsView({ checks, todayKey }: { checks: Checks; todayKey: string }) {
+export function HabitsView({
+  checks,
+  todayKey,
+  steps,
+  profile,
+  onSurvey,
+  onStepsSetup,
+}: {
+  checks: Checks
+  todayKey: string
+  steps: Record<string, number>
+  profile: FitnessProfile | null
+  onSurvey: () => void
+  onStepsSetup: () => void
+}) {
   const row = {
     isDone: (id: string) => checks.isDone(todayKey, id),
     streak: (id: string) => checks.streak(todayKey, id),
@@ -128,13 +144,16 @@ export function HabitsView({ checks, todayKey }: { checks: Checks; todayKey: str
 
       <Section title="Spiritual" footer="Tap a night after you've heard Mass. Missed a tick? You can fill in earlier nights.">
         <SimbangGabiCard checks={checks} todayKey={todayKey} />
-        <ChecklistCard items={SPIRITUAL_ITEMS} {...row} />
-        <WeekStrip checks={checks} todayKey={todayKey} item="prayer" />
       </Section>
 
-      <Section title="Fitness" footer="Any workout counts: a walk, a class, a home routine.">
+      <Section title="Today's Workout" footer={profile ? 'Picked from your survey. A new pick every day, with easier days for recovery.' : undefined}>
+        <WorkoutPick profile={profile} todayKey={todayKey} onSurvey={onSurvey} />
+      </Section>
+
+      <Section title="Fitness" footer="Any workout counts: a video, a walk, a class, a home routine.">
         <ChecklistCard items={FITNESS_ITEMS} {...row} />
         <WeekStrip checks={checks} todayKey={todayKey} item="workout" />
+        <StepsCard steps={steps} goal={profile?.stepGoal ?? 8000} todayKey={todayKey} onSetup={onStepsSetup} />
       </Section>
     </div>
   )

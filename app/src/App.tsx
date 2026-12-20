@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { HabitsView } from '@/components/app/habits-view'
+import { StepsSetupSheet, SurveySheet } from '@/components/app/fitness'
 import { InsightsView } from '@/components/app/insights-view'
 import { JournalView } from '@/components/app/journal-view'
 import { MonthGrid } from '@/components/app/month-grid'
@@ -18,7 +19,8 @@ import { useReminders } from '@/lib/reminders'
 import { makeSticker, preloadCutout } from '@/lib/cutout'
 import { flySticker, revealOnScroll } from '@/lib/motion'
 import { cloudAvailable, signIn, signOut, signUp, useSession } from '@/lib/sync'
-import { JOURNAL_NOTE, dateOf, isNote, keyOf, noteId, shrinkPhoto, useChecks, useEntries, useWater, type Entry } from '@/lib/store'
+import { FITNESS_PROFILE, JOURNAL_NOTE, STEPS, dateOf, isMeta, isNote, keyOf, noteId, shrinkPhoto, stepsId, useChecks, useEntries, useWater, type Entry, type JournalExtras } from '@/lib/store'
+import type { FitnessProfile } from '@/lib/workouts'
 
 type View = 'today' | 'journal' | 'habits' | 'insights'
 
@@ -34,24 +36,64 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 export default function App() {
   const { session } = useSession()
   const userId = session?.user.id ?? null
-  const { entries: allEntries, photos, add, remove, update, sync, syncNow } = useEntries(userId)
-  // Journal notes ride along with food saves but never count as food.
-  const entries = useMemo(() => allEntries.filter((e) => !isNote(e)), [allEntries])
-  const notes = useMemo(() => {
-    const m: Record<string, Entry> = {}
-    for (const e of allEntries) if (isNote(e)) m[e.dateKey] = e
-    return m
+  const { entries: allEntries, photos, ready, add, remove, update, sync, syncNow } = useEntries(userId)
+  // Journal notes, steps and the fitness survey ride along with food saves but never count as food.
+  const entries = useMemo(() => allEntries.filter((e) => !isMeta(e)), [allEntries])
+  const { notes, steps, profileEntry } = useMemo(() => {
+    const notes: Record<string, Entry> = {}
+    const steps: Record<string, number> = {}
+    let profileEntry: Entry | undefined
+    for (const e of allEntries) {
+      if (isNote(e)) notes[e.dateKey] = e
+      else if (e.foodId === STEPS) steps[e.dateKey] = e.portion
+      else if (e.foodId === FITNESS_PROFILE && (!profileEntry || (e.updatedAt ?? 0) > (profileEntry.updatedAt ?? 0))) profileEntry = e
+    }
+    return { notes, steps, profileEntry }
   }, [allEntries])
-  const saveNote = (dateKey: string, text: string, mood: string) => {
-    const existing = notes[dateKey]
-    if (existing) update(existing.id, { note: text, name: mood })
-    else if (text || mood) {
+  const profile = useMemo<FitnessProfile | null>(() => {
+    try {
+      return profileEntry ? (JSON.parse(profileEntry.note) as FitnessProfile) : null
+    } catch {
+      return null
+    }
+  }, [profileEntry])
+  /** Saves a non-food entry: updates it if it exists, else adds it. */
+  const saveMeta = (id: string, dateKey: string, foodId: string, patch: Partial<Entry>) => {
+    if (allEntries.some((e) => e.id === id)) update(id, patch)
+    else {
       const day = dateOf(dateKey)
       day.setHours(23, 0, 0, 0)
-      void add({ id: noteId(dateKey), dateKey, createdAt: day.getTime(), name: mood, note: text, foodId: JOURNAL_NOTE, portion: 0, kcal: 0, hasPhoto: false }, null)
+      void add({ id, dateKey, createdAt: day.getTime(), name: '', note: '', foodId, portion: 0, kcal: 0, hasPhoto: false, ...patch }, null)
     }
+  }
+  const saveNote = (dateKey: string, text: string, mood: string, extras: JournalExtras) => {
+    saveMeta(noteId(dateKey), dateKey, JOURNAL_NOTE, { note: text, name: mood, ai: { journal: extras } as unknown as Entry['ai'] })
     toast.success('Saved to your journal')
   }
+  const saveProfile = (p: FitnessProfile) => {
+    saveMeta(FITNESS_PROFILE, '0000-01-01', FITNESS_PROFILE, { note: JSON.stringify(p), name: 'Fitness survey' })
+    setSurveyOpen(false)
+    toast.success('Survey saved', { description: 'Your workouts are picked for you now.' })
+  }
+  const [surveyOpen, setSurveyOpen] = useState(false)
+  const [stepsHelpOpen, setStepsHelpOpen] = useState(false)
+
+  // Steps sent in by the iPhone Shortcut: ...?steps=6543 (optionally &date=YYYY-MM-DD).
+  const stepsDone = useRef(false)
+  useEffect(() => {
+    if (!ready || stepsDone.current) return
+    const q = new URLSearchParams(window.location.search)
+    const raw = q.get('steps')
+    if (raw == null) return
+    stepsDone.current = true
+    const n = Math.round(parseFloat(raw.replace(/[^0-9.]/g, '')))
+    const dateKey = /^\d{4}-\d{2}-\d{2}$/.test(q.get('date') ?? '') ? q.get('date')! : keyOf(new Date())
+    window.history.replaceState(null, '', window.location.pathname)
+    if (!Number.isFinite(n) || n < 0) return
+    saveMeta(stepsId(dateKey), dateKey, STEPS, { portion: n, name: 'Steps' })
+    toast.success(`Steps synced: ${n.toLocaleString('en-US')}`, { description: 'From Apple Health' })
+    setView('habits')
+  }, [ready]) // eslint-disable-line react-hooks/exhaustive-deps
   const { water, change: changeWater } = useWater(userId)
   const checks = useChecks(userId)
   const reminders = useReminders(userId)
@@ -269,9 +311,9 @@ export default function App() {
               />
             )}
             {view === 'journal' && (
-              <JournalView entries={entries} photos={photos} todayKey={todayKey} selectedKey={selectedKey} onSelect={setSelectedKey} onOpen={setDetail} onCamera={camera} onAddMeal={(m, k) => { setSelectedKey(k); setAddMeal(m); setSheetOpen(true) }} notes={notes} water={water} checks={checks} onSaveNote={saveNote} />
+              <JournalView entries={entries} photos={photos} todayKey={todayKey} onOpen={setDetail} notes={notes} steps={steps} water={water} checks={checks} onSaveNote={saveNote} />
             )}
-            {view === 'habits' && <HabitsView checks={checks} todayKey={todayKey} />}
+            {view === 'habits' && <HabitsView checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} />}
             {view === 'insights' && (
               <InsightsView
                 entries={entries}
@@ -399,6 +441,8 @@ export default function App() {
           />
         </div>
       </BottomSheet>
+      <SurveySheet open={surveyOpen} onOpenChange={setSurveyOpen} profile={profile} onSave={saveProfile} />
+      <StepsSetupSheet open={stepsHelpOpen} onOpenChange={setStepsHelpOpen} />
       <Toaster position="top-center" />
     </div>
   )
