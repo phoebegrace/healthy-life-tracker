@@ -158,8 +158,23 @@ export async function pushWater(dateKey: string, glasses: number, updatedAt: num
   if (error) throw error
 }
 
+/* ───────── daily checklist ───────── */
+
+export async function pullChecks(): Promise<{ dateKey: string; item: string; done: boolean; updatedAt: number }[]> {
+  if (!supabase) return []
+  const { data, error } = await supabase.from('checks').select('date_key, item, done, updated_at')
+  if (error) throw error
+  return (data ?? []).map((r) => ({ dateKey: r.date_key as string, item: r.item as string, done: !!r.done, updatedAt: Number(r.updated_at) }))
+}
+
+export async function pushCheck(dateKey: string, item: string, done: boolean, updatedAt: number, userId: string) {
+  if (!supabase) return
+  const { error } = await supabase.from('checks').upsert({ user_id: userId, date_key: dateKey, item, done, updated_at: updatedAt })
+  if (error) throw error
+}
+
 /** Live updates: calls `onChange` when this account's rows in `table` change on another device. */
-export function subscribe(userId: string, table: 'entries' | 'water', onChange: () => void) {
+export function subscribe(userId: string, table: 'entries' | 'water' | 'checks', onChange: () => void) {
   if (!supabase) return () => {}
   const channel = supabase
     .channel(`${table}-${userId}`)

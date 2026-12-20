@@ -31,9 +31,20 @@ create table if not exists public.water (
   primary key (user_id, date_key)
 );
 
+-- Daily checklist (probiotics and so on) ----------------------------------
+create table if not exists public.checks (
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  date_key    text not null,
+  item        text not null,
+  done        boolean not null default false,
+  updated_at  bigint not null,
+  primary key (user_id, date_key, item)
+);
+
 -- Only you can see and change your own rows ------------------------------
 alter table public.entries enable row level security;
 alter table public.water enable row level security;
+alter table public.checks enable row level security;
 
 drop policy if exists "own entries" on public.entries;
 create policy "own entries" on public.entries
@@ -47,11 +58,18 @@ create policy "own water" on public.water
   using (user_id = (select auth.uid()))
   with check (user_id = (select auth.uid()));
 
+drop policy if exists "own checks" on public.checks;
+create policy "own checks" on public.checks
+  for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
 -- Live updates between your devices -------------------------------------
 do $$
 begin
   begin alter publication supabase_realtime add table public.entries; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.water;   exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.checks;  exception when duplicate_object then null; end;
 end $$;
 
 -- Private photo storage: each account gets its own folder ----------------

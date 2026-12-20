@@ -28,3 +28,6 @@ export function groupByMeal(entries: Entry[]) {
 
 export const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
 export const timeOf = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+
+/** The clock time a save is filed at when it is added to a meal other than the current one. */
+export const MEAL_TIME: Record<MealId, [number, number]> = { breakfast: [8, 0], lunch: [12, 30], snacks: [16, 0], dinner: [19, 0] }

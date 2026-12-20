@@ -1,11 +1,11 @@
-import { Camera, Cloud, ImagePlus, KeyRound, Loader2, Minus, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { Camera, Cloud, ImagePlus, KeyRound, Loader2, Minus, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import type { FoodReading } from '@/lib/ai'
 import { FOODS, QUICK, foodById } from '@/lib/foods'
-import { MEALS, timeOf, type MealId } from '@/lib/meals'
+import { MEALS, MEAL_TIME, mealOf, timeOf, type MealId } from '@/lib/meals'
 import { dateOf, type Entry, type SyncState } from '@/lib/store'
 import { DieCut } from './die-cut'
 import { FoodIcon } from './food-icon'
@@ -15,7 +15,7 @@ import { SkeletonReveal } from './fx'
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
 
 /** What the person chose in the sheet. `foodTouched` means they picked a food themselves. */
-export type Draft = { name: string; note: string; foodId: string; portion: number; foodTouched: boolean }
+export type Draft = { name: string; note: string; foodId: string; portion: number; foodTouched: boolean; meal: MealId; kcal: number | null }
 
 export type AiState =
   | { status: 'off' }
@@ -35,6 +35,7 @@ export function AddSheet({
   open,
   onOpenChange,
   dayLabel,
+  meal: startMeal,
   photo,
   ai,
   onPickPhoto,
@@ -44,6 +45,8 @@ export function AddSheet({
   open: boolean
   onOpenChange: (open: boolean) => void
   dayLabel: string
+  /** The meal the save goes into; the person can change it. */
+  meal: MealId
   photo: PhotoState | null
   ai: AiState
   onPickPhoto: (source: 'camera' | 'gallery') => void
@@ -55,6 +58,8 @@ export function AddSheet({
   const [foodId, setFoodId] = useState('custom')
   const [foodTouched, setFoodTouched] = useState(false)
   const [portion, setPortion] = useState(1)
+  const [meal, setMeal] = useState<MealId>(startMeal)
+  const [kcalText, setKcalText] = useState('')
   const [resetKey, setResetKey] = useState(0)
 
   const reading = ai.status === 'done' && ai.reading.is_food ? ai.reading : null
@@ -66,7 +71,9 @@ export function AddSheet({
   useEffect(() => {
     if (open) {
       setResetKey((k) => k + 1)
+      setMeal(startMeal)
     } else {
+      setKcalText('')
       setName('')
       setNote('')
       setPortion(1)
@@ -76,12 +83,13 @@ export function AddSheet({
   }, [open])
 
   const base = reading && !foodTouched ? reading.total_kcal : foodById(foodId).kcal
-  const kcal = base * portion
+  const manualKcal = kcalText.trim() && Number(kcalText) >= 0 ? Math.round(Number(kcalText)) : null
+  const kcal = manualKcal ?? base * portion
   const keep = (overrideFood?: string) =>
     onKeep(
       overrideFood
-        ? { name: '', note: '', foodId: overrideFood, portion: 1, foodTouched: true }
-        : { name, note, foodId, portion, foodTouched },
+        ? { name: '', note: '', foodId: overrideFood, portion: 1, foodTouched: true, meal, kcal: null }
+        : { name, note, foodId, portion, foodTouched, meal, kcal: manualKcal },
     )
 
   const cutting = photo && photo.sticker === undefined
@@ -92,12 +100,14 @@ export function AddSheet({
     <BottomSheet
       open={open}
       onOpenChange={onOpenChange}
-      snapPoints={[0.94]}
+      snapPoints={[0.9]}
       className="ios-sheet lg:max-w-[540px]"
-      title={photo ? 'New save' : 'Quick add'}
-      description={`For ${dayLabel}. Snap, keep, done. Everything else is optional.`}
+      title={photo ? 'New save' : 'Add food'}
+      description={`For ${dayLabel}. Snap or type it, keep, done. Everything else is optional.`}
     >
       <div className="space-y-5 pb-10">
+        <MealPicker value={meal} onChange={setMeal} />
+
         {photo && (
           <div className="relative mx-auto grid h-60 w-60 place-items-center">
             <AnimatePresence mode="popLayout">
@@ -186,12 +196,31 @@ export function AddSheet({
           </div>
         </div>
 
+        <label className="block">
+          <span className="field-label">Calories <em>· optional, if you know them</em></span>
+          <input
+            className="field"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={5000}
+            value={kcalText}
+            onChange={(e) => setKcalText(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
+            placeholder={`~${fmt(base * portion)} (estimate)`}
+            autoComplete="off"
+          />
+        </label>
+
         <p className="text-center text-[15px] font-semibold">
-          Rough calories: <span className="font-normal text-[var(--muted)]">~{fmt(kcal)} kcal{reading && !foodTouched ? ' · Claude’s estimate' : ''}</span>
+          {manualKcal != null ? 'Calories' : 'Rough calories'}:{' '}
+          <span className="font-normal text-[var(--muted)]">
+            {manualKcal != null ? '' : '~'}
+            {fmt(kcal)} kcal{manualKcal != null ? ' · yours' : reading && !foodTouched ? ' · Claude’s estimate' : ''}
+          </span>
         </p>
 
         <IOSButton action={() => keep()} doneLabel="Kept" className="w-full">
-          {cutting ? 'Keep (finishing cut-out)' : 'Keep'}
+          {cutting ? 'Keep (finishing cut-out)' : `Add to ${MEALS.find((m) => m.id === meal)!.label}`}
         </IOSButton>
 
         {!photo && (
@@ -215,6 +244,52 @@ export function AddSheet({
   )
 }
 
+/** Breakfast / Lunch / Snacks / Dinner chooser. */
+function MealPicker({ value, onChange }: { value: MealId; onChange: (m: MealId) => void }) {
+  return (
+    <div>
+      <span className="field-label">Meal</span>
+      <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Meal">
+        {MEALS.map((m) => {
+          const on = value === m.id
+          const Icon = m.icon
+          return (
+            <motion.button
+              key={m.id}
+              role="radio"
+              aria-checked={on}
+              whileTap={{ scale: 0.94 }}
+              onClick={() => onChange(m.id)}
+              className="flex flex-col items-center gap-1 rounded-[12px] py-2 text-[12.5px] font-semibold transition-colors"
+              style={on ? { background: m.color, color: '#fff' } : { background: 'var(--card)', color: 'var(--label-2)' }}
+            >
+              <Icon className="size-[18px]" style={on ? undefined : { color: m.color }} />
+              {m.label}
+            </motion.button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function PortionStepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  return (
+    <div>
+      <span className="field-label">Portion</span>
+      <div className="flex h-[50px] items-center rounded-2xl bg-[var(--card)]">
+        <button className="grid size-11 place-items-center" aria-label="Less" onClick={() => onChange(Math.max(0.25, value - 0.25))}>
+          <Minus className="size-4" />
+        </button>
+        <span className="w-10 text-center font-semibold tabular-nums">×{value}</span>
+        <button className="grid size-11 place-items-center" aria-label="More" onClick={() => onChange(Math.min(5, value + 0.25))}>
+          <Plus className="size-4" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
 /** Claude's reading of the photo: name, cuisine, tags, calories and a recommendation. */
 function AiCard({ ai, onOpenSettings }: { ai: AiState; onOpenSettings: () => void }) {
   if (ai.status === 'off') return null
@@ -225,9 +300,9 @@ function AiCard({ ai, onOpenSettings }: { ai: AiState; onOpenSettings: () => voi
       </p>
       {ai.status === 'nokey' && (
         <div className="mt-2 flex items-center justify-between gap-3">
-          <p className="text-[14px] text-[var(--muted)]">Add your Claude API key to name foods and get tips from photos.</p>
+          <p className="text-[14px] text-[var(--muted)]">Sign in and Claude names your food and gives a tip.</p>
           <button onClick={onOpenSettings} className="shrink-0 rounded-full bg-white px-3 py-1.5 text-[13px] font-semibold">
-            Add key
+            Sign In
           </button>
         </div>
       )}
@@ -279,23 +354,101 @@ export function DetailSheet({
   photoUrl,
   onClose,
   onDelete,
+  onSave,
 }: {
   entry: Entry | null
   photoUrl?: string
   onClose: () => void
   onDelete: (entry: Entry) => void
+  onSave: (entry: Entry, patch: Partial<Entry>) => void
 }) {
   // Keep the last entry while the sheet animates closed.
   const last = useRef<Entry | null>(null)
   if (entry) last.current = entry
   const e = entry ?? last.current
+  const [editing, setEditing] = useState(false)
+  const [name, setName] = useState('')
+  const [note, setNote] = useState('')
+  const [meal, setMeal] = useState<MealId>('breakfast')
+  const [portion, setPortion] = useState(1)
+  const [kcalText, setKcalText] = useState('')
+  const perPortion = useRef(0)
+  useEffect(() => {
+    setEditing(false)
+  }, [entry?.id, !!entry])
+  const startEdit = () => {
+    if (!e) return
+    setName(e.name)
+    setNote(e.note)
+    setMeal(mealOf(e.createdAt))
+    setPortion(e.portion)
+    setKcalText(String(e.kcal))
+    perPortion.current = e.portion > 0 ? e.kcal / e.portion : e.kcal
+    setEditing(true)
+  }
+  // Changing the portion scales the calories along with it.
+  const changePortion = (p: number) => {
+    if (kcalText) setKcalText(String(Math.round(perPortion.current * p)))
+    setPortion(p)
+  }
+  const save = () => {
+    if (!e) return
+    const patch: Partial<Entry> = { name: name.trim() || e.name, note: note.trim(), portion, kcal: Math.max(0, Math.round(Number(kcalText) || 0)) }
+    if (meal !== mealOf(e.createdAt)) {
+      const d = dateOf(e.dateKey)
+      const [h, m] = MEAL_TIME[meal]
+      d.setHours(h, m, new Date(e.createdAt).getSeconds())
+      patch.createdAt = d.getTime()
+    }
+    onSave(e, patch)
+    setEditing(false)
+  }
   const when = useMemo(
     () => (e ? `${dateOf(e.dateKey).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} · ${timeOf(e.createdAt)}` : ''),
     [e],
   )
   return (
     <BottomSheet open={!!entry} onOpenChange={(o) => !o && onClose()} snapPoints={['auto']} className="ios-sheet lg:max-w-[540px]" title={e?.name ?? 'Save'} description={when}>
-      {e && (
+      {e && editing && (
+        <div className="space-y-5 pb-10">
+          <MealPicker value={meal} onChange={setMeal} />
+          <label className="block">
+            <span className="field-label">Name</span>
+            <input className="field" value={name} onChange={(ev) => setName(ev.target.value)} autoComplete="off" />
+          </label>
+          <div className="grid grid-cols-[1fr_auto] gap-3">
+            <label className="block min-w-0">
+              <span className="field-label">Calories</span>
+              <input
+                className="field"
+                type="number"
+                inputMode="numeric"
+                value={kcalText}
+                onChange={(ev) => {
+                  const v = ev.target.value.replace(/[^\d]/g, '').slice(0, 4)
+                  setKcalText(v)
+                  perPortion.current = portion > 0 ? Number(v) / portion : Number(v)
+                }}
+                autoComplete="off"
+              />
+            </label>
+            <PortionStepper value={portion} onChange={changePortion} />
+          </div>
+          <label className="block">
+            <span className="field-label">Note</span>
+            <input className="field" value={note} onChange={(ev) => setNote(ev.target.value)} placeholder="Optional note…" autoComplete="off" />
+          </label>
+          <div className="grid grid-cols-2 gap-2.5">
+            <IOSButton variant="tinted" className="w-full" onClick={() => setEditing(false)}>
+              Cancel
+            </IOSButton>
+            <IOSButton className="w-full" onClick={save}>
+              Save
+            </IOSButton>
+          </div>
+        </div>
+      )}
+      {e && !editing && (
         <div className="space-y-4 pb-8">
           <motion.div
             initial={{ opacity: 0, scale: 0.85, rotate: 4 }}
@@ -325,6 +478,9 @@ export function DetailSheet({
             </div>
           )}
           {e.note && <p className="rounded-2xl bg-[var(--card)] p-4 text-[15px]">{e.note}</p>}
+          <IOSButton variant="tinted" icon={<Pencil className="size-[17px]" />} className="w-full" onClick={startEdit}>
+            Edit
+          </IOSButton>
           <button className="pill-btn w-full !text-[#c2255c]" onClick={() => onDelete(e)}>
             <Trash2 className="size-4" /> Remove this save
           </button>
@@ -341,6 +497,7 @@ export function MealSheet({
   dayLabel,
   onClose,
   onOpen,
+  onAdd,
 }: {
   meal: MealId | null
   items: Entry[]
@@ -348,6 +505,7 @@ export function MealSheet({
   dayLabel: string
   onClose: () => void
   onOpen: (entry: Entry) => void
+  onAdd: (meal: MealId) => void
 }) {
   const lastMeal = useRef<MealId | null>(null)
   if (meal) lastMeal.current = meal
@@ -384,66 +542,24 @@ export function MealSheet({
             ))}
           </ul>
         )}
+        <IOSButton variant="tinted" icon={<Plus className="size-[18px]" />} className="mt-4 w-full" onClick={() => onAdd(m.id)}>
+          {items.length ? 'Add Another Food' : `Add Food to ${m.label}`}
+        </IOSButton>
       </div>
     </BottomSheet>
   )
 }
 
-/** Settings: account and sync, then the Claude key (kept only on this device). */
-export function SettingsSheet({
-  open,
-  onOpenChange,
-  hasKey,
-  onSaveKey,
-  account,
-}: {
-  open: boolean
-  onOpenChange: (o: boolean) => void
-  hasKey: boolean
-  onSaveKey: (key: string) => void
-  account: AccountProps
-}) {
-  const [value, setValue] = useState('')
-  useEffect(() => {
-    if (!open) setValue('')
-  }, [open])
+/** Settings: account and sync. */
+export function SettingsSheet({ open, onOpenChange, account }: { open: boolean; onOpenChange: (o: boolean) => void; account: AccountProps }) {
   return (
-    <BottomSheet open={open} onOpenChange={onOpenChange} snapPoints={[0.9]} className="ios-sheet lg:max-w-[540px]" title="Settings" description="Account, sync and food reading">
+    <BottomSheet open={open} onOpenChange={onOpenChange} snapPoints={[0.9]} className="ios-sheet lg:max-w-[540px]" title="Settings" description="Your account and sync">
       <div className="space-y-6 pb-10">
         <AccountSection {...account} />
-
-        <div>
-          <p className="field-label mb-1.5">Food reading with Claude</p>
-          <div className="rounded-[12px] bg-white p-4 text-[15px] leading-relaxed">
-            <p className="flex items-center gap-2 font-semibold">
-              <KeyRound className="size-4" /> Claude API key {hasKey ? '· saved' : '· not set'}
-            </p>
-            <p className="mt-1.5 text-[var(--muted)]">
-              With a key, each photo is sent to Claude to name the food, estimate calories and suggest a small tip. The key is saved only in this browser on this device. Create one at console.anthropic.com and give it a monthly spend limit there.
-            </p>
-          </div>
-        </div>
-        <label className="block">
-          <span className="field-label">{hasKey ? 'Replace key' : 'Paste key'}</span>
-          <input className="field" type="password" value={value} onChange={(e) => setValue(e.target.value)} placeholder="sk-ant-…" autoComplete="off" spellCheck={false} />
-        </label>
-        <div className="space-y-3">
-          <IOSButton
-            disabled={!value.trim()}
-            className="w-full"
-            onClick={() => {
-              onSaveKey(value.trim())
-              setValue('')
-            }}
-          >
-            Save Key
-          </IOSButton>
-          {hasKey && (
-            <button className="w-full text-center text-[16px] text-[#ff3b30]" onClick={() => onSaveKey('')}>
-              Remove Key
-            </button>
-          )}
-        </div>
+        <p className="px-1 text-[13px] leading-snug text-[var(--label-2)]">
+          <Sparkles className="mr-1 inline size-3.5 text-[#af52de]" />
+          Once you’re signed in, Claude names your food and gives a small tip for each photo.
+        </p>
       </div>
     </BottomSheet>
   )

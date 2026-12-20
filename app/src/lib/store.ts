@@ -1,7 +1,7 @@
 import { del, get, set } from 'idb-keyval'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { downloadPhoto, pullEntries, pullWater, pushDelete, pushEntry, pushWater, subscribe } from './sync'
+import { downloadPhoto, pullChecks, pullEntries, pullWater, pushCheck, pushDelete, pushEntry, pushWater, subscribe } from './sync'
 
 /** One food save. Photos live apart from entries, as Blobs keyed `photo:<id>`. */
 export type Entry = {
@@ -54,7 +54,7 @@ export async function shrinkPhoto(file: Blob, max = 900): Promise<Blob> {
 export type SyncState = { status: 'off' | 'syncing' | 'ok' | 'error'; at?: number; message?: string }
 
 /** Re-runs `fn` when the app comes back to the front and when another device changes data. */
-function useSyncTriggers(userId: string | null, table: 'entries' | 'water', fn: () => void) {
+function useSyncTriggers(userId: string | null, table: 'entries' | 'water' | 'checks', fn: () => void) {
   const fnRef = useRef(fn)
   fnRef.current = fn
   useEffect(() => {
@@ -301,4 +301,97 @@ export function useWater(userId: string | null = null) {
     [save, userId],
   )
   return { water, change }
+}
+
+/* ───────── daily checklist ───────── */
+
+/** Things to tick off once a day. Add more here. */
+export const CHECK_ITEMS = [
+  { id: 'probiotics', label: 'Probiotics', hint: 'Once a day', done: 'Taken today' },
+  { id: 'bath', label: 'Bath', hint: 'Once a day', done: 'Done today' },
+] as const
+export type CheckId = (typeof CHECK_ITEMS)[number]['id']
+
+const CHECKS_KEY = 'hlt:checks:v1'
+const CHECKS_AT_KEY = 'hlt:checks-at:v1'
+const ck = (dateKey: string, item: string) => `${dateKey}|${item}`
+
+/** Ticks per day and item, kept on the device and synced like water (newest change wins). */
+export function useChecks(userId: string | null = null) {
+  const [checks, setChecks] = useState<Record<string, boolean>>({})
+  const current = useRef<Record<string, boolean>>({})
+  const at = useRef<Record<string, number>>({})
+  const [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    void Promise.all([get<Record<string, boolean>>(CHECKS_KEY), get<Record<string, number>>(CHECKS_AT_KEY)]).then(([c, a]) => {
+      current.current = c ?? {}
+      at.current = a ?? {}
+      setChecks(current.current)
+      setReady(true)
+    })
+  }, [])
+
+  const save = useCallback(() => {
+    setChecks({ ...current.current })
+    void set(CHECKS_KEY, current.current)
+    void set(CHECKS_AT_KEY, at.current)
+  }, [])
+
+  const syncNow = useCallback(async () => {
+    if (!userId || !ready) return
+    try {
+      const remote = await pullChecks()
+      const remoteAt: Record<string, number> = {}
+      for (const r of remote) {
+        const k = ck(r.dateKey, r.item)
+        remoteAt[k] = r.updatedAt
+        if (!at.current[k] || r.updatedAt > at.current[k]) {
+          current.current[k] = r.done
+          at.current[k] = r.updatedAt
+        }
+      }
+      save()
+      for (const [k, done] of Object.entries(current.current)) {
+        const t = at.current[k] ?? 0
+        const [dateKey, item] = k.split('|')
+        if (!(k in remoteAt) || t > remoteAt[k]) await pushCheck(dateKey, item, done, t || Date.now(), userId)
+      }
+    } catch {
+      /* next sync retries */
+    }
+  }, [userId, ready, save])
+
+  useSyncTriggers(ready ? userId : null, 'checks', () => void syncNow())
+
+  const isDone = useCallback((dateKey: string, item: string) => !!checks[ck(dateKey, item)], [checks])
+
+  const toggle = useCallback(
+    (dateKey: string, item: string) => {
+      const k = ck(dateKey, item)
+      const done = !current.current[k]
+      current.current = { ...current.current, [k]: done }
+      at.current = { ...at.current, [k]: Date.now() }
+      save()
+      if (userId) void pushCheck(dateKey, item, done, at.current[k], userId).catch(() => {})
+    },
+    [save, userId],
+  )
+
+  /** Days in a row the item was ticked, ending on `dateKey` (or the day before, if not ticked yet). */
+  const streak = useCallback(
+    (dateKey: string, item: string) => {
+      const d = dateOf(dateKey)
+      if (!checks[ck(dateKey, item)]) d.setDate(d.getDate() - 1)
+      let n = 0
+      while (checks[ck(keyOf(d), item)]) {
+        n++
+        d.setDate(d.getDate() - 1)
+      }
+      return n
+    },
+    [checks],
+  )
+
+  return { isDone, toggle, streak }
 }

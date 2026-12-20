@@ -3,11 +3,13 @@ import { z } from 'zod'
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
 
 import { FOODS, GUIDE_KCAL } from './foods'
+import { supabase } from './sync'
 
 /**
- * Food reading with Claude. The app has no server, so the request goes from
- * this device straight to the Claude API with the user's own key, which is
- * saved only on this device (localStorage), never in the code.
+ * Food reading with Claude. When signed in, the photo goes to the `read-food`
+ * function on Supabase, which holds the Claude key as a secret, so the app
+ * never sees it. A key saved on this device by an older version still works
+ * as a fallback when signed out.
  */
 
 const KEY = 'hlt:claude-key'
@@ -45,14 +47,34 @@ Write the recommendation like a supportive friend who knows nutrition: concrete 
 
 If the photo shows no food or drink, set is_food to false, use empty strings and empty lists, and 0 calories.`
 
-export async function readFood(photo: Blob, context: { eatenToday: number; time: Date }): Promise<FoodReading> {
-  const apiKey = getApiKey()
-  if (!apiKey) throw new Error('no-key')
-  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true })
+/** Claude can read photos: signed in (through Supabase), or an older on-device key. */
+export const canRead = (signedIn: boolean) => (signedIn && !!supabase) || hasApiKey()
 
+class ReadError extends Error {}
+
+export async function readFood(photo: Blob, context: { eatenToday: number; time: Date }, signedIn = false): Promise<FoodReading> {
   const data = await blobToBase64(photo)
   const media_type = (photo.type === 'image/png' ? 'image/png' : 'image/jpeg') as 'image/png' | 'image/jpeg'
   const foodList = FOODS.map((f) => `${f.id}: ${f.name} (~${f.kcal} kcal)`).join('\n')
+  const time = context.time.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+
+  if (signedIn && supabase) {
+    const { data: out, error } = await supabase.functions.invoke('read-food', {
+      body: { image: data, media_type, time, eaten_today: context.eatenToday, guide_kcal: GUIDE_KCAL, foods: foodList },
+    })
+    if (error) {
+      let code = 'claude'
+      const res = (error as { context?: Response }).context
+      if (res && typeof res.json === 'function') code = (await res.json().catch(() => ({})))?.error ?? code
+      else if (error.name === 'FunctionsFetchError') code = 'offline'
+      throw new ReadError(code)
+    }
+    return FoodReading.parse(out)
+  }
+
+  const apiKey = getApiKey()
+  if (!apiKey) throw new ReadError('signed-out')
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true })
 
   const response = await client.beta.messages.parse({
     model: 'claude-opus-5-5',
@@ -69,7 +91,7 @@ export async function readFood(photo: Blob, context: { eatenToday: number; time:
           { type: 'image', source: { type: 'base64', media_type, data } },
           {
             type: 'text',
-            text: `Time now: ${context.time.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.
+            text: `Time now: ${time}.
 Eaten so far today: about ${Math.round(context.eatenToday)} kcal, against a daily guide of about ${GUIDE_KCAL} kcal.
 
 Foods list for closest_food_id:
@@ -87,8 +109,17 @@ ${foodList}`,
 
 /** A short, human message for a failed reading. */
 export function aiErrorMessage(err: unknown): string {
-  if (err instanceof Error && err.message === 'no-key') return 'Add your Claude API key in Settings to read photos.'
-  if (err instanceof Anthropic.AuthenticationError) return 'Your Claude API key was not accepted. Check it in Settings.'
+  if (err instanceof ReadError) {
+    switch (err.message) {
+      case 'signed-out': return 'Sign in to have Claude name your food.'
+      case 'not-allowed': return 'Claude reading is on for Phoebe’s account only.'
+      case 'busy': return 'Too many reads at once. Try again in a minute.'
+      case 'offline': return 'Offline. The photo is kept; reading needs a connection.'
+      case 'no-key': case 'bad-key': return 'Claude isn’t set up on the server yet.'
+      default: return 'Claude could not read this photo right now.'
+    }
+  }
+  if (err instanceof Anthropic.AuthenticationError) return 'The saved Claude key was not accepted.'
   if (err instanceof Anthropic.RateLimitError) return 'Too many reads at once. Try again in a minute.'
   if (err instanceof Anthropic.APIConnectionError) return 'Offline. The photo is kept; reading needs a connection.'
   if (err instanceof Anthropic.APIError) return 'Claude could not read this photo right now.'

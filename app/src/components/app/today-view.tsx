@@ -1,4 +1,4 @@
-import { CalendarDays, Camera, Flame, ImagePlus, Plus, Sparkles } from 'lucide-react'
+import { CalendarDays, Camera, Flame, ImagePlus, Plus, RefreshCw, Sparkles } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useMemo } from 'react'
 
@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { DieCut } from './die-cut'
 import { IOS, IOSButton, IconSquare, LargeTitle, Rings, Row, Section, haptic } from './ios'
 import { WaterCard } from './water-card'
+import { ChecklistCard } from './checklist-card'
 import { TiltCard } from './fx'
 
 export function TodayView({
@@ -27,6 +28,8 @@ export function TodayView({
   onSettings,
   water,
   onWater,
+  checks,
+  signedIn,
 }: {
   entries: Entry[]
   photos: Record<string, string>
@@ -42,6 +45,9 @@ export function TodayView({
   onSettings: () => void
   water: Record<string, number>
   onWater: (delta: number) => void
+  /** Signed out shows a Sign In row so the account is easy to find. */
+  signedIn: boolean
+  checks: { isDone: (dateKey: string, item: string) => boolean; streak: (dateKey: string, item: string) => number; toggle: (dateKey: string, item: string) => void }
 }) {
   const sel = dateOf(selectedKey)
   const isToday = selectedKey === todayKey
@@ -135,7 +141,19 @@ export function TodayView({
         </Section>
 
         {/* Add food */}
-        <Section title="Add Food" footer="Photos are cut out into stickers on your phone. Claude names the food when your key is set.">
+        {!signedIn && (
+          <Section footer="Save on your phone, see it on your computer.">
+            <Row
+              onClick={onSettings}
+              leading={<IconSquare icon={RefreshCw} color="#007aff" />}
+              title="Sign In"
+              subtitle="Sync across your devices"
+              chevron
+            />
+          </Section>
+        )}
+
+        <Section title="Add Food" footer="Photos are cut out into stickers on your phone. Claude names the food once you’re signed in.">
           <div className="p-4">
             <IOSButton icon={<Camera className="size-[19px]" />} onClick={onCamera} className="w-full">
               Snap Food
@@ -154,6 +172,14 @@ export function TodayView({
         {/* Water */}
         <Section title="Water">
           <WaterCard glasses={glasses} onChange={onWater} />
+        </Section>
+
+        <Section title="Checklist">
+          <ChecklistCard
+            isDone={(item) => checks.isDone(selectedKey, item)}
+            streak={(item) => checks.streak(selectedKey, item)}
+            onToggle={(item) => checks.toggle(selectedKey, item)}
+          />
         </Section>
 
         {/* Meals list */}

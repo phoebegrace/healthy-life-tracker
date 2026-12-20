@@ -31,6 +31,20 @@ Both values are designed to be public in a web app; your data is protected by th
 
 ## 5. Sign in on each device
 
-Open the app → **Settings** (the P avatar on Today) → **Account** → enter your email → type the 6-digit code from the email. Do this once on your phone and once on your computer. Everything already saved on a device uploads on first sign-in.
+Open the app → tap **Sign In** on Today (or Settings → **Account**) → enter your email → type the 6-digit code from the email. Do this first on the phone that has today's saves, then on your computer. Everything already saved on a device (food, photos, water, checklist) uploads on first sign-in.
 
-The Claude API key is not synced; paste it in Settings on each device.
+## 6. Turn on Claude food reading (the key lives in Supabase, not in the app)
+
+1. **Edge Functions** → **Deploy a new function** → **Via Editor**.
+2. Name it exactly `read-food`.
+3. Replace the sample code with everything from [`supabase/functions/read-food/index.ts`](supabase/functions/read-food/index.ts) → **Deploy**. Leave "Verify JWT" on.
+4. **Edge Functions** → **Secrets** → add two:
+   - `ANTHROPIC_API_KEY` = your Claude API key (from console.anthropic.com). Paste it only here.
+   - `ALLOWED_EMAILS` = the email you sign in with. Only these accounts can use Claude, so nobody else can spend your credits. Separate several with commas.
+5. On console.anthropic.com, set a monthly spend limit for the key.
+
+Then snap a photo while signed in: Claude names the food and gives a tip.
+
+## 7. Lock the door (after your own account exists)
+
+**Authentication** → **Sign In / Providers** → turn off **Allow new users to sign up**. Your account keeps working; nobody else can create one.

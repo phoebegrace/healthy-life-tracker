@@ -1,8 +1,8 @@
-import { Camera } from 'lucide-react'
+import { Camera, Plus } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 
-import { MEALS, fmt, mealOf, timeOf } from '@/lib/meals'
+import { MEALS, fmt, groupByMeal, mealOf, timeOf, type MealId } from '@/lib/meals'
 import { dateOf, type Entry } from '@/lib/store'
 import { DieCut } from './die-cut'
 import { IOSButton, IconSquare, LargeTitle, Row, Section, Segmented } from './ios'
@@ -41,6 +41,7 @@ export function JournalView({
   onSelect,
   onOpen,
   onCamera,
+  onAddMeal,
 }: {
   entries: Entry[]
   photos: Record<string, string>
@@ -49,6 +50,8 @@ export function JournalView({
   onSelect: (key: string) => void
   onOpen: (entry: Entry) => void
   onCamera: () => void
+  /** Add a food to this meal on this day. */
+  onAddMeal: (meal: MealId, dateKey: string) => void
 }) {
   const [view, setView] = useState<View>('moments')
   const moments = useMemo(() => toMoments(entries), [entries])
@@ -66,6 +69,8 @@ export function JournalView({
     return [...m.values()].sort((a, b) => b.count - a.count || b.latest.createdAt - a.latest.createdAt)
   }, [entries])
   const dayItems = entries.filter((e) => e.dateKey === selectedKey)
+  const todayMeals = useMemo(() => groupByMeal(entries.filter((e) => e.dateKey === todayKey)), [entries, todayKey])
+  const emptyToday = MEALS.filter((m) => todayMeals[m.id].length === 0)
   const dayLabel = (k: string) => (k === todayKey ? 'Today' : dateOf(k).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }))
 
   return (
@@ -94,6 +99,24 @@ export function JournalView({
         </Section>
       ) : view === 'moments' ? (
         <div className="grid gap-5 lg:grid-cols-2">
+          {emptyToday.length > 0 && (
+            <Section title="Still to log today" className="lg:col-span-2">
+              {emptyToday.map((m) => (
+                <Row
+                  key={m.id}
+                  onClick={() => onAddMeal(m.id, todayKey)}
+                  leading={<IconSquare icon={m.icon} color={m.color} />}
+                  title={m.label}
+                  subtitle={m.hint}
+                  trailing={
+                    <span className="flex items-center gap-1 text-[#007aff]">
+                      <Plus className="size-[18px]" strokeWidth={2.4} /> Add
+                    </span>
+                  }
+                />
+              ))}
+            </Section>
+          )}
           {moments.map((items, mi) => {
             const first = items[0]
             const meal = MEALS.find((m) => m.id === mealOf(first.createdAt))!
@@ -116,6 +139,14 @@ export function JournalView({
                       <br />
                       {fmt(total)} kcal
                     </p>
+                    <motion.button
+                      whileTap={{ scale: 0.88 }}
+                      onClick={() => onAddMeal(meal.id, first.dateKey)}
+                      aria-label={`Add another food to ${meal.label}`}
+                      className="grid size-9 shrink-0 place-items-center rounded-full bg-[#007aff]/10 text-[#007aff]"
+                    >
+                      <Plus className="size-[18px]" strokeWidth={2.4} />
+                    </motion.button>
                   </div>
                   <div className="relative h-[250px] w-full">
                     {shown.map((e, i) => {

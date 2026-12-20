@@ -195,21 +195,32 @@ export function BottomSheet({
               aria-describedby={description ? descriptionId : undefined}
               aria-label={title ? undefined : t("label")}
             >
-              <div className="flex flex-col items-center px-4 pb-2 pt-3">
-                {/* Drag only the pill so the title and description stay selectable. */}
-                <div
-                  onPointerDown={(event) => dragControls.start(event)}
-                  // A slow pull must not hand the gesture to iOS's callout,
-                  // which would leave the sheet frozen mid-drag.
-                  className={cn(
-                    "flex cursor-grab touch-none items-center justify-center py-1 active:cursor-grabbing",
-                    TOUCH_GESTURE_CONTENT_CLASS,
-                  )}
-                >
+              {/* The whole header drags the sheet (not just the pill), so it is easy to pull down on a phone. */}
+              <div
+                onPointerDown={(event) => {
+                  if ((event.target as HTMLElement).closest("button")) return;
+                  dragControls.start(event);
+                }}
+                className={cn(
+                  "relative flex cursor-grab touch-none select-none flex-col items-center px-4 pb-2 pt-2.5 active:cursor-grabbing",
+                  TOUCH_GESTURE_CONTENT_CLASS,
+                )}
+              >
+                <div className="flex h-5 w-full items-center justify-center">
                   <div className="h-1.5 w-10 rounded-full bg-muted-foreground/40" />
                 </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenChange(false)}
+                  aria-label={t("close")}
+                  className="absolute right-3 top-3 grid size-[30px] place-items-center rounded-full bg-black/[.06] text-[#8a8a8e] active:bg-black/10"
+                >
+                  <svg viewBox="0 0 24 24" className="size-[14px]" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
                 {title || description ? (
-                  <div className="mt-2 w-full">
+                  <div className="mt-1 w-full pr-10">
                     {title ? (
                       <h2
                         id={titleId}

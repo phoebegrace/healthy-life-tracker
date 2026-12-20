@@ -11,12 +11,12 @@ import { haptic } from '@/components/app/ios'
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { Toaster, toast } from '@/components/motion/animated-toast-stack'
 import { foodById } from '@/lib/foods'
-import { MEALS, groupByMeal, mealOf, type MealId } from '@/lib/meals'
-import { aiErrorMessage, hasApiKey, readFood, setApiKey, type FoodReading } from '@/lib/ai'
+import { MEALS, MEAL_TIME, groupByMeal, mealOf, type MealId } from '@/lib/meals'
+import { aiErrorMessage, canRead, readFood, type FoodReading } from '@/lib/ai'
 import { makeSticker, preloadCutout } from '@/lib/cutout'
 import { flySticker, revealOnScroll } from '@/lib/motion'
 import { cloudAvailable, sendCode, signOut, useSession, verifyCode } from '@/lib/sync'
-import { dateOf, keyOf, shrinkPhoto, useEntries, useWater, type Entry } from '@/lib/store'
+import { dateOf, keyOf, shrinkPhoto, useChecks, useEntries, useWater, type Entry } from '@/lib/store'
 
 type View = 'today' | 'journal' | 'insights'
 
@@ -33,15 +33,17 @@ export default function App() {
   const userId = session?.user.id ?? null
   const { entries, photos, add, remove, update, sync, syncNow } = useEntries(userId)
   const { water, change: changeWater } = useWater(userId)
+  const checks = useChecks(userId)
   const todayKey = useMemo(() => keyOf(new Date()), [])
   const [view, setView] = useState<View>('today')
   const [selectedKey, setSelectedKey] = useState(todayKey)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [monthOpen, setMonthOpen] = useState(false)
   const [meal, setMeal] = useState<MealId | null>(null)
+  // The meal a new save goes into: the one it was added from, else the one the clock says.
+  const [addMeal, setAddMeal] = useState<MealId>(() => mealOf(Date.now()))
   const [detail, setDetail] = useState<Entry | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [keySet, setKeySet] = useState(hasApiKey)
   // The photo being added: the original, its cut-out sticker and Claude's reading.
   const [photo, setPhoto] = useState<PhotoState | null>(null)
   const [ai, setAi] = useState<AiState>({ status: 'off' })
@@ -85,6 +87,7 @@ export default function App() {
     const id = ++jobId.current
     const isCurrent = () => jobId.current === id
     setPhoto({ url: URL.createObjectURL(blob) })
+    if (!sheetOpen) setAddMeal(mealOf(Date.now()))
     setSheetOpen(true)
 
     const sticker = makeSticker(blob, (p) => isCurrent() && setPhoto((ph) => (ph && ph.sticker === undefined ? { ...ph, progress: p } : ph))).then((b) => {
@@ -93,10 +96,10 @@ export default function App() {
     })
 
     let reading: Promise<FoodReading | null> = Promise.resolve(null)
-    if (hasApiKey()) {
+    if (canRead(!!session)) {
       setAi({ status: 'reading' })
       const eatenToday = entries.filter((e) => e.dateKey === todayKey).reduce((s, e) => s + e.kcal, 0)
-      reading = readFood(blob, { eatenToday, time: new Date() }).then(
+      reading = readFood(blob, { eatenToday, time: new Date() }, !!session).then(
         (r) => {
           if (isCurrent()) setAi({ status: 'done', reading: r })
           return r
@@ -117,6 +120,11 @@ export default function App() {
     const now = new Date()
     const day = dateOf(selectedKey)
     day.setHours(now.getHours(), now.getMinutes(), now.getSeconds())
+    // Added to a meal other than the current one: file it at that meal's usual time.
+    if (mealOf(day.getTime()) !== d.meal) {
+      const [h, m] = MEAL_TIME[d.meal]
+      day.setHours(h, m, now.getSeconds())
+    }
 
     // Wait for the cut-out (it is quick); never wait for Claude.
     const [stickerBlob] = await Promise.all([current ? current.sticker : Promise.resolve(null), wait(650)])
@@ -128,11 +136,11 @@ export default function App() {
       id: `${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       dateKey: selectedKey,
       createdAt: day.getTime(),
-      name: d.name.trim() || done?.name || (d.foodTouched || !current ? f.name : `${MEALS.find((m) => m.id === mealOf(day.getTime()))!.label} plate`),
+      name: d.name.trim() || done?.name || (d.foodTouched || !current ? f.name : `${MEALS.find((m) => m.id === d.meal)!.label} plate`),
       note: d.note.trim(),
       foodId: f.id,
       portion: d.portion,
-      kcal: Math.round(baseKcal * d.portion),
+      kcal: d.kcal ?? Math.round(baseKcal * d.portion),
       hasPhoto: !!current,
       sticker: !!stickerBlob,
       ai: done ? { cuisine: done.cuisine, tags: done.tags, recommendation: done.recommendation, dishes: done.dishes } : undefined,
@@ -146,7 +154,7 @@ export default function App() {
         update(entry.id, {
           ai: { cuisine: r.cuisine, tags: r.tags, recommendation: r.recommendation, dishes: r.dishes },
           ...(d.name.trim() ? {} : { name: r.name }),
-          ...(d.foodTouched ? {} : { kcal: Math.round(r.total_kcal * d.portion), foodId: foodById(r.closest_food_id).id }),
+          ...(d.foodTouched || d.kcal != null ? {} : { kcal: Math.round(r.total_kcal * d.portion), foodId: foodById(r.closest_food_id).id }),
         })
       })
     }
@@ -193,7 +201,7 @@ export default function App() {
           <button onClick={gallery} className="ios-side-row">
             <ImagePlus className="size-[20px]" strokeWidth={2} /> From Photos
           </button>
-          <button onClick={() => setSheetOpen(true)} className="ios-side-row">
+          <button onClick={() => { setAddMeal(mealOf(Date.now())); setSheetOpen(true) }} className="ios-side-row">
             <Plus className="size-[20px]" strokeWidth={2} /> Quick Add
           </button>
         </nav>
@@ -203,8 +211,6 @@ export default function App() {
             <span className="block truncate text-[15px] font-semibold text-[var(--label)]">{session?.user.email ?? 'Phoebe'}</span>
             <span className="block text-[13px] text-[var(--label-2)]">
               {session ? (sync.status === 'syncing' ? 'Syncing…' : sync.status === 'error' ? 'Sync paused' : 'Synced') : cloudAvailable ? 'Sign in to sync' : 'On this device'}
-              {' · '}
-              {keySet ? 'Claude on' : 'No Claude key'}
             </span>
           </span>
           <Settings className="size-[18px] text-[var(--label-3)]" />
@@ -232,15 +238,17 @@ export default function App() {
                 onOpen={setDetail}
                 onCamera={camera}
                 onGallery={gallery}
-                onQuick={() => setSheetOpen(true)}
+                onQuick={() => { setAddMeal(mealOf(Date.now())); setSheetOpen(true) }}
                 onOpenMonth={() => setMonthOpen(true)}
                 onSettings={() => setSettingsOpen(true)}
                 water={water}
                 onWater={(delta) => changeWater(selectedKey, delta)}
+                checks={checks}
+                signedIn={!!session}
               />
             )}
             {view === 'journal' && (
-              <JournalView entries={entries} photos={photos} todayKey={todayKey} selectedKey={selectedKey} onSelect={setSelectedKey} onOpen={setDetail} onCamera={camera} />
+              <JournalView entries={entries} photos={photos} todayKey={todayKey} selectedKey={selectedKey} onSelect={setSelectedKey} onOpen={setDetail} onCamera={camera} onAddMeal={(m, k) => { setSelectedKey(k); setAddMeal(m); setSheetOpen(true) }} />
             )}
             {view === 'insights' && (
               <InsightsView
@@ -288,6 +296,7 @@ export default function App() {
           if (!o) clearPhoto()
         }}
         dayLabel={selLabel.toLowerCase() === 'today' ? 'today' : selLabel}
+        meal={addMeal}
         photo={photo}
         ai={ai}
         onPickPhoto={(src) => (src === 'camera' ? camera() : gallery())}
@@ -297,7 +306,6 @@ export default function App() {
       <SettingsSheet
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
-        hasKey={keySet}
         account={{
           available: cloudAvailable,
           email: session?.user.email ?? null,
@@ -313,11 +321,6 @@ export default function App() {
           },
           onSyncNow: syncNow,
         }}
-        onSaveKey={(k) => {
-          setApiKey(k)
-          setKeySet(!!k)
-          toast.success(k ? 'Claude key saved on this device' : 'Claude key removed')
-        }}
       />
       <MealSheet
         meal={meal}
@@ -325,6 +328,11 @@ export default function App() {
         photos={photos}
         dayLabel={selLabel}
         onClose={() => setMeal(null)}
+        onAdd={(m) => {
+          setMeal(null)
+          setAddMeal(m)
+          setTimeout(() => setSheetOpen(true), 280)
+        }}
         onOpen={(e) => {
           setMeal(null)
           setDetail(e)
@@ -334,6 +342,11 @@ export default function App() {
         entry={detail}
         photoUrl={detail ? photos[detail.id] : undefined}
         onClose={() => setDetail(null)}
+        onSave={(e, patch) => {
+          update(e.id, patch)
+          setDetail({ ...e, ...patch })
+          toast.success('Saved changes', { description: patch.name ?? e.name })
+        }}
         onDelete={(e) => {
           remove(e.id)
           setDetail(null)
