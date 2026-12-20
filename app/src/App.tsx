@@ -1,9 +1,11 @@
-import { BarChart3, Camera, Home, ImagePlus, NotebookPen, Plus, Settings, Sparkles } from 'lucide-react'
+import { BarChart3, Camera, Home, ImagePlus, NotebookPen, Plus, Settings, Sparkles, Flower2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { HabitsView } from '@/components/app/habits-view'
 import { StepsSetupSheet, SurveySheet } from '@/components/app/fitness'
+import { SkinSurveySheet, SkinView } from '@/components/app/skin-view'
+import type { SkinProfile } from '@/lib/skincare'
 import { InsightsView } from '@/components/app/insights-view'
 import { JournalView } from '@/components/app/journal-view'
 import { MonthGrid } from '@/components/app/month-grid'
@@ -19,15 +21,16 @@ import { useReminders } from '@/lib/reminders'
 import { makeSticker, preloadCutout } from '@/lib/cutout'
 import { flySticker, revealOnScroll } from '@/lib/motion'
 import { cloudAvailable, signIn, signOut, signUp, useSession } from '@/lib/sync'
-import { FITNESS_PROFILE, JOURNAL_NOTE, STEPS, dateOf, isMeta, isNote, keyOf, noteId, shrinkPhoto, stepsId, useChecks, useEntries, useWater, type Entry, type JournalExtras } from '@/lib/store'
+import { FITNESS_PROFILE, SKIN_PROFILE, JOURNAL_NOTE, STEPS, dateOf, isMeta, isNote, keyOf, noteId, shrinkPhoto, stepsId, useChecks, useEntries, useWater, type Entry, type JournalExtras } from '@/lib/store'
 import type { FitnessProfile } from '@/lib/workouts'
 
-type View = 'today' | 'journal' | 'habits' | 'insights'
+type View = 'today' | 'journal' | 'habits' | 'skin' | 'insights'
 
 const TABS: { id: View; label: string; icon: typeof Home }[] = [
   { id: 'today', label: 'Today', icon: Home },
   { id: 'journal', label: 'Journal', icon: NotebookPen },
   { id: 'habits', label: 'Habits', icon: Sparkles },
+  { id: 'skin', label: 'Skin', icon: Flower2 },
   { id: 'insights', label: 'Trends', icon: BarChart3 },
 ]
 
@@ -39,16 +42,18 @@ export default function App() {
   const { entries: allEntries, photos, ready, add, remove, update, sync, syncNow } = useEntries(userId)
   // Journal notes, steps and the fitness survey ride along with food saves but never count as food.
   const entries = useMemo(() => allEntries.filter((e) => !isMeta(e)), [allEntries])
-  const { notes, steps, profileEntry } = useMemo(() => {
+  const { notes, steps, profileEntry, skinEntry } = useMemo(() => {
     const notes: Record<string, Entry> = {}
     const steps: Record<string, number> = {}
     let profileEntry: Entry | undefined
+    let skinEntry: Entry | undefined
     for (const e of allEntries) {
       if (isNote(e)) notes[e.dateKey] = e
       else if (e.foodId === STEPS) steps[e.dateKey] = e.portion
       else if (e.foodId === FITNESS_PROFILE && (!profileEntry || (e.updatedAt ?? 0) > (profileEntry.updatedAt ?? 0))) profileEntry = e
+      else if (e.foodId === SKIN_PROFILE && (!skinEntry || (e.updatedAt ?? 0) > (skinEntry.updatedAt ?? 0))) skinEntry = e
     }
-    return { notes, steps, profileEntry }
+    return { notes, steps, profileEntry, skinEntry }
   }, [allEntries])
   const profile = useMemo<FitnessProfile | null>(() => {
     try {
@@ -57,6 +62,19 @@ export default function App() {
       return null
     }
   }, [profileEntry])
+  const skinProfile = useMemo<SkinProfile | null>(() => {
+    try {
+      return skinEntry ? (JSON.parse(skinEntry.note) as SkinProfile) : null
+    } catch {
+      return null
+    }
+  }, [skinEntry])
+  const [skinSurveyOpen, setSkinSurveyOpen] = useState(false)
+  const saveSkin = (p: SkinProfile) => {
+    saveMeta(SKIN_PROFILE, '0000-01-01', SKIN_PROFILE, { note: JSON.stringify(p), name: 'Skin survey' })
+    setSkinSurveyOpen(false)
+    toast.success('Skin survey saved', { description: 'Your routine is tailored now.' })
+  }
   /** Saves a non-food entry: updates it if it exists, else adds it. */
   const saveMeta = (id: string, dateKey: string, foodId: string, patch: Partial<Entry>) => {
     if (allEntries.some((e) => e.id === id)) update(id, patch)
@@ -192,9 +210,9 @@ export default function App() {
     // Wait for the cut-out (it is quick); never wait for Claude.
     const [stickerBlob] = await Promise.all([current ? current.sticker : Promise.resolve(null), wait(650)])
     const done = ai.status === 'done' && ai.reading.is_food ? ai.reading : null
-    const useAiFood = (r: FoodReading | null) => !!r && !d.foodTouched
-    const f = foodById(useAiFood(done) ? done!.closest_food_id : d.foodId)
-    const baseKcal = useAiFood(done) ? done!.total_kcal : f.kcal
+    const aiWins = (r: FoodReading | null) => !!r && !d.foodTouched
+    const f = foodById(aiWins(done) ? done!.closest_food_id : d.foodId)
+    const baseKcal = aiWins(done) ? done!.total_kcal : f.kcal
     const entry: Entry = {
       id: `${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       dateKey: selectedKey,
@@ -314,6 +332,7 @@ export default function App() {
               <JournalView entries={entries} photos={photos} todayKey={todayKey} onOpen={setDetail} notes={notes} steps={steps} water={water} checks={checks} onSaveNote={saveNote} />
             )}
             {view === 'habits' && <HabitsView checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} />}
+            {view === 'skin' && <SkinView checks={checks} todayKey={todayKey} profile={skinProfile} onSurvey={() => setSkinSurveyOpen(true)} />}
             {view === 'insights' && (
               <InsightsView
                 entries={entries}
@@ -442,6 +461,7 @@ export default function App() {
         </div>
       </BottomSheet>
       <SurveySheet open={surveyOpen} onOpenChange={setSurveyOpen} profile={profile} onSave={saveProfile} />
+      <SkinSurveySheet open={skinSurveyOpen} onOpenChange={setSkinSurveyOpen} profile={skinProfile} onSave={saveSkin} />
       <StepsSetupSheet open={stepsHelpOpen} onOpenChange={setStepsHelpOpen} />
       <Toaster position="top-center" />
     </div>

@@ -1,0 +1,232 @@
+/* Skincare: Phoebe's shelf, the routines built from it, and how a skin check changes tonight. */
+
+export type ProductId = 'cleanser' | 'glycolic' | 'niacinamide' | 'arbutin' | 'moisturizer' | 'sunscreen' | 'belo' | 'aloe'
+
+export type Product = { id: ProductId; name: string; brand: string; emoji: string; color: string; does: string; when: string; careful?: string }
+
+export const PRODUCTS: Record<ProductId, Product> = {
+  cleanser: { id: 'cleanser', brand: 'Cetaphil', name: 'Cleansing Foam', emoji: '🫧', color: '#5ac8fa', does: 'Washes off oil, sunscreen and dirt without stripping.', when: 'Morning and night' },
+  glycolic: {
+    id: 'glycolic',
+    brand: 'The Ordinary',
+    name: 'Glycolic Acid 7% Toning Solution',
+    emoji: '✨',
+    color: '#ff9f0a',
+    does: 'Exfoliates dead skin for glow, smoother texture and fewer clogged pores.',
+    when: 'Night only, 2–3× a week',
+    careful: 'Makes skin more sun-sensitive, so sunscreen the next morning is a must. Not on the same night as the Belo cream. Skip on broken, stinging or sunburned skin.',
+  },
+  niacinamide: { id: 'niacinamide', brand: 'The Ordinary', name: 'Niacinamide 10% + Zinc 1%', emoji: '💧', color: '#30b0c7', does: 'Calms oil and redness, helps pimples and pores, supports the skin barrier.', when: 'Mornings (and clear-skin nights)', careful: 'A few drops is enough. Too much can pill under sunscreen.' },
+  arbutin: { id: 'arbutin', brand: 'The Ordinary', name: 'Alpha Arbutin 2% + HA', emoji: '🌙', color: '#bf5af2', does: 'Fades dark spots and pimple marks; evens tone over time.', when: 'Mornings and brighten nights', careful: 'Results take 8–12 weeks of steady use plus daily sunscreen.' },
+  moisturizer: { id: 'moisturizer', brand: 'Aqua', name: 'Whitening Moisturizer', emoji: '🧴', color: '#64d2ff', does: 'Locks in hydration and seals the serums underneath.', when: 'Morning and night' },
+  sunscreen: { id: 'sunscreen', brand: 'Espoir', name: 'Sun Cream', emoji: '☀️', color: '#ffcc00', does: 'Protects from UV, the main cause of dark spots and early aging.', when: 'Every morning, last step', careful: 'Use about two finger-lengths for face and neck. Reapply every 2 hours outdoors.' },
+  belo: {
+    id: 'belo',
+    brand: 'Belo',
+    name: 'Face & Neck Cream (Kojic + Tranexamic)',
+    emoji: '🤍',
+    color: '#ff6482',
+    does: 'Brightens and targets dark patches with kojic acid and tranexamic acid.',
+    when: 'Brighten nights',
+    careful: 'Kojic acid can irritate. Never with glycolic on the same night; pause it if skin stings.',
+  },
+  aloe: { id: 'aloe', brand: 'Luxe Organix', name: 'Aloe Vera Soothing Gel', emoji: '🌿', color: '#34c759', does: 'Cools and soothes redness, irritation, sun and angry pimples.', when: 'Recovery nights or whenever skin feels hot' },
+}
+
+export type Step = { product: ProductId; how: string }
+
+export const AM_ROUTINE: Step[] = [
+  { product: 'cleanser', how: 'Wash with lukewarm water, pat dry.' },
+  { product: 'arbutin', how: '3–4 drops on dry skin, face and neck.' },
+  { product: 'niacinamide', how: '2–3 drops, press in.' },
+  { product: 'moisturizer', how: 'A thin layer.' },
+  { product: 'sunscreen', how: 'Two finger-lengths, face and neck, even indoors.' },
+]
+
+export type NightKind = 'exfoliate' | 'brighten' | 'clear' | 'recovery'
+
+export const NIGHTS: Record<NightKind, { label: string; emoji: string; color: string; blurb: string; steps: Step[]; skip?: string }> = {
+  exfoliate: {
+    label: 'Exfoliate night',
+    emoji: '✨',
+    color: '#ff9f0a',
+    blurb: 'Glycolic clears dead skin so everything else works better.',
+    steps: [
+      { product: 'cleanser', how: 'Wash and dry your face completely.' },
+      { product: 'glycolic', how: 'On a cotton pad, sweep over face and neck. Skip eyes and lips. Do not rinse.' },
+      { product: 'moisturizer', how: 'Wait a few minutes, then moisturize.' },
+    ],
+    skip: 'No Belo cream, arbutin or niacinamide tonight.',
+  },
+  brighten: {
+    label: 'Brighten night',
+    emoji: '🤍',
+    color: '#ff6482',
+    blurb: 'Your spot-fading night: arbutin plus the Belo cream.',
+    steps: [
+      { product: 'cleanser', how: 'Wash and pat dry.' },
+      { product: 'arbutin', how: '3–4 drops, face and neck.' },
+      { product: 'belo', how: 'A pea-sized amount on face and neck.' },
+      { product: 'moisturizer', how: 'Only if skin still feels dry.' },
+    ],
+    skip: 'No glycolic tonight.',
+  },
+  clear: {
+    label: 'Clear-skin night',
+    emoji: '💧',
+    color: '#30b0c7',
+    blurb: 'Calm oil and pimples without stripping your skin.',
+    steps: [
+      { product: 'cleanser', how: 'Wash gently. No scrubbing.' },
+      { product: 'niacinamide', how: '2–3 drops all over.' },
+      { product: 'aloe', how: 'Dab a little on red or sore spots.' },
+      { product: 'moisturizer', how: 'A light layer.' },
+    ],
+  },
+  recovery: {
+    label: 'Recovery night',
+    emoji: '🌿',
+    color: '#34c759',
+    blurb: 'No actives. Let your skin rest and repair.',
+    steps: [
+      { product: 'cleanser', how: 'Wash gently with cool water.' },
+      { product: 'aloe', how: 'A thin layer all over.' },
+      { product: 'moisturizer', how: 'Seal it in.' },
+    ],
+    skip: 'No glycolic, Belo cream or arbutin tonight.',
+  },
+}
+
+/* ───────── survey ───────── */
+
+export type SkinProfile = {
+  type: 'oily' | 'combo' | 'normal' | 'dry'
+  sensitive: 'yes' | 'sometimes' | 'no'
+  goals: ('acne' | 'spots' | 'glow' | 'oil' | 'hydration')[]
+  sun: 'indoors' | 'some' | 'lots'
+  breakouts: 'rarely' | 'monthly' | 'often'
+}
+
+export const DEFAULT_SKIN: SkinProfile = { type: 'combo', sensitive: 'sometimes', goals: ['spots', 'glow'], sun: 'some', breakouts: 'monthly' }
+
+export const SKIN_SURVEY = {
+  type: [
+    { v: 'oily', label: 'Oily all over', emoji: '💦' },
+    { v: 'combo', label: 'Oily T-zone, normal cheeks', emoji: '🌗' },
+    { v: 'normal', label: 'Balanced', emoji: '😌' },
+    { v: 'dry', label: 'Dry or tight', emoji: '🏜️' },
+  ],
+  sensitive: [
+    { v: 'yes', label: 'Yes, stings easily' },
+    { v: 'sometimes', label: 'Sometimes' },
+    { v: 'no', label: 'Not really' },
+  ],
+  goals: [
+    { v: 'acne', label: 'Clear pimples', emoji: '🔴' },
+    { v: 'spots', label: 'Fade dark spots and marks', emoji: '🟤' },
+    { v: 'glow', label: 'Glow and even tone', emoji: '✨' },
+    { v: 'oil', label: 'Less oil', emoji: '💧' },
+    { v: 'hydration', label: 'More hydration', emoji: '🫧' },
+  ],
+  sun: [
+    { v: 'indoors', label: 'Mostly indoors' },
+    { v: 'some', label: 'Commute and errands' },
+    { v: 'lots', label: 'Outdoors a lot' },
+  ],
+  breakouts: [
+    { v: 'rarely', label: 'Rarely' },
+    { v: 'monthly', label: 'Around my period or stress' },
+    { v: 'often', label: 'Often' },
+  ],
+} as const
+
+/* ───────── skin check (today) ───────── */
+
+export type Concern = 'calm' | 'pimple' | 'oily' | 'dry' | 'irritated' | 'sun' | 'marks'
+
+export const CONCERNS: { v: Concern; label: string; emoji: string }[] = [
+  { v: 'calm', label: 'Feeling good', emoji: '😌' },
+  { v: 'pimple', label: 'New pimple', emoji: '🔴' },
+  { v: 'oily', label: 'Extra oily', emoji: '💦' },
+  { v: 'dry', label: 'Dry or tight', emoji: '🏜️' },
+  { v: 'irritated', label: 'Red or stinging', emoji: '🔥' },
+  { v: 'sun', label: 'Lots of sun today', emoji: '☀️' },
+  { v: 'marks', label: 'Dark marks bug me', emoji: '🟤' },
+]
+
+export const concernItem = (c: Concern) => `skin:${c}`
+
+export const ADVICE: Record<Concern, { title: string; tips: string[] }> = {
+  calm: { title: 'Keep doing what works', tips: ['Stick to tonight’s plan. Consistency beats new products.', 'Sunscreen every morning keeps progress from undoing itself.'] },
+  pimple: {
+    title: 'For the new pimple',
+    tips: [
+      'Don’t pop or pick it. That is what leaves dark marks.',
+      'Dab aloe gel on it tonight to calm the redness, or cover it with a pimple patch (hydrocolloid) overnight.',
+      'Niacinamide morning and night helps. If it’s your glycolic night, it’s fine to keep it as long as the spot isn’t raw.',
+      'When it fades, alpha arbutin and sunscreen help the mark fade faster.',
+    ],
+  },
+  oily: {
+    title: 'For extra oil',
+    tips: ['Niacinamide in the morning is your best oil-control step.', 'Don’t skip moisturizer. Dehydrated skin makes more oil. Use a thin layer.', 'Blot with oil-control sheets during the day instead of washing again.'],
+  },
+  dry: {
+    title: 'For dry or tight skin',
+    tips: ['Skip glycolic tonight. Exfoliating dry skin makes it worse.', 'Layer aloe gel under your moisturizer, morning and night.', 'Wash with lukewarm, not hot, water and keep it short.'],
+  },
+  irritated: {
+    title: 'For red or stinging skin',
+    tips: ['Pause glycolic and the Belo cream for 3–5 days, until it stops stinging.', 'Recovery routine only: cleanser, aloe, moisturizer, then sunscreen in the morning.', 'If it burns, swells, or doesn’t settle within a week, stop the new or strong products and see a dermatologist.'],
+  },
+  sun: {
+    title: 'After a sunny day',
+    tips: ['No glycolic or Belo cream tonight. Sun-stressed skin needs calm.', 'Cool your face with aloe gel; keep it in the fridge for extra relief.', 'Tomorrow: reapply sunscreen every 2 hours outdoors, and add a cap or umbrella.'],
+  },
+  marks: {
+    title: 'For dark marks',
+    tips: ['Sunscreen is the #1 spot fader. Without it, nothing else works.', 'Alpha arbutin every morning, plus brighten nights with the Belo cream.', 'Give it 8–12 weeks. Take a photo today to compare later.'],
+  },
+}
+
+/* ───────── planning ───────── */
+
+/** Weekly night rotation, Sunday first. */
+export function weekPlan(p: SkinProfile): NightKind[] {
+  const brightenOrClear: NightKind = p.goals.includes('acne') && !p.goals.includes('spots') && !p.goals.includes('glow') ? 'clear' : 'brighten'
+  const alt: NightKind = p.breakouts === 'often' || p.goals.includes('acne') ? 'clear' : brightenOrClear
+  if (p.sensitive === 'yes' || p.type === 'dry') return ['recovery', 'exfoliate', brightenOrClear, 'recovery', 'exfoliate', alt, 'recovery']
+  return ['recovery', 'exfoliate', brightenOrClear, 'exfoliate', alt, 'exfoliate', brightenOrClear]
+}
+
+/** Tonight's routine, adjusted by today's skin check. */
+export function tonight(p: SkinProfile, date: Date, concerns: Concern[]): { kind: NightKind; planned: NightKind; reason?: string } {
+  const planned = weekPlan(p)[date.getDay()]
+  const has = (c: Concern) => concerns.includes(c)
+  if (has('irritated')) return { kind: 'recovery', planned, reason: 'Your skin is red or stinging, so tonight is a rest night.' }
+  if (has('sun') && (planned === 'exfoliate' || planned === 'brighten')) return { kind: 'recovery', planned, reason: 'Lots of sun today, so no strong actives tonight.' }
+  if (has('dry') && planned === 'exfoliate') return { kind: 'recovery', planned, reason: 'Your skin feels dry, so glycolic waits for another night.' }
+  if (has('pimple') && planned !== 'exfoliate') return { kind: 'clear', planned, reason: 'Switched to a clear-skin night for the new pimple.' }
+  return { kind: planned, planned }
+}
+
+/** Gaps worth filling, based on the survey. */
+export function shelfTips(p: SkinProfile): { title: string; body: string }[] {
+  const out: { title: string; body: string }[] = []
+  if (p.breakouts !== 'rarely' || p.goals.includes('acne'))
+    out.push({ title: 'Add a pimple fighter', body: 'A 2% salicylic acid (BHA) product unclogs pores. Use it on a clear-skin night, never the same night as glycolic. For a single angry pimple, hydrocolloid pimple patches are cheap and work overnight.' })
+  if (p.sun === 'lots') out.push({ title: 'Make reapplying easy', body: 'Outdoors a lot? Carry a sunscreen stick or cushion with SPF to reapply over makeup every 2 hours.' })
+  if (p.type === 'dry' || p.goals.includes('hydration')) out.push({ title: 'A richer night moisturizer', body: 'If your skin still feels tight, a ceramide cream at night (over your usual moisturizer) helps repair your barrier.' })
+  if (p.sensitive === 'yes') out.push({ title: 'Go slow with actives', body: 'Start glycolic at twice a week. Patch-test anything new behind your ear for 2–3 days first.' })
+  if (p.goals.includes('spots') && p.sun !== 'indoors') out.push({ title: 'Protect your progress', body: 'Dark spots come back fast with sun. A wide-brim cap or umbrella on top of sunscreen makes a real difference here.' })
+  out.push({ title: 'One change at a time', body: 'Add only one new product every 2 weeks, so you can tell what helps and what breaks you out.' })
+  return out
+}
+
+export const RULES = [
+  'Sunscreen every morning, even on cloudy or indoor days.',
+  'Glycolic and the Belo cream never on the same night.',
+  'Glycolic at night only. It makes skin more sun-sensitive.',
+  'Thinnest to thickest: serums, then cream, then sunscreen.',
+  'Stinging that lasts? Rest your skin with recovery nights.',
+]

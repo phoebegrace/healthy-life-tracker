@@ -172,12 +172,12 @@ export function WorkoutPick({ profile, todayKey, onSurvey }: { profile: FitnessP
 
 /* ───────── survey ───────── */
 
-function Q<T extends string | number>({ n, title, hint, options, value, multi, onChange }: { n: number; title: string; hint?: string; options: readonly { v: T; label: string; emoji?: string }[]; value: T | T[]; multi?: boolean; onChange: (v: T | T[]) => void }) {
+export function Q<T extends string | number>({ n, title, hint, options, value, multi, onChange, accent = '#5856d6' }: { accent?: string; n: number; title: string; hint?: string; options: readonly { v: T; label: string; emoji?: string }[]; value: T | T[]; multi?: boolean; onChange: (v: T | T[]) => void }) {
   const has = (v: T) => (Array.isArray(value) ? value.includes(v) : value === v)
   return (
     <div>
       <p className="text-[17px] font-semibold">
-        <span className="mr-1.5 text-[#5856d6]">{n}.</span>
+        <span className="mr-1.5" style={{ color: accent }}>{n}.</span>
         {title}
       </p>
       {hint && <p className="mt-0.5 text-[14px] text-[var(--label-2)]">{hint}</p>}
@@ -194,7 +194,8 @@ function Q<T extends string | number>({ n, title, hint, options, value, multi, o
               const arr = value as T[]
               onChange(arr.includes(o.v) ? arr.filter((x) => x !== o.v) : [...arr, o.v])
             }}
-            className={`rounded-full px-3.5 py-2 text-[15px] transition-colors ${has(o.v) ? 'bg-[#5856d6] font-semibold text-white' : 'bg-black/[.05]'}`}
+            className={`rounded-full px-3.5 py-2 text-[15px] transition-colors ${has(o.v) ? 'font-semibold text-white' : 'bg-black/[.05]'}`}
+            style={has(o.v) ? { background: accent } : undefined}
           >
             {o.emoji ? `${o.emoji} ` : ''}
             {o.label}
