@@ -12,6 +12,7 @@ export function JournalView({
   onOpen,
   notes,
   steps,
+  sleep,
   water,
   checks,
   onSaveNote,
@@ -24,6 +25,7 @@ export function JournalView({
   /** Written journal entries, one per day. */
   notes: Record<string, Entry>
   steps: Record<string, number>
+  sleep: Record<string, number>
   water: Record<string, number>
   checks: { isDone: (dateKey: string, item: string) => boolean }
   onSaveNote: (dateKey: string, text: string, mood: string, extras: JournalExtras) => void
@@ -36,11 +38,11 @@ export function JournalView({
     const d = dateOf(todayKey)
     for (let i = 0; i < 60; i++) {
       const k = keyOf(d)
-      if (k === todayKey || foodDays.has(k) || notes[k] || (water[k] ?? 0) > 0 || (steps[k] ?? 0) > 0 || ids.some((id) => checks.isDone(k, id))) out.push(k)
+      if (k === todayKey || foodDays.has(k) || notes[k] || (water[k] ?? 0) > 0 || (steps[k] ?? 0) > 0 || (sleep[k] ?? 0) > 0 || ids.some((id) => checks.isDone(k, id))) out.push(k)
       d.setDate(d.getDate() - 1)
     }
     return out
-  }, [entries, notes, water, steps, checks, todayKey])
+  }, [entries, notes, water, steps, sleep, checks, todayKey])
   const foodByDay = useMemo(() => {
     const m: Record<string, Entry[]> = {}
     for (const e of entries) (m[e.dateKey] ??= []).push(e)
@@ -59,6 +61,7 @@ export function JournalView({
             food={foodByDay[k] ?? []}
             note={notes[k]}
             steps={steps[k] ?? 0}
+            sleepMins={sleep[k] ?? 0}
             glasses={water[k] ?? 0}
             checks={checks}
             photos={photos}

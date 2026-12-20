@@ -1,3 +1,4 @@
+import { fmtMins } from '@/lib/sleep'
 import { Check, PenLine } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
@@ -44,6 +45,7 @@ export function DayCard({
   food,
   note,
   steps,
+  sleepMins,
   glasses,
   checks,
   onSaveNote,
@@ -53,6 +55,7 @@ export function DayCard({
   food: Entry[]
   note?: Entry
   steps: number
+  sleepMins: number
   glasses: number
   checks: Checks
   photos?: Record<string, string>
@@ -81,7 +84,8 @@ export function DayCard({
   if (checks.isDone(dateKey, SIMBANG_GABI)) done.push('Simbang Gabi')
 
   const chips: { label: string; good?: boolean }[] = []
-  if (extras.sleep) chips.push({ label: `😴 ${extras.sleep}${extras.sleep >= 9 ? '+' : ''}h sleep`, good: extras.sleep >= 7 })
+  if (sleepMins > 0) chips.push({ label: `😴 ${fmtMins(sleepMins)} sleep`, good: sleepMins >= 420 })
+  else if (extras.sleep) chips.push({ label: `😴 ${extras.sleep}${extras.sleep >= 9 ? '+' : ''}h sleep`, good: extras.sleep >= 7 })
   if (extras.energy) chips.push({ label: `${ENERGY[extras.energy - 1]} energy ${extras.energy}/5` })
   if (steps > 0) chips.push({ label: `👟 ${fmt(steps)} steps` })
   for (const l of done) chips.push({ label: `✓ ${l}`, good: true })

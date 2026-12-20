@@ -4,6 +4,8 @@ import { motion } from 'motion/react'
 import { FITNESS_ITEMS, SIMBANG_GABI, dateOf, keyOf } from '@/lib/store'
 import type { FitnessProfile } from '@/lib/workouts'
 import { StepsCard, WorkoutPick } from './fitness'
+import { SleepCard } from './sleep'
+import type { SleepSession } from '@/lib/sleep'
 import { CHECK_LOOK, ChecklistCard } from './checklist-card'
 import { LargeTitle, Section, haptic } from './ios'
 
@@ -125,7 +127,15 @@ export function HabitsView({
   profile,
   onSurvey,
   onStepsSetup,
+  sleep,
+  onAddSleep,
+  onRemoveSleep,
+  onLogSleep,
 }: {
+  sleep: SleepSession[]
+  onAddSleep: (start: number, end: number) => void
+  onRemoveSleep: (id: string) => void
+  onLogSleep: () => void
   checks: Checks
   todayKey: string
   steps: Record<string, number>
@@ -140,7 +150,11 @@ export function HabitsView({
   }
   return (
     <div className="space-y-6">
-      <LargeTitle eyebrow="Faith and fitness, one day at a time" title="Habits" />
+      <LargeTitle eyebrow="Rest, faith and fitness, one day at a time" title="Habits" />
+
+      <Section title="Sleep" footer="Tap “Going to sleep” in bed and “I’m awake” when you get up, or log it after. Naps count too.">
+        <SleepCard sessions={sleep} todayKey={todayKey} onAdd={onAddSleep} onRemove={onRemoveSleep} onLog={onLogSleep} />
+      </Section>
 
       <Section title="Spiritual" footer="Tap a night after you've heard Mass. Missed a tick? You can fill in earlier nights.">
         <SimbangGabiCard checks={checks} todayKey={todayKey} />

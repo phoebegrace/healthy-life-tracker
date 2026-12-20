@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { HabitsView } from '@/components/app/habits-view'
 import { StepsSetupSheet, SurveySheet } from '@/components/app/fitness'
 import { SkinSurveySheet, SkinView } from '@/components/app/skin-view'
+import { LogSleepSheet } from '@/components/app/sleep'
+import { sessionEntry, sessionsOf } from '@/lib/sleep'
 import type { SkinProfile } from '@/lib/skincare'
 import { InsightsView } from '@/components/app/insights-view'
 import { JournalView } from '@/components/app/journal-view'
@@ -70,6 +72,19 @@ export default function App() {
     }
   }, [skinEntry])
   const [skinSurveyOpen, setSkinSurveyOpen] = useState(false)
+  const sleep = useMemo(() => sessionsOf(allEntries), [allEntries])
+  const sleepByDay = useMemo(() => {
+    const m: Record<string, number> = {}
+    for (const s of sleep) m[s.dateKey] = (m[s.dateKey] ?? 0) + s.mins
+    return m
+  }, [sleep])
+  const [logSleepOpen, setLogSleepOpen] = useState(false)
+  const addSleep = (start: number, end: number, nap?: boolean) => {
+    const e = sessionEntry(start, end, nap)
+    void add(e, null)
+    setLogSleepOpen(false)
+    toast.success(`${e.name === 'Nap' ? 'Nap' : 'Sleep'} saved`, { description: `${Math.floor(e.portion / 60)}h ${e.portion % 60}m` })
+  }
   const saveSkin = (p: SkinProfile) => {
     saveMeta(SKIN_PROFILE, '0000-01-01', SKIN_PROFILE, { note: JSON.stringify(p), name: 'Skin survey' })
     setSkinSurveyOpen(false)
@@ -329,9 +344,9 @@ export default function App() {
               />
             )}
             {view === 'journal' && (
-              <JournalView entries={entries} photos={photos} todayKey={todayKey} onOpen={setDetail} notes={notes} steps={steps} water={water} checks={checks} onSaveNote={saveNote} />
+              <JournalView entries={entries} photos={photos} todayKey={todayKey} onOpen={setDetail} notes={notes} steps={steps} sleep={sleepByDay} water={water} checks={checks} onSaveNote={saveNote} />
             )}
-            {view === 'habits' && <HabitsView checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} />}
+            {view === 'habits' && <HabitsView checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} sleep={sleep} onAddSleep={addSleep} onRemoveSleep={remove} onLogSleep={() => setLogSleepOpen(true)} />}
             {view === 'skin' && <SkinView checks={checks} todayKey={todayKey} profile={skinProfile} onSurvey={() => setSkinSurveyOpen(true)} />}
             {view === 'insights' && (
               <InsightsView
@@ -461,6 +476,7 @@ export default function App() {
         </div>
       </BottomSheet>
       <SurveySheet open={surveyOpen} onOpenChange={setSurveyOpen} profile={profile} onSave={saveProfile} />
+      <LogSleepSheet open={logSleepOpen} onOpenChange={setLogSleepOpen} onSave={addSleep} />
       <SkinSurveySheet open={skinSurveyOpen} onOpenChange={setSkinSurveyOpen} profile={skinProfile} onSave={saveSkin} />
       <StepsSetupSheet open={stepsHelpOpen} onOpenChange={setStepsHelpOpen} />
       <Toaster position="top-center" />
