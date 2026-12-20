@@ -9,18 +9,17 @@ import { IOSButton, IconSquare, LargeTitle, Row, Section, Segmented } from './io
 import { MonthGrid } from './month-grid'
 
 type View = 'moments' | 'month' | 'list'
-const MOMENT_GAP = 90 * 60 * 1000 // saves within 90 minutes belong to one moment
 
-/** Saves grouped into moments: one sitting, newest first. */
+/** Saves grouped into moments: one card per meal per day, newest first. */
 function toMoments(entries: Entry[]) {
-  const sorted = [...entries].sort((a, b) => b.createdAt - a.createdAt)
-  const out: Entry[][] = []
-  for (const e of sorted) {
-    const cur = out[out.length - 1]
-    if (cur && cur[0].dateKey === e.dateKey && cur[cur.length - 1].createdAt - e.createdAt <= MOMENT_GAP) cur.push(e)
-    else out.push([e])
+  const groups = new Map<string, Entry[]>()
+  for (const e of [...entries].sort((a, b) => a.createdAt - b.createdAt)) {
+    const k = `${e.dateKey}|${mealOf(e.createdAt)}`
+    const g = groups.get(k)
+    if (g) g.push(e)
+    else groups.set(k, [e])
   }
-  return out.map((items) => items.reverse())
+  return [...groups.values()].sort((a, b) => b[b.length - 1].createdAt - a[a.length - 1].createdAt)
 }
 
 // Loose "table" layouts for up to six stickers: [left %, top %, rotation].
