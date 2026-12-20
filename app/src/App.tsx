@@ -79,6 +79,11 @@ export default function App() {
     return m
   }, [sleep])
   const [logSleepOpen, setLogSleepOpen] = useState(false)
+  const stepsSyncedAt = useMemo(() => {
+    let t = 0
+    for (const e of allEntries) if (e.foodId === STEPS) t = Math.max(t, Number(e.note) || e.updatedAt || 0)
+    return t || null
+  }, [allEntries])
   const addSleep = (start: number, end: number, nap?: boolean) => {
     const e = sessionEntry(start, end, nap)
     void add(e, null)
@@ -123,7 +128,7 @@ export default function App() {
     const dateKey = /^\d{4}-\d{2}-\d{2}$/.test(q.get('date') ?? '') ? q.get('date')! : keyOf(new Date())
     window.history.replaceState(null, '', window.location.pathname)
     if (!Number.isFinite(n) || n < 0) return
-    saveMeta(stepsId(dateKey), dateKey, STEPS, { portion: n, name: 'Steps' })
+    saveMeta(stepsId(dateKey), dateKey, STEPS, { portion: n, name: 'Steps', note: String(Date.now()) })
     toast.success(`Steps synced: ${n.toLocaleString('en-US')}`, { description: 'From Apple Health' })
     setView('habits')
   }, [ready]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -346,7 +351,7 @@ export default function App() {
             {view === 'journal' && (
               <JournalView entries={entries} photos={photos} todayKey={todayKey} onOpen={setDetail} notes={notes} steps={steps} sleep={sleepByDay} water={water} checks={checks} onSaveNote={saveNote} />
             )}
-            {view === 'habits' && <HabitsView checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} sleep={sleep} onAddSleep={addSleep} onRemoveSleep={remove} onLogSleep={() => setLogSleepOpen(true)} />}
+            {view === 'habits' && <HabitsView checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} sleep={sleep} onAddSleep={addSleep} onRemoveSleep={remove} onLogSleep={() => setLogSleepOpen(true)} syncedAt={stepsSyncedAt} />}
             {view === 'skin' && <SkinView checks={checks} todayKey={todayKey} profile={skinProfile} onSurvey={() => setSkinSurveyOpen(true)} />}
             {view === 'insights' && (
               <InsightsView

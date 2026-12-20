@@ -5,15 +5,41 @@ import { useEffect, useState } from 'react'
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { fmt } from '@/lib/meals'
 import { dateOf, keyOf } from '@/lib/store'
-import { DEFAULT_PROFILE, SURVEY, dayPlan, movesFor, picksFor, type FitnessProfile } from '@/lib/workouts'
+import { DEFAULT_PROFILE, SURVEY, dayPlan, movesFor, picksFor, type Energy, type FitnessProfile } from '@/lib/workouts'
 import { haptic } from './ios'
 
 const STEPS_COLOR = '#ff9500'
 
 /* ───────── steps ───────── */
 
-export function StepsCard({ steps, goal, todayKey, onSetup }: { steps: Record<string, number>; goal: number; todayKey: string; onSetup: () => void }) {
+function Ring({ value, goal, color }: { value: number; goal: number; color: string }) {
+  const r = 30
+  const c = 2 * Math.PI * r
+  const pct = Math.min(1, goal ? value / goal : 0)
+  return (
+    <svg viewBox="0 0 76 76" className="size-[76px] shrink-0 -rotate-90">
+      <circle cx="38" cy="38" r={r} fill="none" stroke={color} strokeOpacity={0.16} strokeWidth="9" />
+      <motion.circle cx="38" cy="38" r={r} fill="none" stroke={pct >= 1 ? '#34c759' : color} strokeWidth="9" strokeLinecap="round" strokeDasharray={c} initial={{ strokeDashoffset: c }} animate={{ strokeDashoffset: c * (1 - pct) }} transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }} />
+    </svg>
+  )
+}
+
+function syncedText(t: number | null, now = Date.now()) {
+  if (!t) return { text: 'Not synced yet', fresh: false }
+  const d = new Date(t)
+  const today = new Date(now).toDateString() === d.toDateString()
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  if (today) return { text: `Synced today at ${time}`, fresh: true }
+  const y = new Date(now)
+  y.setDate(y.getDate() - 1)
+  if (y.toDateString() === d.toDateString()) return { text: `Last synced yesterday at ${time}`, fresh: false }
+  return { text: `Last synced ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`, fresh: false }
+}
+
+export function StepsCard({ steps, goal, todayKey, onSetup, syncedAt }: { steps: Record<string, number>; goal: number; todayKey: string; onSetup: () => void; syncedAt: number | null }) {
   const today = steps[todayKey] ?? 0
+  const left = Math.max(0, goal - today)
+  const sync = syncedText(syncedAt)
   const any = Object.values(steps).some((n) => n > 0)
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = dateOf(todayKey)
@@ -31,12 +57,22 @@ export function StepsCard({ steps, goal, todayKey, onSetup }: { steps: Record<st
           <span className="block text-[17px] leading-tight">Steps</span>
           <span className="mt-0.5 block text-[14px] text-[var(--label-2)]">{any ? `Goal ${fmt(goal)} a day` : 'From Apple Health on your iPhone'}</span>
         </span>
-        <span className="text-right">
-          <span className="block text-[22px] leading-none font-bold tabular-nums" style={{ color: STEPS_COLOR }}>
+      </div>
+      <div className="mt-3 flex items-center gap-4">
+        <div className="relative">
+          <Ring value={today} goal={goal} color={STEPS_COLOR} />
+          <span className="absolute inset-0 grid place-items-center text-[13px] font-bold tabular-nums">{Math.min(100, Math.round((today / goal) * 100))}%</span>
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-[26px] leading-none font-bold tabular-nums" style={{ color: STEPS_COLOR }}>
             {fmt(today)}
-          </span>
-          <span className="text-[12px] text-[var(--label-2)]">today</span>
-        </span>
+          </p>
+          <p className="mt-1 text-[15px]">{left ? `${fmt(left)} steps to go` : 'Goal reached 🎉'}</p>
+          <p className="mt-1 flex items-center gap-1.5 text-[13px] text-[var(--label-2)]">
+            <span className="inline-block size-2 rounded-full" style={{ background: sync.fresh ? '#34c759' : '#ff9500' }} />
+            {sync.text}
+          </p>
+        </div>
       </div>
       {any ? (
         <div className="mt-4 flex h-[86px] items-end gap-2">
@@ -90,8 +126,15 @@ export function StepsSetupSheet({ open, onOpenChange }: { open: boolean; onOpenC
 
 /* ───────── today's workout ───────── */
 
-export function WorkoutPick({ profile, todayKey, onSurvey }: { profile: FitnessProfile | null; todayKey: string; onSurvey: () => void }) {
+const ENERGY_OPTS: { v: Energy; label: string }[] = [
+  { v: 'low', label: '🪫 Low' },
+  { v: 'ok', label: '🙂 Okay' },
+  { v: 'high', label: '⚡ High' },
+]
+
+export function WorkoutPick({ profile, todayKey, onSurvey, energy, onEnergy }: { profile: FitnessProfile | null; todayKey: string; onSurvey: () => void; energy?: Energy; onEnergy: (e: Energy) => void }) {
   const [offset, setOffset] = useState(0)
+  useEffect(() => setOffset(0), [energy])
   if (!profile) {
     return (
       <div className="p-4">
@@ -111,10 +154,10 @@ export function WorkoutPick({ profile, todayKey, onSurvey }: { profile: FitnessP
     )
   }
   const date = dateOf(todayKey)
-  const plan = dayPlan(profile, date)
-  const picks = picksFor(profile, date)
+  const plan = dayPlan(profile, date, energy)
+  const picks = picksFor(profile, date, energy)
   const pick = picks[offset % picks.length]
-  const moves = movesFor(profile, date)
+  const moves = movesFor(profile, date, energy)
   if (!pick) return <p className="p-4 text-[15px] text-[var(--label-2)]">No video fits those answers. Try changing your survey.</p>
   const v = pick.video
   return (
@@ -124,6 +167,24 @@ export function WorkoutPick({ profile, todayKey, onSurvey }: { profile: FitnessP
         <button onClick={onSurvey} className="flex items-center gap-1 text-[14px] text-[#007aff]">
           <SlidersHorizontal className="size-4" /> Edit survey
         </button>
+      </div>
+      <div className="mx-4 mb-3 flex flex-wrap items-center gap-2">
+        <span className="w-full text-[13px] text-[var(--label-2)]">How’s your energy today? Picks change with it.</span>
+        {ENERGY_OPTS.map((o) => (
+          <motion.button
+            key={o.v}
+            whileTap={{ scale: 0.94 }}
+            role="radio"
+            aria-checked={energy === o.v}
+            onClick={() => {
+              haptic(5)
+              onEnergy(o.v)
+            }}
+            className={`rounded-full px-3.5 py-1.5 text-[15px] whitespace-nowrap ${energy === o.v ? 'bg-[#5856d6] font-semibold text-white' : 'bg-black/[.05]'}`}
+          >
+            {o.label}
+          </motion.button>
+        ))}
       </div>
       <div className="relative mx-4 aspect-video overflow-hidden rounded-[14px] bg-black">
         <iframe

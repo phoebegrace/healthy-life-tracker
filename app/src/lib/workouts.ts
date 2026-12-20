@@ -166,18 +166,23 @@ const GOAL_FOCUS: Record<Goal, Focus[]> = {
 }
 
 /** What today is for, so the week has variety: hard days, easy days, and rest. */
-export function dayPlan(p: FitnessProfile, date: Date): { kind: 'train' | 'cardio' | 'recover'; label: string } {
+export type Energy = 'low' | 'ok' | 'high'
+
+export function dayPlan(p: FitnessProfile, date: Date, energy?: Energy): { kind: 'train' | 'cardio' | 'recover'; label: string } {
   const dow = (date.getDay() + 6) % 7 // Monday = 0
   const weeks: Record<FitnessProfile['days'], ('train' | 'cardio' | 'recover')[]> = {
     3: ['train', 'recover', 'cardio', 'recover', 'train', 'recover', 'recover'],
     5: ['train', 'cardio', 'train', 'recover', 'train', 'cardio', 'recover'],
     7: ['train', 'cardio', 'train', 'recover', 'train', 'cardio', 'recover'],
   }
-  const kind = weeks[p.days][dow]
+  const planned = weeks[p.days][dow]
+  if (energy === 'low' && planned !== 'recover') return { kind: 'recover', label: 'Low-energy day: go gentle' }
+  if (energy === 'high' && planned === 'recover') return { kind: 'cardio', label: 'Feeling good: light cardio' }
+  const kind = planned
   return { kind, label: kind === 'train' ? 'Strength & tone day' : kind === 'cardio' ? 'Move & sweat day' : 'Easy recovery day' }
 }
 
-function score(v: Video, p: FitnessProfile, kind: 'train' | 'cardio' | 'recover') {
+function score(v: Video, p: FitnessProfile, kind: 'train' | 'cardio' | 'recover', energy?: Energy) {
   if (!p.equipment.includes(v.equip) && v.equip !== 'none') return -Infinity
   if ((p.easy.includes('knees') || p.easy.includes('nojump')) && !v.lowImpact) return -Infinity
   let s = 0
@@ -191,14 +196,16 @@ function score(v: Video, p: FitnessProfile, kind: 'train' | 'cardio' | 'recover'
   if (kind === 'cardio') s += v.focus.includes('cardio') ? 6 : -3
   if (kind === 'train') s += v.style === 'strength' || v.style === 'pilates' ? 5 : v.focus.includes('calm') ? -6 : 0
   if (v.equip !== 'none' && p.equipment.includes(v.equip)) s += 2 // use the gear they own
+  if (energy === 'low') s -= v.mins > 20 ? 4 : 0
+  if (energy === 'high' && kind !== 'recover') s += v.level >= p.level ? 2 : 0
   return s
 }
 
 /** Videos for today, best first. `day` keeps picks steady through the day but varied across days. */
-export function picksFor(p: FitnessProfile, date: Date): { video: Video; why: string }[] {
-  const { kind } = dayPlan(p, date)
+export function picksFor(p: FitnessProfile, date: Date, energy?: Energy): { video: Video; why: string }[] {
+  const { kind } = dayPlan(p, date, energy)
   const seed = Math.floor(date.getTime() / 86_400_000)
-  const ranked = VIDEOS.map((v, i) => ({ v, s: score(v, p, kind) + (((seed * 31 + i * 17) % 7) / 7) * 2.5 }))
+  const ranked = VIDEOS.map((v, i) => ({ v, s: score(v, p, kind, energy) + (((seed * 31 + i * 17) % 7) / 7) * 2.5 }))
     .filter((x) => x.s > -Infinity)
     .sort((a, b) => b.s - a.s)
     .slice(0, 6)
@@ -239,8 +246,8 @@ const MOVES: Move[] = [
   { name: 'Legs up the wall', dose: '3–5 min', tip: 'Calms you before sleep.', focus: 'calm', lowImpact: true, floor: true },
 ]
 
-export function movesFor(p: FitnessProfile, date: Date): Move[] {
-  const { kind } = dayPlan(p, date)
+export function movesFor(p: FitnessProfile, date: Date, energy?: Energy): Move[] {
+  const { kind } = dayPlan(p, date, energy)
   const wanted = kind === 'recover' ? ['calm'] : kind === 'cardio' ? ['cardio', ...p.goals.flatMap((g) => GOAL_FOCUS[g])] : p.goals.flatMap((g) => GOAL_FOCUS[g]).concat('core')
   const ok = MOVES.filter((m) => (!m.equip || p.equipment.includes(m.equip)) && (m.lowImpact || !(p.easy.includes('knees') || p.easy.includes('nojump'))))
   const picked: Move[] = []

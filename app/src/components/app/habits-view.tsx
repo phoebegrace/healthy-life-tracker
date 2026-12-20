@@ -2,9 +2,10 @@ import { Check } from 'lucide-react'
 import { motion } from 'motion/react'
 
 import { FITNESS_ITEMS, SIMBANG_GABI, dateOf, keyOf } from '@/lib/store'
-import type { FitnessProfile } from '@/lib/workouts'
+import type { Energy, FitnessProfile } from '@/lib/workouts'
 import { StepsCard, WorkoutPick } from './fitness'
 import { SleepCard } from './sleep'
+import { WeeklyRecap } from './weekly-recap'
 import type { SleepSession } from '@/lib/sleep'
 import { CHECK_LOOK, ChecklistCard } from './checklist-card'
 import { LargeTitle, Section, haptic } from './ios'
@@ -131,7 +132,9 @@ export function HabitsView({
   onAddSleep,
   onRemoveSleep,
   onLogSleep,
+  syncedAt,
 }: {
+  syncedAt: number | null
   sleep: SleepSession[]
   onAddSleep: (start: number, end: number) => void
   onRemoveSleep: (id: string) => void
@@ -148,9 +151,18 @@ export function HabitsView({
     streak: (id: string) => checks.streak(todayKey, id),
     onToggle: (id: string) => checks.toggle(todayKey, id),
   }
+  const ENERGIES: Energy[] = ['low', 'ok', 'high']
+  const energy = ENERGIES.find((e) => checks.isDone(todayKey, `energy:${e}`))
+  const setEnergy = (e: Energy) => {
+    for (const x of ENERGIES) if (checks.isDone(todayKey, `energy:${x}`) !== (x === e)) checks.toggle(todayKey, `energy:${x}`)
+  }
   return (
     <div className="space-y-6">
       <LargeTitle eyebrow="Rest, faith and fitness, one day at a time" title="Habits" />
+
+      <Section title="This week" footer="Monday to today. Resets every Monday.">
+        <WeeklyRecap checks={checks} todayKey={todayKey} steps={steps} stepGoal={profile?.stepGoal ?? 8000} workoutTarget={profile?.days ?? 3} sleep={sleep} />
+      </Section>
 
       <Section title="Sleep" footer="Tap “Going to sleep” in bed and “I’m awake” when you get up, or log it after. Naps count too.">
         <SleepCard sessions={sleep} todayKey={todayKey} onAdd={onAddSleep} onRemove={onRemoveSleep} onLog={onLogSleep} />
@@ -161,13 +173,13 @@ export function HabitsView({
       </Section>
 
       <Section title="Today's Workout" footer={profile ? 'Picked from your survey. A new pick every day, with easier days for recovery.' : undefined}>
-        <WorkoutPick profile={profile} todayKey={todayKey} onSurvey={onSurvey} />
+        <WorkoutPick profile={profile} todayKey={todayKey} onSurvey={onSurvey} energy={energy} onEnergy={setEnergy} />
       </Section>
 
       <Section title="Fitness" footer="Any workout counts: a video, a walk, a class, a home routine.">
         <ChecklistCard items={FITNESS_ITEMS} {...row} />
         <WeekStrip checks={checks} todayKey={todayKey} item="workout" />
-        <StepsCard steps={steps} goal={profile?.stepGoal ?? 8000} todayKey={todayKey} onSetup={onStepsSetup} />
+        <StepsCard steps={steps} goal={profile?.stepGoal ?? 8000} todayKey={todayKey} onSetup={onStepsSetup} syncedAt={syncedAt} />
       </Section>
     </div>
   )
