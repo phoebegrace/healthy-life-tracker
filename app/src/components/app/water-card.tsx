@@ -1,4 +1,4 @@
-import { Droplet, Minus, Plus } from 'lucide-react'
+import { Droplet, GlassWater, Undo2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useRef, useState } from 'react'
 
@@ -36,7 +36,8 @@ export function WaterCard({ glasses, onChange }: { glasses: number; onChange: (d
   }
 
   return (
-    <div className="flex items-center gap-3 p-4">
+    <div className="p-4">
+      <div className="flex items-center gap-3">
       <div className="relative shrink-0">
         <AnimatePresence>
           {drops.map((id) => (
@@ -82,18 +83,29 @@ export function WaterCard({ glasses, onChange }: { glasses: number; onChange: (d
         </p>
       </div>
 
-      <div className="ios-stepper water-stepper" role="group" aria-label="Glasses of water">
-        <button onClick={() => { haptic(); onChange(glasses % 1 !== 0 ? -0.5 : -1) }} disabled={!glasses} aria-label="Remove water">
-          <Minus className="size-[18px]" strokeWidth={2.4} />
-        </button>
-        <span className="ios-stepper-sep" />
-        <button onClick={() => addGlass(0.5)} aria-label="Add half a glass" className="text-[15px] font-semibold">
-          ½
-        </button>
-        <span className="ios-stepper-sep" />
-        <button onClick={() => addGlass(1)} aria-label="Add a glass">
-          <Plus className="size-[18px]" strokeWidth={2.4} />
-        </button>
+        <motion.button
+          whileTap={{ scale: 0.88 }}
+          onClick={() => { haptic(); onChange(glasses % 1 !== 0 ? -0.5 : -1) }}
+          disabled={!glasses}
+          aria-label="Undo last water"
+          className="grid size-9 shrink-0 place-items-center rounded-full bg-[rgba(118,118,128,0.12)] text-[var(--label-2)] disabled:opacity-40"
+        >
+          <Undo2 className="size-[17px]" strokeWidth={2.3} />
+        </motion.button>
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-2.5">
+        <motion.button whileTap={{ scale: 0.95 }} onClick={() => addGlass(0.5)} className="water-add">
+          <span className="relative grid size-6 place-items-center">
+            <GlassWater className="size-[20px] opacity-40" strokeWidth={2.2} />
+            <span className="absolute inset-x-[5px] bottom-[3px] h-[7px] rounded-b-[3px] bg-current" />
+          </span>
+          Half glass
+        </motion.button>
+        <motion.button whileTap={{ scale: 0.95 }} onClick={() => addGlass(1)} className="water-add is-full">
+          <GlassWater className="size-[20px]" strokeWidth={2.2} />
+          Full glass
+        </motion.button>
       </div>
     </div>
   )
