@@ -152,6 +152,7 @@ export default function App() {
       const photo = await shrinkPhoto(file, 1200)
       const hour = new Date().getHours()
       const r = await readSkin(photo, `It is ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}. ${skinProfile ? `My skin survey: ${JSON.stringify(skinProfile)}.` : ''}`)
+      for (let i = 0; i < 6; i++) if (checks.isDone(todayKey, `scan-tip:${i}`)) checks.toggle(todayKey, `scan-tip:${i}`)
       saveMeta(`skinscan-${todayKey}`, todayKey, SKIN_SCAN, { note: JSON.stringify({ ...r, at: Date.now() }), name: 'Face scan' })
       if (r.is_face) {
         // Fill today's skin check from what was seen.
@@ -375,7 +376,7 @@ export default function App() {
                 onWater={(delta) => changeWater(selectedKey, delta)}
                 checks={checks}
                 signedIn={!!session}
-                skin={<SkinToday checks={checks} dateKey={selectedKey} profile={skinProfile} onOpenSkin={() => setView('skin')} />}
+                skin={<SkinToday checks={checks} dateKey={selectedKey} profile={skinProfile} onOpenSkin={() => setView('skin')} scan={selectedKey === todayKey ? skinScan : null} />}
               />
             )}
             {view === 'journal' && (

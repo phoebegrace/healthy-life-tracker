@@ -214,10 +214,11 @@ export function weekPlan(p: SkinProfile): NightKind[] {
 }
 
 /** Tonight's routine, adjusted by today's skin check. */
-export function tonight(p: SkinProfile, date: Date, concerns: Concern[]): { kind: NightKind; planned: NightKind; reason?: string } {
+export function tonight(p: SkinProfile, date: Date, concerns: Concern[], scanPick?: NightKind): { kind: NightKind; planned: NightKind; reason?: string } {
   const planned = weekPlan(p)[date.getDay()]
   const has = (c: Concern) => concerns.includes(c)
   if (has('irritated')) return { kind: 'recovery', planned, reason: 'Your skin is red or stinging, so tonight is a rest night.' }
+  if (scanPick) return { kind: scanPick, planned, reason: scanPick === planned ? 'Your face scan agrees with tonight’s plan.' : 'Picked from your face scan.' }
   if (has('sun') && (planned === 'exfoliate' || planned === 'brighten')) return { kind: 'recovery', planned, reason: 'Lots of sun today, so no strong actives tonight.' }
   if (has('dry') && planned === 'exfoliate') return { kind: 'recovery', planned, reason: 'Your skin feels dry, so glycolic waits for another night.' }
   if (has('pimple') && planned !== 'exfoliate') return { kind: 'clear', planned, reason: 'Switched to a clear-skin night for the new pimple.' }

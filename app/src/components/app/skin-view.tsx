@@ -124,7 +124,7 @@ export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, 
   const p = profile ?? DEFAULT_SKIN
   const date = dateOf(todayKey)
   const concerns = CONCERNS.filter((c) => checks.isDone(todayKey, concernItem(c.v))).map((c) => c.v)
-  const night = tonight(p, date, concerns)
+  const night = tonight(p, date, concerns, scan?.is_face ? scan.tonight : undefined)
   const n = NIGHTS[night.kind]
   const week = weekPlan(p)
   const setConcern = (c: Concern) => {
@@ -141,7 +141,7 @@ export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, 
       <LargeTitle eyebrow="Your routine, built from your shelf" title="Skin" />
 
       <Section title="Face scan" footer="Your photo is only read, never saved. Natural daylight, no makeup or filter works best.">
-        <FaceScan scan={scan} scanning={scanning} onScan={onScan} signedIn={signedIn} />
+        <FaceScan scan={scan} scanning={scanning} onScan={onScan} signedIn={signedIn} checks={checks} dateKey={todayKey} />
       </Section>
 
       <Section title="How’s your skin today?" footer="Tap all that fit. Tonight’s routine and tips change with your answer.">
@@ -277,7 +277,36 @@ export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, 
   )
 }
 
-function FaceScan({ scan, scanning, onScan, signedIn }: { scan: SkinReading | null; scanning: boolean; onScan: (f: File) => void; signedIn: boolean }) {
+function ScanTips({ tips, checks, dateKey }: { tips: string[]; checks: Checks; dateKey: string }) {
+  return (
+    <ul>
+      {tips.map((tip, i) => {
+        const id = `scan-tip:${i}`
+        const done = checks.isDone(dateKey, id)
+        return (
+          <li key={i}>
+            <button
+              role="checkbox"
+              aria-checked={done}
+              onClick={() => {
+                haptic(5)
+                checks.toggle(dateKey, id)
+              }}
+              className="flex w-full items-start gap-2.5 py-1.5 text-left"
+            >
+              <motion.span className="mt-0.5 grid size-[20px] shrink-0 place-items-center rounded-full border-2" animate={{ backgroundColor: done ? PINK : 'rgba(0,0,0,0)', borderColor: done ? PINK : 'rgba(60,60,67,.3)' }}>
+                {done && <Check className="size-3 text-white" strokeWidth={3.6} />}
+              </motion.span>
+              <span className={`text-[14px] leading-snug ${done ? 'text-[var(--label-2)] line-through' : ''}`}>{tip}</span>
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function FaceScan({ scan, scanning, onScan, signedIn, checks, dateKey }: { scan: SkinReading | null; scanning: boolean; onScan: (f: File) => void; signedIn: boolean; checks: Checks; dateKey: string }) {
   const input = useRef<HTMLInputElement>(null)
   const pick = () => input.current?.click()
   return (
@@ -316,14 +345,8 @@ function FaceScan({ scan, scanning, onScan, signedIn }: { scan: SkinReading | nu
             <p className="mb-1.5 text-[15px] font-semibold">
               Tonight: {NIGHTS[scan.tonight].emoji} {NIGHTS[scan.tonight].label.toLowerCase()}
             </p>
-            <ul className="space-y-1.5">
-              {scan.tips.map((t) => (
-                <li key={t} className="flex gap-2 text-[14px] leading-snug">
-                  <span style={{ color: PINK }}>•</span>
-                  {t}
-                </li>
-              ))}
-            </ul>
+            <p className="mb-1 text-[13px] text-[var(--label-2)]">Your night checklist below now follows this. Tick the tips as you do them:</p>
+            <ScanTips tips={scan.tips} checks={checks} dateKey={dateKey} />
           </div>
           {scan.see_derm && <p className="mt-3 rounded-[10px] bg-[#ff3b30]/10 px-3 py-2 text-[14px] leading-snug">🩺 Something here is worth showing a dermatologist, especially if it hurts, spreads or doesn’t settle in a couple of weeks.</p>}
           <p className="mt-3 text-[13px] text-[var(--label-2)]">Your skin check below was filled in from this scan. Tap to adjust.</p>
@@ -404,10 +427,11 @@ function BodyCare({ checks, dateKey }: { checks: Checks; dateKey: string }) {
 }
 
 /** Compact morning and night skincare checklist for the Today tab. */
-export function SkinToday({ checks, dateKey, profile, onOpenSkin }: { checks: Checks; dateKey: string; profile: SkinProfile | null; onOpenSkin: () => void }) {
+export function SkinToday({ checks, dateKey, profile, onOpenSkin, scan }: { checks: Checks; dateKey: string; profile: SkinProfile | null; onOpenSkin: () => void; scan?: SkinReading | null }) {
   const date = dateOf(dateKey)
   const concerns = CONCERNS.filter((c) => checks.isDone(dateKey, concernItem(c.v))).map((c) => c.v)
-  const n = NIGHTS[tonight(profile ?? DEFAULT_SKIN, date, concerns).kind]
+  const fromScan = scan?.is_face ? scan : null
+  const n = NIGHTS[tonight(profile ?? DEFAULT_SKIN, date, concerns, fromScan?.tonight).kind]
   const [open, setOpen] = useState<'am' | 'pm' | null>(() => (new Date().getHours() < 14 ? 'am' : 'pm'))
   const rows = [
     { slot: 'am' as const, title: '☀️ Morning', steps: AM_ROUTINE, color: '#ff9500' },
@@ -439,6 +463,12 @@ export function SkinToday({ checks, dateKey, profile, onOpenSkin }: { checks: Ch
           </div>
         )
       })}
+      {fromScan && fromScan.tips.length > 0 && (
+        <div className="border-t border-black/[.06] px-4 py-3">
+          <p className="mb-1 text-[17px]">📸 From your face scan</p>
+          <ScanTips tips={fromScan.tips} checks={checks} dateKey={dateKey} />
+        </div>
+      )}
       {bodyDue(date).length > 0 && (
         <div className="border-t border-black/[.06] px-4 py-3">
           <p className="text-[17px]">🧴 Body tonight</p>
