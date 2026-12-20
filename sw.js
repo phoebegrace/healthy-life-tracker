@@ -1,7 +1,7 @@
 // Life Journal service worker.
 // Pages: network first (so new versions show up), cache as offline fallback.
 // Built assets (hashed names): cache first.
-const CACHE = 'life-journal-v12';
+const CACHE = 'life-journal-v13';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.json'])).then(() => self.skipWaiting()));
 });
@@ -16,7 +16,7 @@ self.addEventListener('fetch', (e) => {
   const isPage = req.mode === 'navigate';
   if (isPage) {
     e.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-store' })
         .then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('./index.html', copy)); return res; })
         .catch(() => caches.match('./index.html')),
     );
