@@ -15,7 +15,7 @@ import { MEALS, MEAL_TIME, groupByMeal, mealOf, type MealId } from '@/lib/meals'
 import { aiErrorMessage, canRead, readFood, type FoodReading } from '@/lib/ai'
 import { makeSticker, preloadCutout } from '@/lib/cutout'
 import { flySticker, revealOnScroll } from '@/lib/motion'
-import { cloudAvailable, sendCode, signOut, useSession, verifyCode } from '@/lib/sync'
+import { cloudAvailable, signIn, signOut, signUp, useSession } from '@/lib/sync'
 import { dateOf, keyOf, shrinkPhoto, useChecks, useEntries, useWater, type Entry } from '@/lib/store'
 
 type View = 'today' | 'journal' | 'insights'
@@ -310,9 +310,9 @@ export default function App() {
           available: cloudAvailable,
           email: session?.user.email ?? null,
           sync,
-          onSendCode: sendCode,
-          onVerify: async (email, code) => {
-            await verifyCode(email, code)
+          onSignUp: signUp,
+          onSignIn: async (email, password) => {
+            await signIn(email, password)
             toast.success('Signed in', { description: 'Your saves will sync to this device.' })
           },
           onSignOut: async () => {

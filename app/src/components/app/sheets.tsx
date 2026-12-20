@@ -569,26 +569,32 @@ export type AccountProps = {
   available: boolean
   email: string | null
   sync: SyncState
-  onSendCode: (email: string) => Promise<void>
-  onVerify: (email: string, code: string) => Promise<void>
+  onSignIn: (email: string, password: string) => Promise<void>
+  /** Resolves true when the email must be confirmed before signing in. */
+  onSignUp: (email: string, password: string) => Promise<boolean>
   onSignOut: () => Promise<void>
   onSyncNow: () => Promise<void> | void
 }
 
-/** Sign in with an emailed 6-digit code, then see sync status. */
+/** Sign in with email and password, then see sync status. */
 const friendly = (e: unknown, fallback: string) => {
   const m = e instanceof Error ? e.message : ''
   if (/fetch|network|load failed/i.test(m)) return 'Couldn’t reach the sync service. Check your connection and try again.'
-  if (/expired|invalid/i.test(m)) return 'That code is wrong or has expired. Ask for a new one.'
+  if (/invalid login|invalid credentials/i.test(m)) return 'Wrong email or password.'
+  if (/not confirmed/i.test(m)) return 'Confirm your email first: open the link Supabase sent you, then sign in here.'
+  if (/already registered|already exists/i.test(m)) return 'That email already has an account. Sign in instead.'
+  if (/signups? not allowed|disabled/i.test(m)) return 'New accounts are switched off.'
+  if (/password should be|at least/i.test(m)) return 'Use a password of at least 6 characters.'
   if (/rate|too many/i.test(m)) return 'Too many tries. Wait a minute, then try again.'
   return m || fallback
 }
 
-function AccountSection({ available, email, sync, onSendCode, onVerify, onSignOut, onSyncNow }: AccountProps) {
+function AccountSection({ available, email, sync, onSignIn, onSignUp, onSignOut, onSyncNow }: AccountProps) {
   const [addr, setAddr] = useState('')
-  const [code, setCode] = useState('')
-  const [step, setStep] = useState<'email' | 'code'>('email')
+  const [password, setPassword] = useState('')
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
 
   if (!available) {
     return (
@@ -625,65 +631,65 @@ function AccountSection({ available, email, sync, onSendCode, onVerify, onSignOu
             Sign Out
           </button>
         </div>
-        <p className="mt-1.5 px-1 text-[13px] text-[var(--muted)]">Saves, photos and water sync between your phone and computer. Your Claude key stays on each device.</p>
+        <p className="mt-1.5 px-1 text-[13px] text-[var(--muted)]">Food, photos, water and your checklist sync between your phone and computer.</p>
       </div>
     )
   }
 
+  const valid = /^\S+@\S+\.\S+$/.test(addr) && password.length >= 6
   return (
     <div>
       <p className="field-label mb-1.5">Account</p>
       <div className="space-y-3 rounded-[12px] bg-white p-4">
         <p className="text-[15px] leading-relaxed text-[var(--muted)]">
-          {step === 'email' ? 'Sign in to see your saves on your phone and computer. We’ll email you a 6-digit code — no password.' : `Enter the 6-digit code sent to ${addr}.`}
+          {mode === 'signin' ? 'Sign in to see your saves on your phone and computer.' : 'Create your account. Everything already on this device uploads to it.'}
         </p>
-        {step === 'email' ? (
-          <input className="field !bg-[var(--page)]" type="email" inputMode="email" autoComplete="email" value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="you@example.com" />
-        ) : (
-          <input className="field !bg-[var(--page)] text-center !text-[24px] tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="••••••" />
-        )}
+        <input className="field !bg-[var(--page)]" type="email" inputMode="email" autoComplete="email" value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="you@example.com" />
+        <input
+          className="field !bg-[var(--page)]"
+          type="password"
+          autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder={mode === 'signin' ? 'Password' : 'Choose a password (6+ characters)'}
+        />
         {error && <p className="text-[14px] text-[#ff3b30]">{error}</p>}
-        {step === 'email' ? (
-          <IOSButton
-            className="w-full"
-            disabled={!/^\S+@\S+\.\S+$/.test(addr)}
-            doneLabel="Code sent"
-            action={async () => {
-              setError('')
-              try {
-                await onSendCode(addr.trim())
-                setStep('code')
-              } catch (e) {
-                setError(friendly(e, 'Could not send the code'))
-                throw e
-              }
-            }}
-          >
-            Email Me a Code
-          </IOSButton>
-        ) : (
-          <div className="space-y-2">
-            <IOSButton
-              className="w-full"
-              disabled={code.length < 6}
-              doneLabel="Signed in"
-              action={async () => {
-                setError('')
-                try {
-                  await onVerify(addr.trim(), code)
-                } catch (e) {
-                  setError(friendly(e, 'That code didn’t work'))
-                  throw e
+        {notice && <p className="text-[14px] text-[#34c759]">{notice}</p>}
+        <IOSButton
+          key={mode}
+          className="w-full"
+          disabled={!valid}
+          doneLabel={mode === 'signin' ? 'Signed in' : 'Account created'}
+          action={async () => {
+            setError('')
+            setNotice('')
+            try {
+              if (mode === 'signin') await onSignIn(addr.trim(), password)
+              else {
+                const needsConfirm = await onSignUp(addr.trim(), password)
+                if (needsConfirm) {
+                  setNotice('Check your email and tap the confirm link, then sign in here.')
+                  setMode('signin')
                 }
-              }}
-            >
-              Sign In
-            </IOSButton>
-            <button className="w-full text-center text-[15px] text-[#007aff]" onClick={() => { setStep('email'); setCode('') }}>
-              Use a different email
-            </button>
-          </div>
-        )}
+              }
+            } catch (e) {
+              setError(friendly(e, mode === 'signin' ? 'Could not sign in' : 'Could not create the account'))
+              throw e
+            }
+          }}
+        >
+          {mode === 'signin' ? 'Sign In' : 'Create Account'}
+        </IOSButton>
+        <button
+          className="w-full text-center text-[15px] text-[#007aff]"
+          onClick={() => {
+            setMode(mode === 'signin' ? 'signup' : 'signin')
+            setError('')
+            setNotice('')
+          }}
+        >
+          {mode === 'signin' ? 'New here? Create an account' : 'Have an account? Sign in'}
+        </button>
       </div>
     </div>
   )

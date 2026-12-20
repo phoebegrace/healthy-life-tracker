@@ -12,13 +12,14 @@ Saves always live on each device first. Once this is set up, signing in (email +
 1. In the project, open **SQL Editor** → **New query**.
 2. Paste everything from [`supabase/setup.sql`](supabase/setup.sql) and press **Run**. It should say "Success".
 
-## 3. Put the code in the sign-in email
+## 3. Point confirm emails at the app
 
-By default Supabase emails a link; the app uses a 6-digit code instead, which works inside the home-screen app.
+Sign-in uses email + password (free projects can't add a code to emails).
 
-1. **Authentication** → **Emails** (Templates).
-2. Open **Magic Link**, and add this line to the message body: `Your code: {{ .Token }}` → **Save**.
-3. Do the same for **Confirm signup** (used the first time you sign in).
+1. **Authentication** → **URL Configuration** → **Site URL**: `https://phoebegrace.github.io/healthy-life-tracker/` → **Save**.
+2. Optional: **Authentication** → **Sign In / Providers** → **Email** → turn off **Confirm email**, so a new account works straight away without the email link.
+
+If you already ran an older `setup.sql`, run the current one again: it is safe to re-run and adds the checklist table.
 
 ## 4. Connect the app
 
@@ -31,7 +32,7 @@ Both values are designed to be public in a web app; your data is protected by th
 
 ## 5. Sign in on each device
 
-Open the app → tap **Sign In** on Today (or Settings → **Account**) → enter your email → type the 6-digit code from the email. Do this first on the phone that has today's saves, then on your computer. Everything already saved on a device (food, photos, water, checklist) uploads on first sign-in.
+Open the app → tap **Sign In** on Today (or Settings → **Account**) → **New here? Create an account** → email + password. If you kept Confirm email on, tap the link in the email, then sign in in the app. Do this first on the phone that has today's saves, then on your computer. Everything already saved on a device (food, photos, water, checklist) uploads on first sign-in.
 
 ## 6. Turn on Claude food reading (the key lives in Supabase, not in the app)
 

@@ -13,7 +13,7 @@ const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
 
 const configured = !!URL && !!KEY && !URL.includes('YOUR-PROJECT-REF') && !KEY.includes('YOUR_KEY')
-export const supabase = configured ? createClient(URL!, KEY!, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }) : null
+export const supabase = configured ? createClient(URL!, KEY!, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null
 export const cloudAvailable = !!supabase
 const BUCKET = 'photos'
 
@@ -33,18 +33,20 @@ export function useSession() {
   return { session, ready }
 }
 
-/** Step 1: email a 6-digit code (creates the account the first time). */
-export async function sendCode(email: string) {
+/** Sign in with email and password. */
+export async function signIn(email: string, password: string) {
   if (!supabase) throw new Error('Cloud sync is not set up')
-  const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } })
+  const { error } = await supabase.auth.signInWithPassword({ email, password })
   if (error) throw error
 }
 
-/** Step 2: sign in with the code from the email. */
-export async function verifyCode(email: string, code: string) {
+/** Create the account. Returns true when Supabase wants the email confirmed first. */
+export async function signUp(email: string, password: string): Promise<boolean> {
   if (!supabase) throw new Error('Cloud sync is not set up')
-  const { error } = await supabase.auth.verifyOtp({ email, token: code.trim(), type: 'email' })
+  const redirect = window.location.origin + window.location.pathname
+  const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: redirect } })
   if (error) throw error
+  return !data.session
 }
 
 export async function signOut() {
