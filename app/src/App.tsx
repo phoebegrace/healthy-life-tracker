@@ -1,4 +1,4 @@
-import { Briefcase, ChevronLeft, UtensilsCrossed, Wallet, Camera, Home, ImagePlus, NotebookPen, Plus, Settings, Flower2 } from 'lucide-react'
+import { Briefcase, ChevronLeft, UtensilsCrossed, Wallet, Home, NotebookPen, Plus, Settings, Flower2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -829,18 +829,9 @@ export default function App() {
             )
           })}
         </nav>
-        <p className="mt-7 mb-1 px-3 text-[13px] font-semibold text-[var(--label-2)] uppercase">Add Food</p>
-        <nav className="space-y-0.5">
-          <button onClick={camera} className="ios-side-row">
-            <Camera className="size-[20px]" strokeWidth={2} /> Snap Food
-          </button>
-          <button onClick={gallery} className="ios-side-row">
-            <ImagePlus className="size-[20px]" strokeWidth={2} /> From Photos
-          </button>
-          <button onClick={() => { setAddMeal(mealOf(Date.now())); setSheetOpen(true) }} className="ios-side-row">
-            <Plus className="size-[20px]" strokeWidth={2} /> Quick Add
-          </button>
-        </nav>
+        <button onClick={() => setQuickOpen(true)} className="mt-6 flex items-center justify-center gap-2 rounded-[12px] bg-[#007aff] px-3 py-2.5 text-[16px] font-semibold text-white active:opacity-80">
+          <Plus className="size-[20px]" strokeWidth={2.4} /> Quick add
+        </button>
         <button onClick={() => setSettingsOpen(true)} className="ios-side-row mt-auto">
           <span className="ios-avatar size-8 text-[14px]">{(me?.name ?? session?.user.email ?? '?').slice(0, 1).toUpperCase()}</span>
           <span className="flex-1 text-left">

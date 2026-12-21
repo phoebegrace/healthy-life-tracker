@@ -454,7 +454,7 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
                 <div className="divide-y divide-black/[.06]">
                   {clientsHere.map((c) => {
                     const pr = progress(tasksOfClient(c.id))
-                    const active = projectsOf(c.id).filter((p) => p.status !== 'done').length
+                    const active = projectsOf(c.id).filter((p) => p.status !== 'done' && p.status !== 'live').length
                     return (
                       <button key={c.id} onClick={() => go({ folder: c.folder, client: c.id })} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
                         <Logo src={c.logo ? photos[c.logo] : undefined} name={c.name} color={c.color} />
@@ -711,6 +711,7 @@ function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTa
           </>
         )}
       </Section>
+      <ProjectNotes project={project} onSave={onSave} />
       <FuturePlans project={project} onSave={onSave} onToTask={(text) => onAdd({ id: newWorkId('wt'), project: project.id, title: text, done: false, order: Date.now() })} />
     </>
   )
@@ -986,6 +987,84 @@ function FuturePlans({ project, onSave, onToTask }: { project: Project; onSave: 
               <button onClick={() => onSave({ ...project, plans: plans.filter((x) => x.id !== pl.id) })} aria-label="Remove idea" className="grid size-7 shrink-0 place-items-center text-[var(--label-2)]">
                 <Trash2 className="size-4" />
               </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  )
+}
+
+/** Running notes on a project: meeting notes, decisions, things to remember. Newest first. */
+function ProjectNotes({ project, onSave }: { project: Project; onSave: (p: Project) => void }) {
+  const [text, setText] = useState('')
+  const [editing, setEditing] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
+  const notes = [...(project.notes ?? [])].sort((a, b) => b.at - a.at)
+  const add = () => {
+    const v = text.trim()
+    if (!v) return
+    haptic(5)
+    onSave({ ...project, notes: [...(project.notes ?? []), { id: newWorkId('wo'), text: v, at: Date.now() }] })
+    setText('')
+  }
+  const when = (at: number) => {
+    const d = new Date(at)
+    const today = new Date()
+    const sameDay = d.toDateString() === today.toDateString()
+    return sameDay ? `Today, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' })
+  }
+  return (
+    <Section title="Notes">
+      <div className="border-b border-black/[.06] px-4 py-2.5">
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={text ? 3 : 1} placeholder="Write a note…" className="w-full resize-none bg-transparent py-1 text-[16px] leading-snug outline-none" />
+        {text.trim() && (
+          <div className="flex justify-end">
+            <button onClick={add} className="rounded-full bg-[#007aff] px-3.5 py-1.5 text-[14px] font-semibold text-white">
+              Save note
+            </button>
+          </div>
+        )}
+      </div>
+      {notes.length === 0 ? (
+        <p className="px-4 py-3 text-[15px] text-[var(--label-2)]">No notes yet.</p>
+      ) : (
+        <ul className="divide-y divide-black/[.06]">
+          {notes.map((n) => (
+            <li key={n.id} className="px-4 py-3">
+              {editing === n.id ? (
+                <>
+                  <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} autoFocus className="w-full resize-none rounded-[10px] bg-black/[.04] px-3 py-2 text-[15px] leading-snug outline-none" />
+                  <div className="mt-1.5 flex justify-end gap-3 text-[14px] font-semibold">
+                    <button onClick={() => onSave({ ...project, notes: (project.notes ?? []).filter((x) => x.id !== n.id) })} className="text-[#ff3b30]">
+                      Delete
+                    </button>
+                    <button onClick={() => setEditing(null)} className="text-[var(--label-2)]">
+                      Cancel
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (draft.trim()) onSave({ ...project, notes: (project.notes ?? []).map((x) => (x.id === n.id ? { ...x, text: draft.trim() } : x)) })
+                        setEditing(null)
+                      }}
+                      className="text-[#007aff]"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <button
+                  onClick={() => {
+                    setEditing(n.id)
+                    setDraft(n.text)
+                  }}
+                  className="block w-full text-left"
+                >
+                  <span className="block text-[12px] font-semibold text-[var(--label-2)]">{when(n.at)}</span>
+                  <span className="mt-0.5 block text-[15px] leading-snug whitespace-pre-wrap">{n.text}</span>
+                </button>
+              )}
             </li>
           ))}
         </ul>
