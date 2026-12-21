@@ -1,3 +1,4 @@
+import { toast } from '@/components/motion/animated-toast-stack'
 import { ChevronDown, Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -51,6 +52,9 @@ import {
   type MoneyAnalysis,
   type Tx,
   type TxKind,
+  endFromStart,
+  paidBefore,
+  startFromEnd,
 } from '@/lib/money'
 import { LargeTitle, Section, haptic } from './ios'
 import { Glyph } from '@/components/app/glyph'
@@ -463,7 +467,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
             Add
           </button>
         }
-        footer={subsOnly.length ? 'Tap a name under a shared subscription when they pay you.' : undefined}
+        footer={subsOnly.length ? 'Tap “They paid” when a friend pays their share, even for months ahead.' : undefined}
       >
         {subsOnly.length || upcomingOccasional(data.bills).some((x) => x.bill.category === 'subscriptions') ? (
           <div className="divide-y divide-black/[.06]">
@@ -517,7 +521,10 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                         {a.parts?.length ? `${activeParts.length} active loan${activeParts.length === 1 ? '' : 's'} · ${peso(activeParts.reduce((s, pt) => s + dueFor(pt, monthKey(new Date()), pt.monthly), 0))} this month` : done ? (a.limit ? 'nothing owed' : 'Paid off ') : `${peso(lp.left)} ${a.limit ? 'owed' : 'left'}${a.monthly ? ` · ${peso(a.monthly)}/mo` : ''}${a.dueDay ? ` · due ${dueLabel(a.dueDay, lp.paidThisMonth || (a.dueDay < new Date().getDate() && lp.unpaid === 0) ? 1 : 0)}` : ''}`}
                       </span>
                     </button>
-                    {!a.parts?.length && !done && !lp.paidThisMonth && (
+                    {!a.parts?.length && !done && !lp.paidThisMonth && a.owner && a.payer === 'owner' && (
+                      <AskPaid onYes={() => actions.addTx({ kind: 'payment', amount: a.monthly ?? 0, account: '', to: a.id, category: 'loans', note: `${a.name} (paid by ${a.owner})`, at: Date.now(), covered: true })} />
+                    )}
+                    {!a.parts?.length && !done && !lp.paidThisMonth && !(a.owner && a.payer === 'owner') && (
                       <motion.button
                         whileTap={{ scale: 0.94 }}
                         onClick={() =>
@@ -1065,30 +1072,78 @@ function DuesSummary({ data }: { data: MoneyData }) {
 
 function ShareRow({ b, data, actions }: { b: Bill; data: MoneyData; actions: MoneyActions }) {
   const s = shareStatus(b, data.txs)
+  const [open, setOpen] = useState<string | null>(null)
+  const [amt, setAmt] = useState('')
+  const monthName = (k: string) => new Date(k + '-01T00:00').toLocaleDateString('en-US', { month: 'short', year: k.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric' })
+  const log = (p: (typeof s.people)[number], v: number) => {
+    if (!(v > 0)) return
+    haptic(5)
+    actions.addTx({ kind: 'income', amount: v, account: mainAccount(data.accounts)?.id ?? '', category: 'shares', note: `${p.name} · ${b.name} share`, at: Date.now(), bill: shareKey(b.id, p.name) })
+    setOpen(null)
+  }
   return (
     <div className="mt-2 rounded-[12px] bg-black/[.035] px-3 py-2.5">
       <p className="text-[13px] text-[var(--label-2)]">
         <Glyph e="🤝" /> Shared · your part {peso(s.yours)}
-        {s.owedToYou > 0 ? ` · ${peso(s.owedToYou)} still to collect` : ' · everyone paid '}
+        {s.owedToYou > 0 ? ` · ${peso(s.owedToYou)} to collect` : ' · everyone’s paid up'}
       </p>
-      <div className="mt-1.5 flex flex-wrap gap-1.5">
+      <div className="mt-1.5 divide-y divide-black/[.06]">
         {s.people.map((p) => (
-          <motion.button
-            key={p.name}
-            whileTap={{ scale: 0.94 }}
-            onClick={() => {
-              haptic(5)
-              if (p.paid && p.txId) actions.deleteTx(p.txId)
-              else actions.addTx({ kind: 'income', amount: p.amount, account: mainAccount(data.accounts)?.id ?? '', category: 'shares', note: `${p.name} · ${b.name} share`, at: Date.now(), bill: shareKey(b.id, p.name) })
-            }}
-            className={`rounded-full px-3 py-1.5 text-[14px] ${p.paid ? 'bg-[#34c759] font-semibold text-white' : 'bg-white text-[var(--label)] shadow-[0_0_0_1px_rgba(0,0,0,.08)]'}`}
-          >
-            {p.paid ? '' : ''}
-            {p.name} {peso(p.amount)}
-          </motion.button>
+          <div key={p.name} className="py-1.5">
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-semibold">
+                  {p.name} <span className="font-normal text-[var(--label-2)]">· {peso(p.amount)}/mo</span>
+                </span>
+                <span className={`block text-[13px] ${p.owe > 0 ? 'text-[#ff9500]' : 'text-[#248a3d]'}`}>
+                  {p.owe > 0 ? `Owes ${peso(p.owe)} · ${p.behind} month${p.behind === 1 ? '' : 's'}` : p.ahead > 0 ? `Paid ahead through ${monthName(p.through)} · ${p.ahead} month${p.ahead === 1 ? '' : 's'}` : `Paid for ${monthName(p.through)}`}
+                </span>
+                {p.lastTx && <span className="block text-[12px] text-[var(--label-2)]">Last paid {peso(p.lastTx.amount)} · {new Date(p.lastTx.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>}
+              </span>
+              <button
+                onClick={() => {
+                  setOpen(open === p.name ? null : p.name)
+                  setAmt(String(p.owe > 0 ? p.owe : p.lastAmount ?? p.amount))
+                }}
+                className={`shrink-0 rounded-full px-3 py-1.5 text-[14px] font-semibold ${open === p.name ? 'bg-black/[.06]' : 'bg-[#34c759] text-white'}`}
+              >
+                {open === p.name ? 'Close' : 'They paid'}
+              </button>
+            </div>
+            {open === p.name && (
+              <div className="mt-2 space-y-2 rounded-[10px] bg-white p-2.5">
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    ...(p.owe > 0 ? [{ l: `What they owe · ${peso(p.owe)}`, v: p.owe }] : []),
+                    ...(p.lastAmount && p.lastAmount !== p.owe ? [{ l: `Same as last · ${peso(p.lastAmount)}`, v: p.lastAmount }] : []),
+                    { l: `1 month · ${peso(p.amount)}`, v: p.amount },
+                    { l: `3 months · ${peso(p.amount * 3)}`, v: p.amount * 3 },
+                  ]
+                    .filter((x, i, arr) => arr.findIndex((y) => y.v === x.v) === i)
+                    .map((x) => (
+                      <button key={x.l} onClick={() => setAmt(String(x.v))} className={`rounded-full px-2.5 py-1 text-[13px] ${parseFloat(amt) === x.v ? 'bg-[#34c759] font-semibold text-white' : 'bg-black/[.05]'}`}>
+                        {x.l}
+                      </button>
+                    ))}
+                </div>
+                <div className="flex gap-2">
+                  <input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="₱" aria-label="Amount they paid" className="min-w-0 flex-1 rounded-[8px] bg-black/[.05] px-2.5 py-2 text-[16px] outline-none" />
+                  <motion.button whileTap={{ scale: 0.95 }} disabled={!(parseFloat(amt) > 0)} onClick={() => log(p, parseFloat(amt))} className="rounded-[8px] bg-[#34c759] px-3.5 text-[15px] font-semibold text-white disabled:opacity-40">
+                    Add
+                  </motion.button>
+                </div>
+                {p.amount > 0 && parseFloat(amt) > 0 && <p className="text-[12px] text-[var(--label-2)]">Covers {Math.floor(parseFloat(amt) / p.amount + 1e-9) || 'part of a'} month{Math.floor(parseFloat(amt) / p.amount + 1e-9) === 1 ? '' : 's'}. Paying ahead is fine, it counts toward the next months.</p>}
+                {p.lastTx && (
+                  <button onClick={() => { actions.deleteTx(p.lastTx!.id); setOpen(null) }} className="text-[13px] font-semibold text-[#ff3b30]">
+                    Undo last payment ({peso(p.lastTx.amount)})
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         ))}
       </div>
-      <p className="mt-1.5 text-[11px] text-[var(--label-2)]">Tap a name when they pay you. It’s added to {mainAccount(data.accounts)?.name ?? 'your main account'}.</p>
+      <p className="mt-1 text-[11px] text-[var(--label-2)]">Payments go to {mainAccount(data.accounts)?.name ?? 'your main account'}.</p>
     </div>
   )
 }
@@ -1369,6 +1424,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
   const [owner, setOwner] = useState('')
   const [payer, setPayer] = useState<'me' | 'owner'>('me')
   const [paidMonths, setPaidMonths] = useState('')
+  const [startMonth, setStartMonth] = useState('')
   const [parts, setParts] = useState<LoanPart[]>([])
   const [endMonth, setEndMonth] = useState('')
   useEffect(() => {
@@ -1389,8 +1445,15 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
     setOwner(a?.owner ?? '')
     setPayer(a?.payer ?? 'me')
     setPaidMonths(a?.paidMonths ? String(a.paidMonths) : '')
-    setParts(a?.parts ?? [])
+    setParts((a?.parts ?? []).map((x) => {
+      if (x.startMonth || !x.endMonth) return x
+      const o = startFromEnd(x.endMonth, x.paidMonths ?? 0, x.dueDay)
+      return { ...x, startMonth: o.start, term: o.term }
+    }))
     setEndMonth(a?.endMonth ?? '')
+    const old = a?.endMonth && !a.startMonth ? startFromEnd(a.endMonth, a.paidMonths ?? 0, a.dueDay ?? 1) : null
+    setStartMonth(a?.startMonth ?? old?.start ?? '')
+    if (old) setTerm(String(old.term))
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const presets = COMMON_ACCOUNTS
   return (
@@ -1495,10 +1558,14 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
                         <input inputMode="numeric" value={pt.dueDay || ''} onChange={(e) => set({ dueDay: Math.min(31, parseInt(e.target.value.replace(/\D/g, '')) || 0) })} placeholder="e.g. 5" className="mt-0.5 w-full rounded-[8px] bg-black/[.05] px-2 py-1.5 text-[15px] text-[var(--label)] outline-none" />
                       </label>
                       <label className="text-[12px] text-[var(--label-2)]">
-                        Last payment month
-                        <input type="month" value={pt.endMonth ?? ''} onChange={(e) => set({ endMonth: e.target.value || undefined })} className="mt-0.5 w-full rounded-[8px] bg-black/[.05] px-2 py-1.5 text-[14px] text-[var(--label)]" />
+                        Start month
+                        <input type="month" value={pt.startMonth ?? ''} onChange={(e) => { const s = e.target.value || undefined; set({ startMonth: s, endMonth: s && pt.term ? endFromStart(s, pt.term) : undefined, ...(s && pt.term ? { paidMonths: paidBefore(s, pt.term, pt.dueDay, pt.since) || undefined } : {}) }) }} className="mt-0.5 w-full rounded-[8px] bg-black/[.05] px-2 py-1.5 text-[14px] text-[var(--label)]" />
                       </label>
                       <label className="text-[12px] text-[var(--label-2)]">
+                        Months to pay
+                        <input inputMode="numeric" value={pt.term ?? ''} onChange={(e) => { const n = parseInt(e.target.value.replace(/\D/g, '')) || undefined; set({ term: n, endMonth: pt.startMonth && n ? endFromStart(pt.startMonth, n) : undefined, ...(pt.startMonth && n ? { paidMonths: paidBefore(pt.startMonth, n, pt.dueDay, pt.since) || undefined } : {}) }) }} placeholder="e.g. 6" className="mt-0.5 w-full rounded-[8px] bg-black/[.05] px-2 py-1.5 text-[15px] text-[var(--label)] outline-none" />
+                      </label>
+                      <label className="col-span-2 text-[12px] text-[var(--label-2)]">
                         Months already paid
                         <input inputMode="numeric" value={pt.paidMonths ?? ''} onChange={(e) => set({ paidMonths: parseInt(e.target.value.replace(/\D/g, '')) || undefined })} placeholder="0" className="mt-0.5 w-full rounded-[8px] bg-black/[.05] px-2 py-1.5 text-[15px] text-[var(--label)] outline-none" />
                       </label>
@@ -1544,12 +1611,20 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
         )}
         {kind === 'loan' && !parts.length && (
           <div className="flex gap-3">
-            <Field label="Last payment month">
-              <input type="month" value={endMonth} onChange={(e) => setEndMonth(e.target.value)} className={inputCls} />
+            <Field label="Start month">
+              <input type="month" value={startMonth} onChange={(e) => { const s = e.target.value; setStartMonth(s); const n = parseInt(term); setEndMonth(endFromStart(s, n)); if (s && n) setPaidMonths(String(paidBefore(s, n, parseInt(dueDay) || 1, a?.since) || '')) }} className={inputCls} />
             </Field>
+            <Field label="Months to pay">
+              <input inputMode="numeric" value={term} onChange={(e) => { const v = e.target.value.replace(/\D/g, ''); setTerm(v); const n = parseInt(v); setEndMonth(endFromStart(startMonth, n)); if (startMonth && n) setPaidMonths(String(paidBefore(startMonth, n, parseInt(dueDay) || 1, a?.since) || '')) }} placeholder="e.g. 12" className={inputCls} />
+            </Field>
+          </div>
+        )}
+        {kind === 'loan' && !parts.length && (
+          <div className="space-y-1.5">
             <Field label="Months already paid">
-              <input inputMode="numeric" value={paidMonths} onChange={(e) => setPaidMonths(e.target.value.replace(/\D/g, ''))} placeholder="e.g. 3" className={inputCls} />
+              <input inputMode="numeric" value={paidMonths} onChange={(e) => setPaidMonths(e.target.value.replace(/\D/g, ''))} placeholder="0" className={inputCls} />
             </Field>
+            <p className="px-1 text-[13px] leading-snug text-[var(--label-2)]">{endMonth ? `Last payment: ${new Date(endMonth + '-01T00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}` : 'Set a start month and months to pay.'}</p>
           </div>
         )}
         {!isOwed(kind) && kind !== 'cash' && (
@@ -1569,7 +1644,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
         <motion.button
           whileTap={{ scale: 0.97 }}
           disabled={!name.trim()}
-          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' || kind === 'loan' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, ...(kind === 'credit' && parseFloat(cashback) > 0 ? { cashbackStart: parseFloat(cbStart) || 0, cashbackSince: cbStart !== (a?.cashbackStart ? String(a.cashbackStart) : '') || !a?.cashbackSince ? Math.floor(Date.now() / 60000) * 60000 : a.cashbackSince, cashbackDay: cbDay ? Math.min(31, Math.max(1, parseInt(cbDay))) : undefined } : {}), color, interest: !isOwed(kind) ? parseFloat(interest) || undefined : undefined, main: !isOwed(kind) && main, monthly: kind === 'loan' ? parseFloat(monthly) || undefined : undefined, term: kind === 'loan' && !endMonth ? parseInt(term) || undefined : undefined, endMonth: kind === 'loan' ? endMonth || undefined : undefined, paidMonths: kind === 'loan' ? parseInt(paidMonths) || undefined : undefined, owner: kind === 'loan' ? owner.trim() || undefined : undefined, payer: kind === 'loan' && owner.trim() ? payer : undefined, parts: kind === 'loan' && parts.length ? parts.filter((x) => x.dueDay > 0).map((x) => ({ ...x, name: x.name.trim() || 'Loan' })) : undefined, months: a?.months, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || parts[0]?.dueDay || 1)) : kind === 'credit' && dueDay ? Math.min(31, Math.max(1, parseInt(dueDay))) : undefined })}
+          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' || kind === 'loan' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, ...(kind === 'credit' && parseFloat(cashback) > 0 ? { cashbackStart: parseFloat(cbStart) || 0, cashbackSince: cbStart !== (a?.cashbackStart ? String(a.cashbackStart) : '') || !a?.cashbackSince ? Math.floor(Date.now() / 60000) * 60000 : a.cashbackSince, cashbackDay: cbDay ? Math.min(31, Math.max(1, parseInt(cbDay))) : undefined } : {}), color, interest: !isOwed(kind) ? parseFloat(interest) || undefined : undefined, main: !isOwed(kind) && main, monthly: kind === 'loan' ? parseFloat(monthly) || undefined : undefined, term: kind === 'loan' ? parseInt(term) || undefined : undefined, endMonth: kind === 'loan' ? endMonth || undefined : undefined, startMonth: kind === 'loan' && !parts.length ? startMonth || undefined : undefined, paidMonths: kind === 'loan' ? parseInt(paidMonths) || undefined : undefined, owner: kind === 'loan' ? owner.trim() || undefined : undefined, payer: kind === 'loan' && owner.trim() ? payer : undefined, parts: kind === 'loan' && parts.length ? parts.filter((x) => x.dueDay > 0).map((x) => ({ ...x, name: x.name.trim() || 'Loan' })) : undefined, months: a?.months, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || parts[0]?.dueDay || 1)) : kind === 'credit' && dueDay ? Math.min(31, Math.max(1, parseInt(dueDay))) : undefined })}
           className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40"
           style={{ background: GREEN }}
         >
@@ -1591,7 +1666,7 @@ function BillSheet({ open, b, presetCat, onClose, onSave, onDelete, onConvert }:
   const [due, setDue] = useState('15')
   const [category, setCategory] = useState('bills')
   const [parents, setParents] = useState(false)
-  const [share, setShare] = useState<{ name: string; amount: string }[]>([])
+  const [share, setShare] = useState<{ name: string; amount: string; paidUntil?: string; since?: number }[]>([])
   const [repeat, setRepeat] = useState<'monthly' | 'yearly' | 'once'>('monthly')
   const [dueMonth, setDueMonth] = useState(new Date().getMonth())
   const [onceDate, setOnceDate] = useState('')
@@ -1600,7 +1675,7 @@ function BillSheet({ open, b, presetCat, onClose, onSave, onDelete, onConvert }:
     setRepeat(b?.repeat ?? 'monthly')
     setDueMonth(b?.dueMonth ?? new Date().getMonth())
     setOnceDate(b?.repeat === 'once' && b.dueYear != null && b.dueMonth != null ? `${b.dueYear}-${String(b.dueMonth + 1).padStart(2, '0')}-${String(b.dueDay || 1).padStart(2, '0')}` : '')
-    setShare((b?.share ?? []).map((p) => ({ name: p.name, amount: String(p.amount) })))
+    setShare((b?.share ?? []).map((p) => ({ name: p.name, amount: String(p.amount), paidUntil: p.paidUntil, since: p.since })))
     setName(b?.name ?? '')
     setAmount(b?.amount ? String(b.amount) : '')
     setDue(b?.dueDay ? String(b.dueDay) : '')
@@ -1664,12 +1739,15 @@ function BillSheet({ open, b, presetCat, onClose, onSave, onDelete, onConvert }:
           <span className="mb-1 block text-[13px] font-semibold text-[var(--label-2)] uppercase">Shared with (optional)</span>
           <div className="space-y-2">
             {share.map((p, i) => (
-              <div key={i} className="flex gap-2">
-                <input value={p.name} onChange={(e) => setShare(share.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder="Name" className={`${inputCls} flex-1`} />
-                <input inputMode="decimal" value={p.amount} onChange={(e) => setShare(share.map((x, j) => (j === i ? { ...x, amount: e.target.value.replace(/[^0-9.]/g, '') } : x)))} placeholder="₱ they pay" className={`${inputCls} w-[110px]`} />
-                <button aria-label="Remove person" onClick={() => setShare(share.filter((_, j) => j !== i))} className="grid w-10 place-items-center text-[#ff3b30]">
+              <div key={i} className="space-y-1.5">
+              <div className="grid grid-cols-[minmax(0,1fr)_120px_40px] gap-2">
+                <input value={p.name} onChange={(e) => setShare(share.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder="Name" className={`${inputCls} min-w-0`} />
+                <input inputMode="decimal" value={p.amount} onChange={(e) => setShare(share.map((x, j) => (j === i ? { ...x, amount: e.target.value.replace(/[^0-9.]/g, '') } : x)))} placeholder="₱ they pay" className={`${inputCls} min-w-0`} />
+                <button aria-label="Remove person" onClick={() => setShare(share.filter((_, j) => j !== i))} className="grid place-items-center text-[#ff3b30]">
                   <Trash2 className="size-4" />
                 </button>
+              </div>
+              <SharePaidPick value={p.paidUntil} onChange={(v) => setShare(share.map((x, j) => (j === i ? { ...x, paidUntil: v, since: Date.now() } : x)))} />
               </div>
             ))}
             <button onClick={() => setShare([...share, { name: '', amount: '' }])} className="text-[15px] font-semibold text-[#007aff]">
@@ -1683,7 +1761,7 @@ function BillSheet({ open, b, presetCat, onClose, onSave, onDelete, onConvert }:
         <Field label="Category">
           <Chips value={category} onChange={setCategory} options={CATEGORIES.filter((c) => !c.income).map((c) => ({ v: c.id, label: `${c.label}` }))} />
         </Field>
-        <motion.button whileTap={{ scale: 0.97 }} disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), amount: parseFloat(amount) || 0, ...(repeat === 'once' && onceDate ? { dueDay: Number(onceDate.slice(8)), dueMonth: Number(onceDate.slice(5, 7)) - 1, dueYear: Number(onceDate.slice(0, 4)) } : { dueDay: dueN, dueMonth: repeat === 'yearly' ? dueMonth : undefined }), repeat, category, parents, share: share.filter((p) => p.name.trim() && parseFloat(p.amount) > 0).map((p) => ({ name: p.name.trim(), amount: parseFloat(p.amount) })) })} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
+        <motion.button whileTap={{ scale: 0.97 }} disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), amount: parseFloat(amount) || 0, ...(repeat === 'once' && onceDate ? { dueDay: Number(onceDate.slice(8)), dueMonth: Number(onceDate.slice(5, 7)) - 1, dueYear: Number(onceDate.slice(0, 4)) } : { dueDay: dueN, dueMonth: repeat === 'yearly' ? dueMonth : undefined }), repeat, category, parents, share: share.filter((p) => p.name.trim() && parseFloat(p.amount) > 0).map((p) => ({ name: p.name.trim(), amount: parseFloat(p.amount), ...(p.paidUntil ? { paidUntil: p.paidUntil, since: p.since ?? Date.now() } : { since: p.since ?? Date.now() }) })) })} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
           Save bill
         </motion.button>
         {onConvert && (
@@ -2005,7 +2083,8 @@ function LoanParts({ a, txs, onPay, onLogMonth }: { a: Account; txs: Tx[]; onPay
                   {!pp.active ? ' · finished' : ''}
                 </span>
               </span>
-              {pp.active && !pp.paidThisMonth && (
+              {pp.active && !pp.paidThisMonth && a.owner && a.payer === 'owner' && <AskPaid small onYes={() => onPay(p)} />}
+              {pp.active && !pp.paidThisMonth && !(a.owner && a.payer === 'owner') && (
                 <motion.button whileTap={{ scale: 0.94 }} onClick={() => onPay(p)} className="rounded-full px-3 py-1.5 text-[14px] font-semibold text-white" style={{ background: a.owner && a.payer === 'owner' ? '#af52de' : BLUE }}>
                   {a.owner && a.payer === 'owner' ? 'Paid' : 'Pay'}
                 </motion.button>
@@ -2057,6 +2136,63 @@ function MultiPick({ options, cta, onDone }: { options: string[]; cta: (n: numbe
       <motion.button whileTap={{ scale: 0.97 }} disabled={!picked.length} onClick={() => onDone(picked)} className="mt-3 w-full rounded-[12px] py-3 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
         {cta(picked.length)}
       </motion.button>
+    </div>
+  )
+}
+
+/** "Paid?" for loans someone else pays: asks before logging it. */
+function AskPaid({ onYes, small }: { onYes: () => void; small?: boolean }) {
+  const [ask, setAsk] = useState(false)
+  const size = small ? 'px-3 py-1.5 text-[14px]' : 'px-3.5 py-1.5 text-[15px]'
+  if (!ask)
+    return (
+      <motion.button whileTap={{ scale: 0.94 }} onClick={() => setAsk(true)} className={`shrink-0 rounded-full bg-[#af52de] font-semibold text-white ${size}`}>
+        Paid?
+      </motion.button>
+    )
+  return (
+    <span className="flex shrink-0 flex-col items-end gap-1">
+      <span className="text-[12px] leading-none text-[var(--label-2)]">Already paid for this?</span>
+      <span className="flex gap-1.5">
+      <button onClick={() => setAsk(false)} className={`rounded-full bg-black/[.06] font-semibold ${size}`}>
+        No
+      </button>
+      <motion.button
+        whileTap={{ scale: 0.94 }}
+        onClick={() => {
+          setAsk(false)
+          onYes()
+          toast.success('Marked as paid')
+        }}
+        className={`rounded-full bg-[#af52de] font-semibold text-white ${size}`}
+      >
+        Yes
+      </motion.button>
+      </span>
+    </span>
+  )
+}
+
+/** In the bill form: has this person already paid you, and for how far ahead? */
+function SharePaidPick({ value, onChange }: { value?: string; onChange: (v: string | undefined) => void }) {
+  const now = monthKey(new Date())
+  const prev = (() => { const d = new Date(); return monthKey(new Date(d.getFullYear(), d.getMonth() - 1, 1)) })()
+  const opts = [
+    { v: undefined, l: 'Owes this month' },
+    { v: now, l: 'Paid this month' },
+  ]
+  const ahead = value && value > now
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 pl-1">
+      {opts.map((o) => (
+        <button key={o.l} type="button" onClick={() => onChange(o.v)} className={`rounded-full px-2.5 py-1 text-[13px] ${(value ?? undefined) === o.v || (!o.v && value === prev) ? 'bg-[#34c759] font-semibold text-white' : 'bg-black/[.05]'}`}>
+          {o.l}
+        </button>
+      ))}
+      <label className={`flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-[13px] ${ahead ? 'bg-[#34c759] font-semibold text-white' : 'bg-black/[.05]'}`}>
+        Paid ahead to
+        <input type="month" value={ahead ? value : ''} min={now} onChange={(e) => onChange(e.target.value || undefined)} aria-label="Paid ahead through month" className="w-[118px] bg-transparent text-[13px]" />
+      </label>
     </div>
   )
 }

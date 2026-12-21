@@ -11,17 +11,17 @@ export const isMoney = (e: Entry) => e.foodId === MONEY_ACCOUNT || e.foodId === 
 export type AccountKind = 'cash' | 'bank' | 'ewallet' | 'credit' | 'loan'
 /** Credit cards and loans hold what you owe, not money you have. */
 export const isOwed = (k: AccountKind) => k === 'credit' || k === 'loan'
-export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number; term?: number; paidMonths?: number; since?: number; owner?: string; payer?: 'me' | 'owner'; endMonth?: string; parts?: LoanPart[]; months?: Record<string, number> }
+export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number; term?: number; paidMonths?: number; since?: number; owner?: string; payer?: 'me' | 'owner'; endMonth?: string; startMonth?: string; parts?: LoanPart[]; months?: Record<string, number> }
 
 /** One loan inside a lending account (e.g. several SLoan loans, each with its own due date). `months` holds amounts you logged for specific months (YYYY-MM). */
-export type LoanPart = { id: string; name: string; monthly: number; dueDay: number; endMonth?: string; paidMonths?: number; since?: number; months?: Record<string, number> }
+export type LoanPart = { id: string; name: string; monthly: number; dueDay: number; startMonth?: string; term?: number; endMonth?: string; paidMonths?: number; since?: number; months?: Record<string, number> }
 export const partBillId = (a: { id: string }, p: { id: string }) => `loanbill-${a.id}-${p.id}`
 /** The amount due in a month: what you logged for it, else the usual amount. */
 export const dueFor = (x: { months?: Record<string, number> }, month: string, fallback: number) => x.months?.[month] ?? fallback
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
 /** covered: paid by someone else (e.g. parents), so it never touches your balances or spending. */
 export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string; covered?: boolean; installments?: number }
-export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean; parents?: boolean; share?: { name: string; amount: number }[]; repeat?: 'monthly' | 'yearly' | 'once'; dueMonth?: number; dueYear?: number; currency?: 'USD' }
+export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean; parents?: boolean; share?: SharePerson[]; repeat?: 'monthly' | 'yearly' | 'once'; dueMonth?: number; dueYear?: number; currency?: 'USD' }
 
 /** Today's USD→PHP rate, set by the app when it loads (see lib/fx). Income in USD counts in pesos at this rate. */
 let USD_RATE = 0
@@ -72,7 +72,7 @@ export const MY_ACCOUNTS: Omit<Account, 'id'>[] = [
 ]
 
 /** The account to use when none is named: the main one, else the first non-credit one. */
-export const mainAccount = (accounts: Account[]) => accounts.find((a) => a.main) ?? accounts.find((a) => !isOwed(a.kind)) ?? accounts[0]
+export const mainAccount = (accounts: Account[]) => accounts.find((a) => a.main) ?? accounts.find((a) => !isOwed(a.kind))
 
 /** Common bills and subscriptions to pick from. dueDay 0 = any time in the month. */
 export const COMMON_BILLS: Omit<Bill, 'id'>[] = [
@@ -588,17 +588,46 @@ export function cashbackOf(d: MoneyData, now = new Date()) {
 
 /* ───────── shared subscriptions ───────── */
 
+/** A friend who chips in for a shared bill. `paidUntil` is the last month they'd already paid for when you set it (`since`); payments logged after that push it forward. */
+export type SharePerson = { name: string; amount: number; paidUntil?: string; since?: number }
+
+const monthDiff = (a: string, b: string) => {
+  const [ay, am] = a.split('-').map(Number)
+  const [by, bm] = b.split('-').map(Number)
+  return (by - ay) * 12 + (bm - am)
+}
+const shiftMonth = (key: string, n: number) => {
+  const [y, m] = key.split('-').map(Number)
+  return monthKey(new Date(y, m - 1 + n, 1))
+}
+
+/** One person's running balance: paid ahead, all paid, or how much they owe. */
+export function sharePersonStatus(b: Bill, p: SharePerson, txs: Tx[], now = new Date()) {
+  const month = monthKey(now)
+  const mine = txs.filter((t) => t.bill === shareKey(b.id, p.name)).sort((x, y) => x.at - y.at)
+  const counted = p.paidUntil ? mine.filter((t) => t.at >= (p.since ?? 0)) : mine
+  // Without a set month: they owe from the month they were added (or their first payment, if earlier).
+  const first = counted[0] ? monthKey(counted[0].at) : month
+  const start = p.since ? monthKey(p.since) : b.since ? monthKey(b.since) : month
+  const base = p.paidUntil ?? shiftMonth(first < start ? first : start < month ? start : month, -1)
+  const logged = counted.reduce((s, t) => s + t.amount, 0)
+  const months = p.amount > 0 ? Math.floor(logged / p.amount + 1e-9) : 0
+  const extra = Math.round((logged - months * p.amount) * 100) / 100
+  const through = shiftMonth(base, months)
+  const gap = monthDiff(through, month) // > 0 → months behind, < 0 → months ahead
+  const owe = gap > 0 ? Math.max(0, gap * p.amount - extra) : 0
+  const last = mine[mine.length - 1]
+  return { ...p, through, ahead: Math.max(0, -gap), behind: Math.max(0, gap), owe, paid: gap <= 0, lastTx: last, lastAmount: last?.amount }
+}
+
 export const shareKey = (billId: string, name: string) => `share:${billId}:${name.toLowerCase()}`
 
 /** Who has paid their share of a bill this month. */
 export function shareStatus(b: Bill, txs: Tx[], now = new Date()) {
   const month = monthKey(now)
-  const people = (b.share ?? []).map((p) => {
-    const tx = txs.find((t) => t.bill === shareKey(b.id, p.name) && monthKey(t.at) === month)
-    return { ...p, paid: !!tx, txId: tx?.id }
-  })
-  const collected = people.filter((p) => p.paid).reduce((s, p) => s + p.amount, 0)
-  const owedToYou = people.filter((p) => !p.paid).reduce((s, p) => s + p.amount, 0)
+  const people = (b.share ?? []).map((p) => sharePersonStatus(b, p, txs, now))
+  const collected = txs.filter((t) => (b.share ?? []).some((p) => t.bill === shareKey(b.id, p.name)) && monthKey(t.at) === month).reduce((s, t) => s + t.amount, 0)
+  const owedToYou = people.reduce((s, p) => s + p.owe, 0)
   const yours = Math.max(0, b.amount - people.reduce((s, p) => s + p.amount, 0))
   return { people, collected, owedToYou, yours }
 }
@@ -634,7 +663,7 @@ export function monthForecast(d: MoneyData, now = new Date()) {
     const pc = pendingCashback(a, d.txs, now)
     if (pc?.pending && pc.next && pc.next <= endOfMonth) incoming.push({ label: `${a.name} cashback`, amount: pc.pending })
   }
-  for (const b of d.bills) if (b.share?.length) for (const p of shareStatus(b, d.txs, now).people) if (!p.paid) incoming.push({ label: `${p.name} (${b.name})`, amount: p.amount })
+  for (const b of d.bills) if (b.share?.length) for (const p of shareStatus(b, d.txs, now).people) if (p.owe > 0) incoming.push({ label: `${p.name} (${b.name})`, amount: p.owe })
   const daysLeft = endOfMonth.getDate() - now.getDate()
   for (const a of d.accounts) {
     const i = interestOf(a, balanceOf(a, d.txs))
@@ -678,6 +707,38 @@ export function upcomingOccasional(bills: Bill[], now = new Date()) {
 }
 
 /* ───────── loans ───────── */
+
+/** Move a YYYY-MM month key by n months. */
+export const addMonths = (key: string, n: number) => {
+  const [y, m] = key.split('-').map(Number)
+  return monthKey(new Date(y, m - 1 + n, 1))
+}
+
+/** Start month + months to pay → month of the last payment. */
+export const endFromStart = (start: string, term: number) => (start && term > 0 ? addMonths(start, term - 1) : '')
+
+/** Payments whose due date had already passed before the loan was added to the app (a first guess at months already paid). */
+export function paidBefore(start: string, term: number, dueDay: number, added = Date.now()) {
+  if (!start || !(term > 0)) return 0
+  const a = new Date(added)
+  const today = new Date(a.getFullYear(), a.getMonth(), a.getDate())
+  let n = 0
+  for (let i = 0; i < term; i++) {
+    const [y, m] = addMonths(start, i).split('-').map(Number)
+    const due = new Date(y, m - 1, Math.min(dueDay || 1, new Date(y, m, 0).getDate()))
+    if (due < today) n++
+    else break
+  }
+  return n
+}
+
+/** For loans saved before start months existed: work the start month back from the end month. */
+export function startFromEnd(end: string, paid: number, dueDay: number, now = new Date()) {
+  const [ey, em] = end.split('-').map(Number)
+  const left = Math.max(0, (ey - now.getFullYear()) * 12 + (em - 1 - now.getMonth()) - (now.getDate() > (dueDay || 1) ? 1 : 0) + 1)
+  const term = left + paid
+  return { start: term ? addMonths(end, -(term - 1)) : end, term }
+}
 
 /** Months paid, months left and months missed for a loan. */
 export function loanProgress(a: Account, txs: Tx[], now = new Date()) {
