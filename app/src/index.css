@@ -467,8 +467,8 @@ img { -webkit-touch-callout: none; -webkit-user-drag: none; }
 .ios-sheet .chip { background: #fff; }
 
 /* ───────────── v6: motion layer ───────────── */
-.t-skel { display: grid; }
-.t-skel > .t-skel-skeleton, .t-skel > .t-skel-content { position: relative; inset: auto; grid-area: 1 / 1; }
+.t-skel { display: grid; grid-template-columns: minmax(0, 1fr); }
+.t-skel > .t-skel-skeleton, .t-skel > .t-skel-content { position: relative; inset: auto; grid-area: 1 / 1; min-width: 0; }
 .fly-ghost { position: fixed; z-index: 90; object-fit: contain; pointer-events: none; filter: drop-shadow(0 12px 24px rgba(0,0,0,.25)); will-change: transform; }
 .burst-bit { position: fixed; z-index: 90; border-radius: 999px; pointer-events: none; margin: -4px 0 0 -4px; will-change: transform; }
 .t-tilt { perspective: 700px; }

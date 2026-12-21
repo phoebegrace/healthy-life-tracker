@@ -216,7 +216,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
             }}
             aria-label={hidden ? 'Show amounts' : 'Hide amounts'}
             aria-pressed={hidden}
-            className="-mt-1 -mr-1 grid size-9 place-items-center rounded-full bg-white/15"
+            className="-mt-1 grid size-9 shrink-0 place-items-center rounded-full bg-white/15"
           >
             {hidden ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
           </motion.button>

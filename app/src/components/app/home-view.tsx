@@ -161,7 +161,7 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
                         haptic(5)
                         toggleMoney()
                       }}
-                      className="-m-1.5 grid size-7 place-items-center rounded-full active:bg-black/[.06]"
+                      className="-my-1 grid size-6 shrink-0 place-items-center rounded-full active:bg-black/[.06]"
                     >
                       {hideMoney ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                     </span>
