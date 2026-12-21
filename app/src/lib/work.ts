@@ -151,12 +151,32 @@ export const linkColor = (l: { label: string; url: string }) => {
   return LINK_PRESETS.find((p) => p.label !== 'Website' && s.includes(p.label.toLowerCase()))?.color ?? '#007aff'
 }
 
-export type ProjectSort = 'name' | 'started'
-/** Sort projects A–Z, or by start date (newest first; ones without a date go last). */
-export function sortProjects(list: Project[], by: ProjectSort): Project[] {
+export type ProjectSort = 'latest' | 'oldest' | 'name' | 'status' | 'due'
+export const SORTS: { id: ProjectSort; label: string }[] = [
+  { id: 'latest', label: 'Latest' },
+  { id: 'oldest', label: 'Oldest' },
+  { id: 'name', label: 'A–Z' },
+  { id: 'status', label: 'Status' },
+  { id: 'due', label: 'Due soonest' },
+]
+const STATUS_ORDER: ProjectStatus[] = ['active', 'review', 'planning', 'recurring', 'live', 'paused', 'done']
+/** Latest/oldest go by start date (then when it was added); projects without a date go last. */
+export function sortProjects(list: Project[], by: ProjectSort | string): Project[] {
   const out = [...list]
-  if (by === 'name') return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }))
-  return out.sort((a, b) => (b.started ?? '').localeCompare(a.started ?? '') || a.name.localeCompare(b.name))
+  const name = (a: Project, b: Project) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })
+  const start = (p: Project) => p.started ?? ''
+  switch (by) {
+    case 'name':
+      return out.sort(name)
+    case 'oldest':
+      return out.sort((a, b) => (!start(a) ? 1 : !start(b) ? -1 : start(a).localeCompare(start(b))) || a.order - b.order)
+    case 'status':
+      return out.sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || name(a, b))
+    case 'due':
+      return out.sort((a, b) => (!a.due ? 1 : !b.due ? -1 : a.due.localeCompare(b.due)) || name(a, b))
+    default:
+      return out.sort((a, b) => start(b).localeCompare(start(a)) || b.order - a.order)
+  }
 }
 export const startedLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 

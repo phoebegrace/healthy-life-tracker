@@ -1,10 +1,10 @@
-import { Clapperboard, Gamepad2 as Game, Globe, GraduationCap, Megaphone, Newspaper, Smartphone, TrendingUp, Tv, Folder as FolderGlyph, BookOpen, Briefcase, Camera, Check, ChevronLeft, ChevronRight, ExternalLink, Flag, Lightbulb as Idea, Link2, ArrowRight, Gamepad2, Home, Lightbulb, MoreHorizontal, Music, Palette, Plus, Rocket, ShoppingBag, Star, Trash2, type LucideIcon } from 'lucide-react'
+import { ArrowUpDown, ChevronDown, Clapperboard, Gamepad2 as Game, Globe, GraduationCap, Megaphone, Newspaper, Smartphone, TrendingUp, Tv, Folder as FolderGlyph, BookOpen, Briefcase, Camera, Check, ChevronLeft, ChevronRight, ExternalLink, Flag, Lightbulb as Idea, Link2, ArrowRight, Gamepad2, Home, Lightbulb, MoreHorizontal, Music, Palette, Plus, Rocket, ShoppingBag, Star, Trash2, type LucideIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { shrinkPhoto } from '@/lib/store'
-import { CADENCE, sortProjects, startedLabel, type ProjectSort, LINK_PRESETS, PROJECT_CATEGORIES, categoryOf, categoriesOf, linkColor, CLIENT_COLORS, DEFAULT_FOLDER, FOLDER_ICONS, STATUS, fullUrl, hostOf, statusLabel, statusShort, dueLabel, isDueToday, isOverdue, newWorkId, progress, todayISO, type Client, type Folder, type Project, type Task, type WorkData } from '@/lib/work'
+import { CADENCE, SORTS, sortProjects, startedLabel, type ProjectSort, LINK_PRESETS, PROJECT_CATEGORIES, categoryOf, categoriesOf, linkColor, CLIENT_COLORS, DEFAULT_FOLDER, FOLDER_ICONS, STATUS, fullUrl, hostOf, statusLabel, statusShort, dueLabel, isDueToday, isOverdue, newWorkId, progress, todayISO, type Client, type Folder, type Project, type Task, type WorkData } from '@/lib/work'
 import { LargeTitle, Section, haptic } from './ios'
 
 export type WorkActions = {
@@ -196,9 +196,10 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
   // Projects without a client sit on the main Work screen.
   const [sortBy, setSortBy] = useState<ProjectSort>(() => {
     try {
-      return (localStorage.getItem('work-sort') as ProjectSort) || 'name'
+      const s = localStorage.getItem('work-sort')
+      return (SORTS.some((x) => x.id === s) ? s : s === 'started' ? 'latest' : 'latest') as ProjectSort
     } catch {
-      return 'name'
+      return 'latest'
     }
   })
   const changeSort = (s: ProjectSort) => {
@@ -210,18 +211,17 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
     }
   }
   const sortSwitch = (
-    <div className="flex items-center gap-1 rounded-full bg-black/[.05] p-[3px] text-[13px] font-semibold">
-      {(
-        [
-          ['name', 'A–Z'],
-          ['started', 'Started'],
-        ] as const
-      ).map(([id, label]) => (
-        <button key={id} onClick={() => changeSort(id)} className={`rounded-full px-2.5 py-1 ${sortBy === id ? 'bg-white shadow-sm' : 'text-[var(--label-2)]'}`}>
-          {label}
-        </button>
-      ))}
-    </div>
+    <label className="relative flex items-center gap-1 rounded-full bg-black/[.05] py-1 pr-2 pl-2.5 text-[13px] font-semibold">
+      <ArrowUpDown className="size-3.5 text-[var(--label-2)]" />
+      <select value={sortBy} onChange={(e) => changeSort(e.target.value as ProjectSort)} aria-label="Sort projects" className="appearance-none bg-transparent pr-0.5 outline-none">
+        {SORTS.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.label}
+          </option>
+        ))}
+      </select>
+      <ChevronDown className="size-3.5 text-[var(--label-2)]" />
+    </label>
   )
   const loose = sortProjects(data.projects.filter((p) => !p.client || !data.clients.some((c) => c.id === p.client)), sortBy)
   const projectsOf = (cid: string) => sortProjects(data.projects.filter((p) => p.client === cid), sortBy)
@@ -662,14 +662,8 @@ function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTa
             <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: `${(STATUS[project.status] ?? STATUS.active).color}1f`, color: (STATUS[project.status] ?? STATUS.active).color }}>
               {statusLabel(project)}
             </span>
-            {liveLink(project) && (
-              <a href={fullUrl(liveLink(project)!.url)} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 items-center gap-1 font-semibold text-[#007aff]">
-                <Link2 className="size-3.5 shrink-0" />
-                <span className="truncate">{hostOf(liveLink(project)!.url)}</span>
-              </a>
-            )}
+            {project.started ? <span>Started {startedLabel(project.started)}</span> : null}
             {project.due ? <span>· due {dueLabel(project.due)}</span> : null}
-            {project.started ? <span>· started {startedLabel(project.started)}</span> : null}
           </p>
         </div>
       </div>
@@ -1159,39 +1153,21 @@ function ProjectNotes({ project, onSave }: { project: Project; onSave: (p: Proje
   )
 }
 
-/** The link to show for a project: one labelled live/site/website, else the first. */
-const liveLink = (p: Project) => (p.links ?? []).find((l) => /live|site|web|prod|app|store|page/i.test(l.label)) ?? (p.links ?? [])[0]
 
-/** Under a project's name: its live link (tap to open), plus late and due notes. */
+/** Under a project's name: its categories and the date it started, plus late and due notes. */
 function SubLine({ p, late, today }: { p: Project; late: number; today: string }) {
-  const link = liveLink(p)
   const cats = categoriesOf(p).map((c) => categoryOf(c)!)
-  if (!link && !late && !p.due && !cats.length) return null
+  const bits = [p.started ? `Started ${startedLabel(p.started)}` : '', p.due ? `due ${dueLabel(p.due, today)}` : ''].filter(Boolean)
+  if (!cats.length && !bits.length && !late) return null
   return (
     <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[13px] text-[var(--label-2)]">
       {cats.map((cat) => (
-        <span key={cat.id} className="inline-flex shrink-0 items-center gap-1" style={{ color: cat.color }}>
+        <span key={cat.id} className="inline-flex shrink-0 items-center" style={{ color: cat.color }} title={cat.label}>
           <FolderIcon name={cat.icon} className="size-3.5" />
-          {!link && cats.length === 1 && cat.label}
         </span>
       ))}
-      {!link && cats.length > 1 && <span className="truncate">{cats.map((c) => c.label).join(' · ')}</span>}
-      {link && (
-        <span
-          role="link"
-          tabIndex={0}
-          onClick={(e) => {
-            e.stopPropagation()
-            window.open(fullUrl(link.url), '_blank', 'noopener')
-          }}
-          className="inline-flex min-w-0 items-center gap-1 font-semibold text-[#007aff]"
-        >
-          <Link2 className="size-3.5 shrink-0" />
-          <span className="truncate">{hostOf(link.url)}</span>
-        </span>
-      )}
-      {late ? <span className="shrink-0 text-[#ff3b30]">{link ? '· ' : ''}{late} late</span> : null}
-      {p.due ? <span className="shrink-0">{link || late ? '· ' : ''}due {dueLabel(p.due, today)}</span> : null}
+      <span className="truncate">{bits.join(' · ') || cats.map((c) => c.label).join(' · ')}</span>
+      {late ? <span className="shrink-0 text-[#ff3b30]">· {late} late</span> : null}
     </span>
   )
 }
