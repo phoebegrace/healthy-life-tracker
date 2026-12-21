@@ -136,143 +136,168 @@ export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, 
     if (!on && c !== 'calm' && concerns.includes('calm')) checks.toggle(todayKey, concernItem('calm'))
   }
 
+  const [tab, setTab] = useState<'today' | 'plan' | 'shelf'>('today')
+  const [tipsOpen, setTipsOpen] = useState(false)
+  const problems = concerns.filter((c) => c !== 'calm')
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <LargeTitle eyebrow="Your routine, built from your shelf" title="Skin" />
+      <div className="mx-4 flex rounded-[10px] bg-black/[.06] p-[3px]" role="tablist">
+        {(
+          [
+            ['today', 'Today'],
+            ['plan', 'Plan'],
+            ['shelf', 'Shelf'],
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => { haptic(5); setTab(id) }} className={`relative flex-1 rounded-[8px] py-1.5 text-[15px] font-semibold ${tab === id ? '' : 'text-[var(--label-2)]'}`}>
+            {tab === id && <motion.span layoutId="skin-seg" className="absolute inset-0 rounded-[8px] bg-white shadow-[0_2px_6px_rgba(0,0,0,.12)]" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+            <span className="relative">{label}</span>
+          </button>
+        ))}
+      </div>
 
-      <Section title="Face scan" footer="Your photo is only read, never saved. Natural daylight, no makeup or filter works best.">
-        <FaceScan scan={scan} scanning={scanning} onScan={onScan} signedIn={signedIn} checks={checks} dateKey={todayKey} />
-      </Section>
+      {tab === 'today' && (
+        <>
+          <Section title="Face scan">
+            <FaceScan scan={scan} scanning={scanning} onScan={onScan} signedIn={signedIn} checks={checks} dateKey={todayKey} />
+          </Section>
 
-      <Section title="How’s your skin today?" footer="Tap all that fit. Tonight’s routine and tips change with your answer.">
-        <div className="flex flex-wrap gap-2 p-4">
-          {CONCERNS.map((c) => {
-            const on = concerns.includes(c.v)
-            return (
-              <motion.button
-                key={c.v}
-                whileTap={{ scale: 0.94 }}
-                role="checkbox"
-                aria-checked={on}
-                onClick={() => setConcern(c.v)}
-                className={`rounded-full px-3.5 py-2 text-[15px] transition-colors ${on ? 'font-semibold text-white' : 'bg-black/[.05]'}`}
-                style={on ? { background: PINK } : undefined}
-              >
-                {c.emoji} {c.label}
-              </motion.button>
-            )
-          })}
-        </div>
-        <AnimatePresence initial={false}>
-          {concerns.map((c) => (
-            <motion.div key={c} initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-              <div className="mx-4 mb-3 rounded-[14px] bg-[#ff2d55]/[.07] p-3.5">
-                <p className="mb-1.5 text-[16px] font-semibold">{ADVICE[c].title}</p>
-                <ul className="space-y-1.5">
-                  {ADVICE[c].tips.map((t) => (
-                    <li key={t} className="flex gap-2 text-[14px] leading-snug">
-                      <span className="text-[#ff2d55]">•</span>
-                      {t}
-                    </li>
-                  ))}
-                </ul>
+          <Section title="How’s your skin today?">
+            <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-3.5">
+              {CONCERNS.map((c) => {
+                const on = concerns.includes(c.v)
+                return (
+                  <motion.button
+                    key={c.v}
+                    whileTap={{ scale: 0.94 }}
+                    role="checkbox"
+                    aria-checked={on}
+                    onClick={() => setConcern(c.v)}
+                    className={`shrink-0 rounded-full px-3.5 py-2 text-[15px] whitespace-nowrap transition-colors ${on ? 'font-semibold text-white' : 'bg-black/[.05]'}`}
+                    style={on ? { background: PINK } : undefined}
+                  >
+                    {c.emoji} {c.label}
+                  </motion.button>
+                )
+              })}
+            </div>
+            {problems.length > 0 && (
+              <div className="border-t border-black/[.06]">
+                <button onClick={() => setTipsOpen((o) => !o)} aria-expanded={tipsOpen} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
+                  <span className="flex-1 text-[15px]">💡 Tips for {problems.map((c) => CONCERNS.find((x) => x.v === c)?.label.toLowerCase()).join(', ')}</span>
+                  <ChevronDown className={`size-4 text-[var(--label-2)] transition-transform ${tipsOpen ? 'rotate-180' : ''}`} />
+                </button>
+                <AnimatePresence initial={false}>
+                  {tipsOpen && (
+                    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+                      {problems.map((c) => (
+                        <div key={c} className="mx-4 mb-3 rounded-[14px] bg-[#ff2d55]/[.07] p-3.5">
+                          <p className="mb-1.5 text-[15px] font-semibold">{ADVICE[c].title}</p>
+                          <ul className="space-y-1.5">
+                            {ADVICE[c].tips.map((tp) => (
+                              <li key={tp} className="flex gap-2 text-[14px] leading-snug">
+                                <span className="text-[#ff2d55]">•</span>
+                                {tp}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </Section>
+            )}
+          </Section>
 
-      <Section title="☀️ Morning" footer="Every day. Sunscreen is the step that makes the rest worth it.">
-        <Routine steps={AM_ROUTINE} slot="am" checks={checks} todayKey={todayKey} color="#ff9500" />
-      </Section>
+          <Section title="Routine" footer={night.reason ? `🔄 ${night.reason} (Planned: ${NIGHTS[night.planned].label.toLowerCase()}.)` : `Tonight is ${n.label.toLowerCase()}: ${n.blurb}`}>
+            <SkinToday checks={checks} dateKey={todayKey} profile={profile} scan={scan} />
+          </Section>
+        </>
+      )}
 
-      <Section title={`🌙 Tonight · ${n.label}`} footer={n.skip}>
-        <div className="px-4 pt-3.5">
-          <p className="text-[15px] leading-snug">{n.blurb}</p>
-          {night.reason && (
-            <p className="mt-2 rounded-[10px] bg-[#34c759]/12 px-3 py-2 text-[14px] leading-snug">
-              🔄 {night.reason} <span className="text-[var(--label-2)]">(Planned: {NIGHTS[night.planned].label.toLowerCase()}.)</span>
-            </p>
-          )}
-        </div>
-        <Routine steps={n.steps} slot="pm" checks={checks} todayKey={todayKey} color={n.color} />
-      </Section>
-
-      <Section title="🧴 Body care" footer="Glycolic for the body, a few nights a week. Do it on a night when you’re not rushing to get dressed.">
-        <BodyCare checks={checks} dateKey={todayKey} />
-      </Section>
-
-      <Section title="This week’s nights">
-        <div className="flex gap-1.5 p-4">
-          {week.map((k, i) => {
-            const isToday = i === date.getDay()
-            return (
-              <div key={i} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-                <span className={`text-[11px] ${isToday ? 'font-bold' : 'text-[var(--label-2)]'}`}>{['S', 'M', 'T', 'W', 'T', 'F', 'S'][i]}</span>
-                <span className="grid size-[36px] place-items-center rounded-full text-[17px]" style={{ background: `${NIGHTS[k].color}${isToday ? '40' : '1c'}`, outline: isToday ? `2px solid ${NIGHTS[k].color}` : undefined }}>
-                  {NIGHTS[k].emoji}
+      {tab === 'plan' && (
+        <>
+          <Section title="This week’s nights">
+            <div className="flex gap-1.5 p-4">
+              {week.map((k, i) => {
+                const isToday = i === date.getDay()
+                return (
+                  <div key={i} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+                    <span className={`text-[11px] ${isToday ? 'font-bold' : 'text-[var(--label-2)]'}`}>{['S', 'M', 'T', 'W', 'T', 'F', 'S'][i]}</span>
+                    <span className="grid size-[36px] place-items-center rounded-full text-[17px]" style={{ background: `${NIGHTS[k].color}${isToday ? '40' : '1c'}`, outline: isToday ? `2px solid ${NIGHTS[k].color}` : undefined }}>
+                      {NIGHTS[k].emoji}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 px-4 pb-3.5 text-[12px] text-[var(--label-2)]">
+              {(['exfoliate', 'brighten', 'clear', 'recovery'] as const).filter((k) => week.includes(k)).map((k) => (
+                <span key={k}>
+                  {NIGHTS[k].emoji} {NIGHTS[k].label.replace(' night', '')}
                 </span>
+              ))}
+            </div>
+          </Section>
+
+          <Section title="🧴 Body care" footer="Glycolic for the body, a few nights a week.">
+            <BodyCare checks={checks} dateKey={todayKey} />
+          </Section>
+
+          <Section
+            title="Picked for you"
+            action={
+              profile ? (
+                <button onClick={onSurvey} className="flex items-center gap-1 text-[15px] text-[#007aff]">
+                  <SlidersHorizontal className="size-4" /> Edit
+                </button>
+              ) : undefined
+            }
+          >
+            {profile ? (
+              <ul className="divide-y divide-black/[.06]">
+                {shelfTips(profile).map((tp) => (
+                  <li key={tp.title} className="px-4 py-3">
+                    <p className="text-[16px] font-semibold">{tp.title}</p>
+                    <p className="mt-0.5 text-[14px] leading-snug text-[var(--label-2)]">{tp.body}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="p-4">
+                <p className="text-[14px] leading-snug text-[var(--label-2)]">5 quick questions about your skin type, sensitivity and goals. Your night plan and tips adjust to the answers.</p>
+                <motion.button whileTap={{ scale: 0.97 }} onClick={onSurvey} className="mt-3 w-full rounded-[12px] py-3 text-[17px] font-semibold text-white" style={{ background: PINK }}>
+                  Take the skin survey
+                </motion.button>
               </div>
-            )
-          })}
-        </div>
-        <div className="flex flex-wrap gap-x-3 gap-y-1 px-4 pb-3.5 text-[12px] text-[var(--label-2)]">
-          {(['exfoliate', 'brighten', 'clear', 'recovery'] as const).filter((k) => week.includes(k)).map((k) => (
-            <span key={k}>
-              {NIGHTS[k].emoji} {NIGHTS[k].label.replace(' night', '')}
-            </span>
-          ))}
-        </div>
-      </Section>
+            )}
+          </Section>
 
-      <Section
-        title="Picked for you"
-        action={
-          profile ? (
-            <button onClick={onSurvey} className="flex items-center gap-1 text-[15px] text-[#007aff]">
-              <SlidersHorizontal className="size-4" /> Edit
-            </button>
-          ) : undefined
-        }
-      >
-        {profile ? (
-          <ul className="divide-y divide-black/[.06]">
-            {shelfTips(profile).map((t) => (
-              <li key={t.title} className="px-4 py-3">
-                <p className="text-[16px] font-semibold">{t.title}</p>
-                <p className="mt-0.5 text-[14px] leading-snug text-[var(--label-2)]">{t.body}</p>
-              </li>
+          <Section title="Golden rules" footer="General skincare guidance, not medical advice. For painful, cystic or long-lasting breakouts, see a dermatologist.">
+            <ul className="space-y-2 p-4">
+              {RULES.map((r) => (
+                <li key={r} className="flex gap-2.5 text-[15px] leading-snug">
+                  <span style={{ color: PINK }}>✦</span>
+                  {r}
+                </li>
+              ))}
+            </ul>
+          </Section>
+        </>
+      )}
+
+      {tab === 'shelf' && (
+        <Section title="Your shelf" footer="Tap a product to see what it does and what to watch out for.">
+          <div className="divide-y divide-black/[.06]">
+            {(Object.keys(PRODUCTS) as (keyof typeof PRODUCTS)[]).map((id) => (
+              <ShelfItem key={id} id={id} />
             ))}
-          </ul>
-        ) : (
-          <div className="p-4">
-            <p className="text-[17px] font-semibold">Tailor this to your skin</p>
-            <p className="mt-1 text-[14px] leading-snug text-[var(--label-2)]">5 quick questions about your skin type, sensitivity and goals. Your night plan and tips adjust to the answers.</p>
-            <motion.button whileTap={{ scale: 0.97 }} onClick={onSurvey} className="mt-3.5 w-full rounded-[12px] py-3 text-[17px] font-semibold text-white" style={{ background: PINK }}>
-              Take the skin survey
-            </motion.button>
           </div>
-        )}
-      </Section>
-
-      <Section title="Your shelf" footer="Tap a product to see what it does and what to watch out for.">
-        <div className="divide-y divide-black/[.06]">
-          {(Object.keys(PRODUCTS) as (keyof typeof PRODUCTS)[]).map((id) => (
-            <ShelfItem key={id} id={id} />
-          ))}
-        </div>
-      </Section>
-
-      <Section title="Golden rules" footer="General skincare guidance, not medical advice. For painful, cystic or long-lasting breakouts, see a dermatologist.">
-        <ul className="space-y-2 p-4">
-          {RULES.map((r) => (
-            <li key={r} className="flex gap-2.5 text-[15px] leading-snug">
-              <span style={{ color: PINK }}>✦</span>
-              {r}
-            </li>
-          ))}
-        </ul>
-      </Section>
+        </Section>
+      )}
     </div>
   )
 }
@@ -308,6 +333,7 @@ function ScanTips({ tips, checks, dateKey }: { tips: string[]; checks: Checks; d
 
 function FaceScan({ scan, scanning, onScan, signedIn, checks, dateKey }: { scan: SkinReading | null; scanning: boolean; onScan: (f: File) => void; signedIn: boolean; checks: Checks; dateKey: string }) {
   const input = useRef<HTMLInputElement>(null)
+  const [more, setMore] = useState(false)
   const pick = () => input.current?.click()
   return (
     <div className="p-4">
@@ -330,34 +356,45 @@ function FaceScan({ scan, scanning, onScan, signedIn, checks, dateKey }: { scan:
         </div>
       ) : scan && scan.is_face ? (
         <div>
-          <p className="text-[16px] leading-snug">{scan.summary}</p>
-          {!scan.photo_ok && <p className="mt-2 rounded-[10px] bg-[#ff9500]/12 px-3 py-2 text-[14px]">📸 The photo was hard to read, so take this lightly. Try daylight facing a window, no makeup.</p>}
-          {scan.observations.length > 0 && (
-            <ul className="mt-3 space-y-1.5">
-              {scan.observations.map((o, i) => (
-                <li key={i} className="text-[15px] leading-snug">
-                  <span className="font-semibold">{o.area}:</span> <span className="text-[var(--label-2)]">{o.note}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="mt-3 rounded-[14px] bg-[#ff2d55]/[.07] p-3.5">
-            <p className="mb-1.5 text-[15px] font-semibold">
-              Tonight: {NIGHTS[scan.tonight].emoji} {NIGHTS[scan.tonight].label.toLowerCase()}
-            </p>
-            <p className="mb-1 text-[13px] text-[var(--label-2)]">Your night checklist below now follows this. Tick the tips as you do them:</p>
-            <ScanTips tips={scan.tips} checks={checks} dateKey={dateKey} />
-          </div>
+          <button onClick={() => setMore((m) => !m)} aria-expanded={more} className="flex w-full items-start gap-3 text-left">
+            <span className="grid size-[40px] shrink-0 place-items-center rounded-[12px] text-[20px]" style={{ background: `${NIGHTS[scan.tonight].color}22` }}>
+              {NIGHTS[scan.tonight].emoji}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-semibold text-[var(--label-2)]">Tonight: {NIGHTS[scan.tonight].label.toLowerCase()}</span>
+              <span className={`block text-[15px] leading-snug ${more ? '' : 'line-clamp-2'}`}>{scan.summary}</span>
+            </span>
+            <ChevronDown className={`mt-1 size-4 shrink-0 text-[var(--label-2)] transition-transform ${more ? 'rotate-180' : ''}`} />
+          </button>
+          <AnimatePresence initial={false}>
+            {more && (
+              <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+                {!scan.photo_ok && <p className="mt-3 rounded-[10px] bg-[#ff9500]/12 px-3 py-2 text-[14px]">📸 The photo was hard to read, so take this lightly. Try daylight facing a window, no makeup.</p>}
+                {scan.observations.length > 0 && (
+                  <ul className="mt-3 space-y-1.5">
+                    {scan.observations.map((o, i) => (
+                      <li key={i} className="text-[14px] leading-snug">
+                        <span className="font-semibold">{o.area}:</span> <span className="text-[var(--label-2)]">{o.note}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="mt-3 rounded-[14px] bg-[#ff2d55]/[.07] p-3">
+                  <p className="mb-1 text-[13px] text-[var(--label-2)]">Tips from the scan. Your night checklist follows it.</p>
+                  <ScanTips tips={scan.tips} checks={checks} dateKey={dateKey} />
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
           {scan.see_derm && <p className="mt-3 rounded-[10px] bg-[#ff3b30]/10 px-3 py-2 text-[14px] leading-snug">🩺 Something here is worth showing a dermatologist, especially if it hurts, spreads or doesn’t settle in a couple of weeks.</p>}
-          <p className="mt-3 text-[13px] text-[var(--label-2)]">Your skin check below was filled in from this scan. Tap to adjust.</p>
-          <button onClick={pick} className="mt-2 flex items-center gap-1.5 text-[15px] text-[#007aff]">
+          <button onClick={pick} className="mt-2.5 flex items-center gap-1.5 text-[15px] text-[#007aff]">
             <Camera className="size-4" /> Scan again
           </button>
         </div>
       ) : (
         <div>
-          <p className="text-[16px] leading-snug">{scan && !scan.is_face ? 'Couldn’t find a face in that photo. Try a front-facing selfie.' : 'Take a selfie and AI looks at your skin today: pimples, oil, dryness, redness and marks. Then it picks tonight’s routine from your own products.'}</p>
-          <motion.button whileTap={{ scale: 0.97 }} onClick={pick} disabled={!signedIn} className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-[12px] py-3 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: PINK }}>
+          <p className="text-[15px] leading-snug">{scan && !scan.is_face ? 'Couldn’t find a face in that photo. Try a front-facing selfie.' : 'A selfie, and AI picks tonight’s routine from your own products.'}</p>
+          <motion.button whileTap={{ scale: 0.97 }} onClick={pick} disabled={!signedIn} className="mt-3 flex w-full items-center justify-center gap-2 rounded-[12px] py-3 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: PINK }}>
             <Camera className="size-5" /> Scan my face
           </motion.button>
           {!signedIn && <p className="mt-2 text-[13px] text-[var(--label-2)]">Sign in (Settings) to use the face scan.</p>}
@@ -427,12 +464,12 @@ function BodyCare({ checks, dateKey }: { checks: Checks; dateKey: string }) {
 }
 
 /** Compact morning and night skincare checklist for the Today tab. */
-export function SkinToday({ checks, dateKey, profile, onOpenSkin, scan }: { checks: Checks; dateKey: string; profile: SkinProfile | null; onOpenSkin: () => void; scan?: SkinReading | null }) {
+export function SkinToday({ checks, dateKey, profile, onOpenSkin, scan }: { checks: Checks; dateKey: string; profile: SkinProfile | null; onOpenSkin?: () => void; scan?: SkinReading | null }) {
   const date = dateOf(dateKey)
   const concerns = CONCERNS.filter((c) => checks.isDone(dateKey, concernItem(c.v))).map((c) => c.v)
   const fromScan = scan?.is_face ? scan : null
   const n = NIGHTS[tonight(profile ?? DEFAULT_SKIN, date, concerns, fromScan?.tonight).kind]
-  const [open, setOpen] = useState<'am' | 'pm' | null>(() => (new Date().getHours() < 14 ? 'am' : 'pm'))
+  const [open, setOpen] = useState<'am' | 'pm' | 'scan' | null>(() => (new Date().getHours() < 14 ? 'am' : 'pm'))
   const rows = [
     { slot: 'am' as const, title: '☀️ Morning', steps: AM_ROUTINE, color: '#ff9500' },
     { slot: 'pm' as const, title: `🌙 Night · ${n.label.replace(' night', '')}`, steps: n.steps, color: n.color },
@@ -464,9 +501,24 @@ export function SkinToday({ checks, dateKey, profile, onOpenSkin, scan }: { chec
         )
       })}
       {fromScan && fromScan.tips.length > 0 && (
-        <div className="border-t border-black/[.06] px-4 py-3">
-          <p className="mb-1 text-[17px]">📸 From your face scan</p>
-          <ScanTips tips={fromScan.tips} checks={checks} dateKey={dateKey} />
+        <div className="border-t border-black/[.06]">
+          <button onClick={() => setOpen(open === 'scan' ? null : 'scan')} aria-expanded={open === 'scan'} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
+            <span className="flex-1 text-[17px]">📸 Face scan tips</span>
+            <span className="text-[15px] font-semibold text-[var(--label-2)] tabular-nums">
+              {fromScan.tips.filter((_, i) => checks.isDone(dateKey, `scan-tip:${i}`)).length}/{fromScan.tips.length}
+            </span>
+            <ChevronDown className={`size-4 text-[var(--label-2)] transition-transform ${open === 'scan' ? 'rotate-180' : ''}`} />
+          </button>
+          <AnimatePresence initial={false}>
+            {open === 'scan' && (
+              <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+                <div className="px-4 pb-3">
+                  <p className="mb-1 text-[13px] leading-snug text-[var(--label-2)]">{fromScan.summary}</p>
+                  <ScanTips tips={fromScan.tips} checks={checks} dateKey={dateKey} />
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       )}
       {bodyDue(date).length > 0 && (
@@ -495,9 +547,11 @@ export function SkinToday({ checks, dateKey, profile, onOpenSkin, scan }: { chec
           </div>
         </div>
       )}
-      <button onClick={onOpenSkin} className="w-full border-t border-black/[.06] px-4 py-3 text-left text-[15px] text-[#007aff]">
-        Skin check, face scan and tips →
-      </button>
+      {onOpenSkin && (
+        <button onClick={onOpenSkin} className="w-full border-t border-black/[.06] px-4 py-3 text-left text-[15px] text-[#007aff]">
+          Skin check, face scan and tips →
+        </button>
+      )}
     </div>
   )
 }

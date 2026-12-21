@@ -187,9 +187,9 @@ export async function readStatement(pdf: Blob, card: string): Promise<import('./
 }
 
 /** Today's highlights across every area (signed in only). */
-export async function dailyHighlights(summary: string): Promise<import('./highlights').Highlights> {
+export async function dailyHighlights(summary: string, only?: string): Promise<import('./highlights').Highlights> {
   if (!supabase) throw new ReadError('signed-out')
-  const { data: out, error } = await supabase.functions.invoke('daily-highlights', { body: { summary } })
+  const { data: out, error } = await supabase.functions.invoke('daily-highlights', { body: only ? { summary, only } : { summary } })
   if (error) {
     let code = 'claude'
     const res = (error as { context?: Response }).context

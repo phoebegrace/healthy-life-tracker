@@ -34,7 +34,8 @@ Money: general budgeting guidance only, not financial advice.
 Skin: general skincare guidance, not medical advice.
 Skip areas with no data. If almost nothing is logged, say so kindly and suggest one small thing to log.`
 
-const Body = z.object({ summary: z.string().max(40000) })
+const AREA = z.enum(['food', 'skin', 'money', 'fitness', 'sleep', 'habits'])
+const Body = z.object({ summary: z.string().max(40000), only: AREA.optional() })
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
@@ -56,11 +57,13 @@ Deno.serve(async (req) => {
   try {
     const response = await client.beta.messages.parse({
       model: 'claude-opus-5-5',
-      max_tokens: 6000,
+      max_tokens: parsed.data.only ? 1500 : 6000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       output_config: { effort: 'low', format: betaZodOutputFormat(Highlights) },
-      system: SYSTEM,
+      system: parsed.data.only
+        ? `${SYSTEM}\n\nThis is a quick update for one area only: ${parsed.data.only}. Return exactly one entry in areas, for ${parsed.data.only}, even if little is logged (then gently say what to log). Keep headline to a short line about that area and focus to at most one item.`
+        : SYSTEM,
       messages: [{ role: 'user', content: parsed.data.summary }],
     })
     if (response.stop_reason === 'refusal') return json({ error: 'refused' }, 422)

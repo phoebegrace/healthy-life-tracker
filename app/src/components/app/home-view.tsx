@@ -1,8 +1,8 @@
-import { RefreshCw, Settings } from 'lucide-react'
-import { motion } from 'motion/react'
-import type { ReactNode } from 'react'
+import { ChevronDown, RefreshCw, Settings } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useState, type ReactNode } from 'react'
 
-import type { Highlights } from '@/lib/highlights'
+import type { Area, Highlights } from '@/lib/highlights'
 import { LargeTitle, Section, haptic } from './ios'
 
 type Go = (v: 'today' | 'journal' | 'habits' | 'skin' | 'money' | 'achievements') => void
@@ -36,9 +36,11 @@ const AREA: Record<Highlights['areas'][number]['area'], { emoji: string; label: 
 }
 const STATUS = { good: '#34c759', okay: '#ff9f0a', watch: '#ff3b30' }
 
-export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, recap, checklist, skin, onSettings, work }: { work?: string; stats: HomeStats; highlights: Highlights | null; loading: boolean; onRefresh: () => void; signedIn: boolean; go: Go; recap: ReactNode; checklist: ReactNode; skin: ReactNode; onSettings: () => void }) {
+export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, recap, checklist, skin, onSettings, work, updating = [] }: { work?: string; updating?: Area[]; stats: HomeStats; highlights: Highlights | null; loading: boolean; onRefresh: () => void; signedIn: boolean; go: Go; recap: ReactNode; checklist: ReactNode; skin: ReactNode; onSettings: () => void }) {
   const h = new Date().getHours()
   const hello = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
+  const [range, setRange] = useState<'day' | 'week'>('day')
+  const [openArea, setOpenArea] = useState<Area | null>(null)
   const tiles: { emoji: string; label: string; value: string; sub: string; go: Parameters<Go>[0]; pct?: number; color: string }[] = [
     { emoji: '🍽', label: 'Food', value: `${stats.kcal.toLocaleString()} kcal`, sub: `${stats.meals} meal${stats.meals === 1 ? '' : 's'} · 💧 ${stats.glasses}/${stats.waterGoal}`, go: 'today', pct: stats.kcal / stats.kcalGoal, color: '#ff2d55' },
     { emoji: '🧴', label: 'Skin', value: `${Number(stats.skinAm) + Number(stats.skinPm)}/2`, sub: `☀️ ${stats.skinAm ? '✓' : '–'}  🌙 ${stats.skinPm ? '✓' : '–'}`, go: 'skin', pct: (Number(stats.skinAm) + Number(stats.skinPm)) / 2, color: '#af52de' },
@@ -47,6 +49,7 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
     { emoji: '👟', label: 'Steps', value: stats.steps.toLocaleString(), sub: `goal ${stats.stepGoal.toLocaleString()}`, go: 'habits', pct: stats.steps / stats.stepGoal, color: '#ff9500' },
     { emoji: '🏆', label: `Level ${stats.level}`, value: stats.levelName, sub: `${stats.points.toLocaleString()} points`, go: 'achievements', color: '#ff9f0a' },
   ]
+  const busy = updating.length > 0
   return (
     <div className="space-y-6">
       <LargeTitle
@@ -59,16 +62,64 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
         }
       />
 
+      <div>
+        <div className="mx-4 mb-2.5 flex rounded-[10px] bg-black/[.06] p-[3px]" role="tablist">
+          {(
+            [
+              ['day', 'Today'],
+              ['week', 'This week'],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={range === id} onClick={() => { haptic(5); setRange(id) }} className={`relative flex-1 rounded-[8px] py-1.5 text-[15px] font-semibold ${range === id ? '' : 'text-[var(--label-2)]'}`}>
+              {range === id && <motion.span layoutId="home-seg" className="absolute inset-0 rounded-[8px] bg-white shadow-[0_2px_6px_rgba(0,0,0,.12)]" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+              <span className="relative">{label}</span>
+            </button>
+          ))}
+        </div>
+        {range === 'day' ? (
+          <div className="mx-4 grid grid-cols-2 gap-2.5">
+            {tiles.map((t) => (
+              <motion.button
+                key={t.label}
+                whileTap={{ scale: 0.97 }}
+                onClick={() => {
+                  haptic(5)
+                  go(t.go)
+                }}
+                className="ios-card rounded-[16px] p-3.5 text-left"
+              >
+                <p className="text-[13px] font-semibold text-[var(--label-2)]">
+                  {t.emoji} {t.label}
+                </p>
+                <p className="mt-1 truncate text-[20px] leading-tight font-bold tabular-nums">{t.value}</p>
+                <p className="mt-0.5 truncate text-[12px] text-[var(--label-2)]">{t.sub}</p>
+                {t.pct != null && (
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/[.07]">
+                    <motion.div className="h-full rounded-full" style={{ background: t.color }} initial={{ width: 0 }} animate={{ width: `${Math.min(1, t.pct) * 100}%` }} />
+                  </div>
+                )}
+              </motion.button>
+            ))}
+          </div>
+        ) : (
+          <Section footer="Monday to today. Resets every Monday.">{recap}</Section>
+        )}
+      </div>
+
+      <Section title="Checklist">{checklist}</Section>
+
+      {skin}
+
       <Section
-        title="✨ Today’s highlights"
+        title="✨ Highlights"
         action={
           highlights && signedIn ? (
-            <button onClick={onRefresh} disabled={loading} aria-label="Refresh highlights" className="flex items-center gap-1 text-[15px] text-[#007aff] disabled:opacity-40">
-              <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
+            <button onClick={onRefresh} disabled={loading || busy} aria-label="Refresh all highlights" className="flex items-center gap-1 text-[15px] text-[#007aff] disabled:opacity-40">
+              <RefreshCw className={`size-4 ${loading || busy ? 'animate-spin' : ''}`} /> {busy ? 'Updating' : 'Refresh all'}
             </button>
           ) : undefined
         }
-        footer={highlights?.at ? `By AI · ${new Date(highlights.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}. General guidance, not medical or financial advice.` : undefined}
+        footer={highlights?.at ? 'Updates on its own a few seconds after you log something, only for the part that changed. General guidance, not medical or financial advice.' : undefined}
       >
         {loading && !highlights ? (
           <div className="flex items-center gap-3 p-4">
@@ -92,20 +143,44 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
               </div>
             )}
             <div className="mt-2 divide-y divide-black/[.06]">
-              {highlights.areas.map((a) => (
-                <button key={a.area} onClick={() => go(AREA[a.area].go)} className="flex w-full gap-3 px-4 py-3 text-left active:bg-black/[.04]">
-                  <span className="relative grid size-[38px] shrink-0 place-items-center rounded-[10px] bg-black/[.04] text-[20px]">
-                    {AREA[a.area].emoji}
-                    <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full border-2 border-white" style={{ background: STATUS[a.status] }} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[12px] font-semibold tracking-wide text-[var(--label-2)] uppercase">{AREA[a.area].label}</span>
-                    <span className="block text-[16px] leading-snug font-semibold">{a.title}</span>
-                    <span className="mt-0.5 block text-[14px] leading-snug text-[var(--label-2)]">{a.detail}</span>
-                    {a.tip && <span className="mt-1 block text-[14px] leading-snug">👉 {a.tip}</span>}
-                  </span>
-                </button>
-              ))}
+              {highlights.areas.map((a) => {
+                const open = openArea === a.area
+                const at = highlights.areaAt?.[a.area] ?? highlights.at
+                return (
+                  <div key={a.area}>
+                    <button onClick={() => setOpenArea(open ? null : a.area)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
+                      <span className="relative grid size-[36px] shrink-0 place-items-center rounded-[10px] bg-black/[.04] text-[19px]">
+                        {AREA[a.area].emoji}
+                        <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full border-2 border-white" style={{ background: STATUS[a.status] }} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5 text-[12px] font-semibold tracking-wide text-[var(--label-2)] uppercase">
+                          {AREA[a.area].label}
+                          {updating.includes(a.area) && <RefreshCw className="size-3 animate-spin text-[#5856d6]" aria-label="Updating" />}
+                        </span>
+                        <span className="block text-[15.5px] leading-snug font-semibold">{a.title}</span>
+                      </span>
+                      <ChevronDown className={`size-4 shrink-0 text-[var(--label-2)] transition-transform ${open ? 'rotate-180' : ''}`} />
+                    </button>
+                    <AnimatePresence initial={false}>
+                      {open && (
+                        <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+                          <div className="space-y-1 pr-4 pb-3 pl-[64px]">
+                            <p className="text-[14px] leading-snug text-[var(--label-2)]">{a.detail}</p>
+                            {a.tip && <p className="text-[14px] leading-snug">👉 {a.tip}</p>}
+                            <div className="flex items-center justify-between pt-1">
+                              <span className="text-[12px] text-[var(--label-2)]">{at ? `Updated ${new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}</span>
+                              <button onClick={() => go(AREA[a.area].go)} className="text-[14px] font-semibold text-[#007aff]">
+                                Open {AREA[a.area].label} →
+                              </button>
+                            </div>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                )
+              })}
             </div>
           </div>
         ) : (
@@ -126,39 +201,6 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
           </div>
         )}
       </Section>
-
-      <div className="mx-4 grid grid-cols-2 gap-2.5">
-        {tiles.map((t) => (
-          <motion.button
-            key={t.label}
-            whileTap={{ scale: 0.97 }}
-            onClick={() => {
-              haptic(5)
-              go(t.go)
-            }}
-            className="ios-card rounded-[16px] p-3.5 text-left"
-          >
-            <p className="text-[13px] font-semibold text-[var(--label-2)]">
-              {t.emoji} {t.label}
-            </p>
-            <p className="mt-1 truncate text-[20px] leading-tight font-bold tabular-nums">{t.value}</p>
-            <p className="mt-0.5 truncate text-[12px] text-[var(--label-2)]">{t.sub}</p>
-            {t.pct != null && (
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/[.07]">
-                <motion.div className="h-full rounded-full" style={{ background: t.color }} initial={{ width: 0 }} animate={{ width: `${Math.min(1, t.pct) * 100}%` }} />
-              </div>
-            )}
-          </motion.button>
-        ))}
-      </div>
-
-      <Section title="This week" footer="Monday to today. Resets every Monday.">
-        {recap}
-      </Section>
-
-      <Section title="Checklist">{checklist}</Section>
-
-      {skin}
     </div>
   )
 }

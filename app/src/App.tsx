@@ -35,7 +35,7 @@ import { ME_PROFILE, WEIGHT, isWorkDay, meSummary, weightEntry, workHours, type 
 import { catOf, type ReceiptReading } from '@/lib/money'
 import { WeeklyRecap } from '@/components/app/weekly-recap'
 import { ChecklistCard } from '@/components/app/checklist-card'
-import { HIGHLIGHTS, daySummary, type Highlights } from '@/lib/highlights'
+import { AREAS, HIGHLIGHTS, areaPrompt, areaSummaries, daySummary, type Area, type Highlights } from '@/lib/highlights'
 import { monthForecast, totals, billStatus as billStatusFn } from '@/lib/money'
 import { CHECK_ITEMS, FITNESS_ITEMS, WATER_GOAL, type CheckItem } from '@/lib/store'
 import { GUIDE_KCAL } from '@/lib/foods'
@@ -413,28 +413,78 @@ export default function App() {
     }
   }, [hlEntry])
   const [hlLoading, setHlLoading] = useState(false)
+  const [hlUpdating, setHlUpdating] = useState<Area[]>([])
+  const hlInput = () => ({ todayKey, entries, water, isDone: checks.isDone, steps, sleep: sleepByDay, notes, money, stepGoal: profile?.stepGoal ?? 8000, level: `${journalLevel.level} (${journalLevel.name})`, me: meSummary(me, latestKg) })
+  // What each area's data looks like right now. Only areas whose data changed get rewritten.
+  const areaNow = useMemo(() => areaSummaries(hlInput()), [entries, water, checks, steps, sleepByDay, notes, money, todayKey, journalLevel.level, profile?.stepGoal, me, latestKg]) // eslint-disable-line react-hooks/exhaustive-deps
+  const hlRef = useRef<Highlights | null>(null)
+  hlRef.current = highlights
+  const saveHl = (h: Highlights) => {
+    hlRef.current = h
+    saveMeta(`${HIGHLIGHTS}-${todayKey}`, todayKey, HIGHLIGHTS, { note: JSON.stringify(h), name: 'Highlights' })
+  }
   const runHighlights = async () => {
     if (!session || hlLoading) return
     setHlLoading(true)
+    const seen = { ...areaNow }
     try {
-      const r = await dailyHighlights(daySummary({ todayKey, entries, water, isDone: checks.isDone, steps, sleep: sleepByDay, notes, money, stepGoal: profile?.stepGoal ?? 8000, level: `${journalLevel.level} (${journalLevel.name})`, me: meSummary(me, latestKg) }))
-      saveMeta(`${HIGHLIGHTS}-${todayKey}`, todayKey, HIGHLIGHTS, { note: JSON.stringify({ ...r, at: Date.now(), dateKey: todayKey }), name: 'Highlights' })
+      const r = await dailyHighlights(daySummary(hlInput()))
+      const now = Date.now()
+      saveHl({ ...r, at: now, dateKey: todayKey, seen, areaAt: Object.fromEntries(AREAS.map((a) => [a, now])) })
     } catch (err) {
       toast.error(aiErrorMessage(err))
     } finally {
       setHlLoading(false)
     }
   }
-  // Once a day, when Home opens and synced data has had a moment to arrive.
+  /** Rewrites just the areas whose data changed, one at a time. */
+  const hlBusy = useRef(false)
+  const updateAreas = async () => {
+    const h = hlRef.current
+    if (!session || !h || hlBusy.current || hlLoading || document.visibilityState !== 'visible') return
+    if (!h.seen) {
+      saveHl({ ...h, seen: { ...areaNow } })
+      return
+    }
+    const changed = AREAS.filter((a) => h.seen?.[a] !== areaNow[a])
+    if (!changed.length) return
+    hlBusy.current = true
+    setHlUpdating(changed)
+    try {
+      for (const a of changed) {
+        const snapshot = areaNow[a]
+        try {
+          const r = await dailyHighlights(areaPrompt(hlInput(), a, areaNow), a)
+          const cur = hlRef.current ?? h
+          const fresh = r.areas.find((x) => x.area === a)
+          const areas = [...cur.areas.filter((x) => x.area !== a), ...(fresh ? [fresh] : [])].sort((x, y) => AREAS.indexOf(x.area) - AREAS.indexOf(y.area))
+          saveHl({ ...cur, areas, seen: { ...cur.seen, [a]: snapshot }, areaAt: { ...cur.areaAt, [a]: Date.now() } })
+        } catch {
+          // Quietly try again on the next change.
+        }
+        setHlUpdating((u) => u.filter((x) => x !== a))
+      }
+    } finally {
+      hlBusy.current = false
+      setHlUpdating([])
+    }
+  }
+  // After you log something, wait a little (in case more is coming) and then refresh only what changed.
+  useEffect(() => {
+    if (!ready || !session || !highlights) return
+    const id = setTimeout(() => void updateAreas(), 12000)
+    return () => clearTimeout(id)
+  }, [areaNow, ready, session, !!highlights]) // eslint-disable-line react-hooks/exhaustive-deps
+  // First highlights of the day, once synced data has had a moment to arrive.
   const hlAuto = useRef('')
   useEffect(() => {
-    if (view !== 'home' || !ready || !session || highlights || hlAuto.current === todayKey) return
+    if (!ready || !session || highlights || hlAuto.current === todayKey) return
     const id = setTimeout(() => {
       hlAuto.current = todayKey
       void runHighlights()
-    }, 2500)
+    }, 4000)
     return () => clearTimeout(id)
-  }, [view, ready, session, highlights, todayKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, session, highlights, todayKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [quickOpen, setQuickOpen] = useState(false)
   const receiptEntries = useMemo(() => allEntries.filter((e) => e.foodId === 'money-tx' && e.hasPhoto), [allEntries])
@@ -706,6 +756,7 @@ export default function App() {
                 highlights={highlights}
                 loading={hlLoading}
                 onRefresh={() => void runHighlights()}
+                updating={hlUpdating}
                 signedIn={!!session}
                 go={go}
                 onSettings={() => setSettingsOpen(true)}

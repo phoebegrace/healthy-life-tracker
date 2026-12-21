@@ -1,4 +1,4 @@
-import { ChevronDown, Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -67,6 +67,23 @@ export type MoneyActions = {
 
 export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAnalyze, signedIn, statements, readingStatement, onReadStatement, onImportStatement, quick }: { data: MoneyData; actions: MoneyActions; onAutomate: () => void; analysis: MoneyAnalysis | null; analyzing: boolean; onAnalyze: () => void; signedIn: boolean; statements: Record<string, StatementReading>; readingStatement: string | null; onReadStatement: (file: File, a: Account) => void; onImportStatement: (a: Account, lines: StatementTx[], updateCard: boolean, s: StatementReading) => void; quick?: { kind: 'expense' | 'income'; n: number } | null }) {
   const fileRef = useRef<HTMLInputElement>(null)
+  // Hide amounts on the main card, e.g. for screenshots. Remembered on this device.
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem('money-hide') === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggleHidden = () =>
+    setHidden((h) => {
+      try {
+        localStorage.setItem('money-hide', h ? '0' : '1')
+      } catch {
+        /* private mode */
+      }
+      return !h
+    })
   const [pickFor, setPickFor] = useState<Account | null>(null)
   const [stmtFor, setStmtFor] = useState<Account | null>(null)
   const onStatement = (a: Account) => {
@@ -174,63 +191,78 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
   }, [recent])
   const name = (id?: string) => data.accounts.find((a) => a.id === id)?.name ?? '—'
 
+  const P = (n: number, sign?: boolean) => (hidden ? '₱ •••••' : peso(n, sign))
   return (
     <div className="space-y-6">
       <LargeTitle eyebrow="Every peso, in one place" title="Money" />
 
       <div className="mx-4 rounded-[20px] p-5 text-white" style={{ background: 'linear-gradient(135deg,#1c7c54,#0f5132)' }}>
-        <p className="text-[14px] opacity-80">Total money you have</p>
-        <p className="text-[36px] leading-tight font-bold tabular-nums">{peso(t.have)}</p>
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-[14px] opacity-80">Total money you have</p>
+          <motion.button
+            whileTap={{ scale: 0.9 }}
+            onClick={() => {
+              haptic(5)
+              toggleHidden()
+            }}
+            aria-label={hidden ? 'Show amounts' : 'Hide amounts'}
+            aria-pressed={hidden}
+            className="-mt-1 -mr-1 grid size-9 place-items-center rounded-full bg-white/15"
+          >
+            {hidden ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
+          </motion.button>
+        </div>
+        <p className="text-[36px] leading-tight font-bold tabular-nums">{P(t.have)}</p>
         <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 text-[14px] [&>span]:whitespace-nowrap">
           <span>
             <span className="opacity-75">Owed</span>
             <br />
-            <span className="text-[17px] font-semibold tabular-nums">{peso(t.owe)}</span>
+            <span className="text-[17px] font-semibold tabular-nums">{P(t.owe)}</span>
           </span>
           <span>
             <span className="opacity-75">Net</span>
             <br />
-            <span className="text-[17px] font-semibold tabular-nums">{peso(t.net)}</span>
+            <span className="text-[17px] font-semibold tabular-nums">{P(t.net)}</span>
           </span>
           {(cb.total > 0 || pendingTotal > 0) && (
             <span>
               <span className="opacity-75">Cashback pending</span>
               <br />
-              <span className="text-[17px] font-semibold tabular-nums">{peso(pendingTotal || cb.thisMonth)}</span>
+              <span className="text-[17px] font-semibold tabular-nums">{P(pendingTotal || cb.thisMonth)}</span>
             </span>
           )}
           <span>
             <span className="opacity-75">Spent in {monthName.slice(0, 3)}</span>
             <br />
-            <span className="text-[17px] font-semibold tabular-nums">{peso(sum.spent)}</span>
+            <span className="text-[17px] font-semibold tabular-nums">{P(sum.spent)}</span>
           </span>
         </div>
         {(fc.inSum > 0 || fc.dueSum > 0) && (
           <button onClick={() => setFcOpen((o) => !o)} className="mt-4 block w-full rounded-[14px] bg-white/15 p-3 text-left">
             <span className="flex items-baseline justify-between text-[14px]">
               <span className="opacity-85">Coming in</span>
-              <span className="font-semibold tabular-nums">{peso(fc.inSum, true)}</span>
+              <span className="font-semibold tabular-nums">{P(fc.inSum, true)}</span>
             </span>
             <span className="mt-0.5 flex items-baseline justify-between text-[14px]">
               <span className="opacity-85">Dues left this month</span>
-              <span className="font-semibold tabular-nums">−{peso(fc.dueSum)}</span>
+              <span className="font-semibold tabular-nums">−{P(fc.dueSum)}</span>
             </span>
             <span className="mt-1.5 flex items-baseline justify-between border-t border-white/25 pt-1.5">
               <span className="text-[14px] opacity-85">After dues by {fc.endOfMonth.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-              <span className="text-[22px] font-bold tabular-nums">{peso(fc.after)}</span>
+              <span className="text-[22px] font-bold tabular-nums">{P(fc.after)}</span>
             </span>
             {fcOpen && (
               <span className="mt-2 block space-y-0.5 border-t border-white/25 pt-2 text-[13px] opacity-90">
                 {fc.incoming.map((x, i) => (
                   <span key={`i${i}`} className="flex justify-between">
                     <span>＋ {x.label}</span>
-                    <span className="tabular-nums">{peso(x.amount)}</span>
+                    <span className="tabular-nums">{P(x.amount)}</span>
                   </span>
                 ))}
                 {fc.dues.map((x, i) => (
                   <span key={`d${i}`} className="flex justify-between">
                     <span>− {x.label}</span>
-                    <span className="tabular-nums">{peso(x.amount)}</span>
+                    <span className="tabular-nums">{P(x.amount)}</span>
                   </span>
                 ))}
               </span>
