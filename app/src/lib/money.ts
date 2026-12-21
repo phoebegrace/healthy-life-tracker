@@ -13,7 +13,7 @@ export const isOwed = (k: AccountKind) => k === 'credit' || k === 'loan'
 export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number }
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
 export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string }
-export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string }
+export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean }
 
 export const KIND_LOOK: Record<AccountKind, { label: string; emoji: string }> = {
   cash: { label: 'Cash', emoji: '💵' },
@@ -205,13 +205,33 @@ export function guessCategory(note: string): string {
 /* ───────── income schedule ───────── */
 
 /** Expected paydays this month and whether each was received. */
+export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+/** Weekly paydays that fall in this month. */
+const weeklyDates = (b: Bill, now: Date) => {
+  const out: number[] = []
+  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  for (let d = 1; d <= last; d++) if (new Date(now.getFullYear(), now.getMonth(), d).getDay() === b.weekday) out.push(d)
+  return out
+}
+
 export function incomeStatus(bills: Bill[], txs: Tx[], now = new Date()) {
   const month = monthKey(now)
   const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
   return bills
     .filter((b) => b.kind === 'income')
     .flatMap((b) =>
-      (b.days?.length ? b.days : [b.dueDay]).map((d) => {
+      b.weekday != null
+        ? weeklyDates(b, now).map((day) => {
+            const key = `${b.id}@${day}`
+            // Counts as received if it landed that day or up to 2 days later (e.g. Wednesday instead of Tuesday).
+            const start = new Date(now.getFullYear(), now.getMonth(), day).getTime()
+            const received = txs.some((t) => t.bill === key && monthKey(t.at) === month) || txs.some((t) => t.kind === 'income' && t.bill?.startsWith(`${b.id}@`) && t.at >= start && t.at < start + 3 * 86_400_000)
+            return { bill: b, day, key, received, daysLeft: day - now.getDate() }
+          })
+            // Paydays from before this income was added aren't listed (log those with the Income button).
+            .filter((p) => p.received || !b.since || new Date(now.getFullYear(), now.getMonth(), p.day + 2).getTime() >= b.since)
+        : (b.days?.length ? b.days : [b.dueDay]).map((d) => {
         const day = Math.min(d, last)
         const key = `${b.id}@${d}`
         return { bill: b, day, key, received: txs.some((t) => t.bill === key && monthKey(t.at) === month), daysLeft: day - now.getDate() }
@@ -219,7 +239,8 @@ export function incomeStatus(bills: Bill[], txs: Tx[], now = new Date()) {
     )
     .sort((a, b) => a.day - b.day)
 }
-export const expectedMonthlyIncome = (bills: Bill[]) => bills.filter((b) => b.kind === 'income').reduce((s, b) => s + b.amount * (b.days?.length || 1), 0)
+/** Average monthly income from the schedule (weekly pay counts as 52 weeks ÷ 12 months). */
+export const expectedMonthlyIncome = (bills: Bill[]) => bills.filter((b) => b.kind === 'income').reduce((s, b) => s + (b.weekday != null ? (b.amount * 52) / 12 : b.amount * (b.days?.length || 1)), 0)
 
 /* ───────── tips ───────── */
 
@@ -356,7 +377,7 @@ export function moneySummary(d: MoneyData, now = new Date()): string {
   for (const a of d.accounts) lines.push(`- ${a.name} (${KIND_LOOK[a.kind].label}${a.main ? ', main' : ''}): ${isOwed(a.kind) ? 'owed' : 'balance'} ₱${balanceOf(a, d.txs)}${a.limit ? `, limit ₱${a.limit}` : ''}${a.monthly ? `, pays ₱${a.monthly}/month on day ${a.dueDay}` : ''}`)
   const inc = d.bills.filter((b) => b.kind === 'income')
   lines.push('\nRegular income:')
-  for (const b of inc) lines.push(`- ${b.name}: ₱${b.amount} on day ${(b.days ?? [b.dueDay]).join(' & ')} into ${d.accounts.find((a) => a.id === b.account)?.name ?? 'main'}`)
+  for (const b of inc) lines.push(`- ${b.name}: ₱${b.amount} ${b.weekday != null ? `every week on ${WEEKDAYS[b.weekday]}${b.orNextDay ? ' or the day after' : ''} (about ₱${Math.round((b.amount * 52) / 12)}/month)` : `on day ${(b.days ?? [b.dueDay]).join(' & ')}`} into ${d.accounts.find((a) => a.id === b.account)?.name ?? 'main'}`)
   if (!inc.length) lines.push('- none set')
   lines.push('\nBills & subscriptions:')
   for (const b of d.bills.filter((b) => b.kind !== 'income')) lines.push(`- ${b.name} (${catOf(b.category).label}): ₱${b.amount} due day ${b.dueDay}`)

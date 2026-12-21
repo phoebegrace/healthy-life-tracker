@@ -17,6 +17,7 @@ import {
   incomeStatus,
   expectedMonthlyIncome,
   isOwed,
+  WEEKDAYS,
   peso,
   recos,
   totals,
@@ -202,7 +203,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
             Add
           </button>
         }
-        footer={paydays.length ? `Expected ${peso(expectedMonthlyIncome(data.bills))} a month. Tap “Received” when it lands.` : 'Your salary, freelance clients and other regular income.'}
+        footer={paydays.length ? `About ${peso(Math.round(expectedMonthlyIncome(data.bills)))} a month on average. Tap “Received” when it lands.` : 'Your salary, freelance clients and other regular income.'}
       >
         {paydays.length ? (
           <div className="divide-y divide-black/[.06]">
@@ -213,7 +214,10 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                     {catOf(p.bill.category).emoji} {p.bill.name}
                   </span>
                   <span className="text-[13px]" style={{ color: p.received ? GREEN : p.daysLeft < 0 ? '#ff9500' : 'var(--label-2)' }}>
-                    {p.received ? 'Received ✓' : p.daysLeft < 0 ? `Expected on the ${ordinal(p.day)}, not marked yet` : p.daysLeft === 0 ? 'Payday today' : `Payday on the ${ordinal(p.day)} · in ${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'}`}
+                    {(() => {
+                      const when = p.bill.weekday != null ? `${new Date(new Date().getFullYear(), new Date().getMonth(), p.day).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${p.bill.orNextDay ? ` or ${WEEKDAYS[(p.bill.weekday + 1) % 7].slice(0, 3)}` : ''}` : `the ${ordinal(p.day)}`
+                      return p.received ? `${when} · Received ✓` : p.daysLeft < (p.bill.orNextDay ? -1 : 0) ? `${when} · not marked yet` : p.daysLeft <= 0 ? `Payday ${p.daysLeft === 0 ? 'today' : 'window'} · ${when}` : `${when} · in ${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'}`
+                    })()}
                   </span>
                 </button>
                 <span className="text-[16px] tabular-nums text-[#248a3d]">{peso(p.bill.amount, true)}</span>
@@ -696,6 +700,9 @@ function IncomeSheet({ open, b, accounts, onClose, onSave, onDelete }: { open: b
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
   const [days, setDays] = useState('15, 30')
+  const [weekly, setWeekly] = useState(true)
+  const [weekday, setWeekday] = useState(2)
+  const [orNext, setOrNext] = useState(true)
   const [account, setAccount] = useState('')
   const [category, setCategory] = useState('salary')
   useEffect(() => {
@@ -705,6 +712,9 @@ function IncomeSheet({ open, b, accounts, onClose, onSave, onDelete }: { open: b
     setDays((b?.days ?? [b?.dueDay ?? 15, ...(b ? [] : [30])]).join(', '))
     setAccount(b?.account ?? mainAccount(accounts)?.id ?? '')
     setCategory(b?.category ?? 'salary')
+    setWeekly(b ? b.weekday != null : true)
+    setWeekday(b?.weekday ?? 2)
+    setOrNext(b ? !!b.orNextDay : true)
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const dayList = [...new Set(days.split(/[^0-9]+/).map((x) => parseInt(x)).filter((x) => x >= 1 && x <= 31))].sort((x, y) => x - y)
   return (
@@ -716,16 +726,31 @@ function IncomeSheet({ open, b, accounts, onClose, onSave, onDelete }: { open: b
         <Field label="Amount each payday">
           <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" className={inputCls} />
         </Field>
-        <Field label="Paydays (day of the month)">
-          <input value={days} onChange={(e) => setDays(e.target.value)} placeholder="e.g. 15, 30" className={inputCls} />
+        <Field label="How often">
+          <Chips value={weekly ? 'w' : 'm'} onChange={(v) => setWeekly(v === 'w')} options={[{ v: 'w', label: 'Every week' }, { v: 'm', label: 'Set days of the month' }]} />
         </Field>
+        {weekly ? (
+          <>
+            <Field label="Payday">
+              <Chips value={String(weekday)} onChange={(v) => setWeekday(Number(v))} options={WEEKDAYS.map((d, i) => ({ v: String(i), label: d.slice(0, 3) }))} />
+            </Field>
+            <label className="flex items-center justify-between rounded-[12px] bg-black/[.04] px-3.5 py-3">
+              <span className="text-[16px]">Sometimes lands the next day ({WEEKDAYS[(weekday + 1) % 7]})</span>
+              <input type="checkbox" checked={orNext} onChange={(e) => setOrNext(e.target.checked)} className="size-6 accent-[#34c759]" />
+            </label>
+          </>
+        ) : (
+          <Field label="Paydays (day of the month)">
+            <input value={days} onChange={(e) => setDays(e.target.value)} placeholder="e.g. 15, 30" className={inputCls} />
+          </Field>
+        )}
         <Field label="Goes into">
           <Chips value={account} onChange={setAccount} options={accounts.filter((a) => !isOwed(a.kind)).map((a) => ({ v: a.id, label: a.name }))} />
         </Field>
         <Field label="Type">
           <Chips value={category} onChange={setCategory} options={CATEGORIES.filter((c) => c.income).map((c) => ({ v: c.id, label: `${c.emoji} ${c.label}` }))} />
         </Field>
-        <motion.button whileTap={{ scale: 0.97 }} disabled={!name.trim() || !(parseFloat(amount) > 0) || !dayList.length} onClick={() => onSave({ kind: 'income', name: name.trim(), amount: parseFloat(amount), dueDay: dayList[0], days: dayList, account: account || undefined, category })} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
+        <motion.button whileTap={{ scale: 0.97 }} disabled={!name.trim() || !(parseFloat(amount) > 0) || (!weekly && !dayList.length)} onClick={() => onSave(weekly ? { kind: 'income', name: name.trim(), amount: parseFloat(amount), dueDay: 1, weekday, orNextDay: orNext, account: account || undefined, category } : { kind: 'income', name: name.trim(), amount: parseFloat(amount), dueDay: dayList[0], days: dayList, account: account || undefined, category })} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
           Save income
         </motion.button>
         {onDelete && (
