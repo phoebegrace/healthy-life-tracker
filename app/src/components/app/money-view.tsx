@@ -2528,28 +2528,13 @@ function incomeLine(bills: Bill[]) {
 
 /** Top of the Loans list: what's due this month and what's left on the loans you pay. */
 function LoansSummary({ data, loans }: { data: MoneyData; loans: Account[] }) {
-  const cm = monthKey(new Date())
   const mine = loans.filter((a) => !(a.owner && a.payer === 'owner'))
-  let due = 0
-  let paid = 0
-  let left = 0
-  for (const a of mine) {
-    const lp = loanProgress(a, data.txs)
-    left += Math.max(0, lp.left)
-    if (a.parts?.length) {
-      for (const pt of a.parts) {
-        const pp = partProgress(a, pt, data.txs)
-        if (!pp.active) continue
-        const amt = dueFor(pt, cm, pt.monthly)
-        if (pp.paidThisMonth) paid += amt
-        else due += amt
-      }
-    } else {
-      const amt = a.ongoing ? (ongoingSchedule(a, cm)[0]?.[1] ?? 0) : dueFor(a, cm, installmentPlan(a, data.txs).thisMonth || a.monthly || 0)
-      if (lp.paidThisMonth) paid += amt
-      else if (lp.left > 0) due += amt
-    }
-  }
+  const ids = new Set(mine.map((a) => a.id))
+  // Same rule as the Dues summary: this month's loan payments that are due, paid or not yet.
+  const items = billStatus(data.bills, data.txs, new Date(), data.accounts).filter((s) => s.bill.loan && ids.has(s.bill.loan) && !s.nextMonth && s.bill.amount > 0)
+  const due = items.filter((s) => !s.paid).reduce((x, s) => x + s.bill.amount, 0)
+  const paid = items.filter((s) => s.paid).reduce((x, s) => x + s.bill.amount, 0)
+  const left = mine.reduce((x, a) => x + Math.max(0, loanProgress(a, data.txs).left), 0)
   const family = loans.length - mine.length
   return (
     <div className="border-b border-black/[.06] px-4 py-3">
