@@ -208,7 +208,7 @@ export default function App() {
   const moneyActions: MoneyActions = {
     addTx: (tx) => {
       void add(txEntry(tx), null)
-      toast.success(tx.covered ? 'Marked paid (by parents)' : tx.kind === 'expense' ? 'Expense saved' : tx.kind === 'income' ? 'Income saved' : 'Saved')
+      toast.success(tx.category === 'shares' ? `${tx.note.split(' · ')[0]} paid you ₱${tx.amount.toLocaleString('en-PH')}` : tx.covered ? 'Marked paid (by parents)' : tx.kind === 'expense' ? 'Expense saved' : tx.kind === 'income' ? 'Income saved' : 'Saved')
     },
     deleteTx: (id) => remove(id),
     saveAccount: (a, id) => {

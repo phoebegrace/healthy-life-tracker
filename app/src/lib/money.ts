@@ -15,7 +15,7 @@ export type Account = { id: string; name: string; kind: AccountKind; color: stri
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
 /** covered: paid by someone else (e.g. parents), so it never touches your balances or spending. */
 export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string; covered?: boolean }
-export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean; parents?: boolean }
+export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean; parents?: boolean; share?: { name: string; amount: number }[] }
 
 export const KIND_LOOK: Record<AccountKind, { label: string; emoji: string }> = {
   cash: { label: 'Cash', emoji: '💵' },
@@ -69,6 +69,7 @@ export const CATEGORIES: { id: string; label: string; emoji: string; income?: bo
   { id: 'salary', label: 'Salary', emoji: '💼', income: true },
   { id: 'freelance', label: 'Freelance', emoji: '🧑‍💻', income: true },
   { id: 'gift', label: 'Gift', emoji: '🎁', income: true },
+  { id: 'shares', label: 'Subscription shares', emoji: '🤝', income: true },
   { id: 'other-income', label: 'Other income', emoji: '➕', income: true },
 ]
 export const catOf = (id: string) => CATEGORIES.find((c) => c.id === id) ?? CATEGORIES.find((c) => c.id === 'other')!
@@ -419,7 +420,7 @@ export function moneySummary(d: MoneyData, now = new Date()): string {
   for (const b of inc) lines.push(`- ${b.name}: ₱${b.amount} ${b.weekday != null ? `every week on ${WEEKDAYS[b.weekday]}${b.orNextDay ? ' or the day after' : ''} (about ₱${Math.round((b.amount * 52) / 12)}/month)` : `on day ${(b.days ?? [b.dueDay]).join(' & ')}`} into ${d.accounts.find((a) => a.id === b.account)?.name ?? 'main'}`)
   if (!inc.length) lines.push('- none set')
   lines.push('\nBills & subscriptions:')
-  for (const b of d.bills.filter((b) => b.kind !== 'income')) lines.push(`- ${b.name} (${catOf(b.category).label}): ${b.amount ? `₱${b.amount}` : 'amount not set'}${b.dueDay ? ` due day ${b.dueDay}` : ''}${b.parents ? ' (her parents pay this, not her)' : ''}`)
+  for (const b of d.bills.filter((b) => b.kind !== 'income')) lines.push(`- ${b.name} (${catOf(b.category).label}): ${b.amount ? `₱${b.amount}` : 'amount not set'}${b.dueDay ? ` due day ${b.dueDay}` : ''}${b.parents ? ' (her parents pay this, not her)' : ''}${b.share?.length ? ` (shared: ${b.share.map((p) => `${p.name} pays her ₱${p.amount}`).join(', ')})` : ''}`)
   lines.push('\nSavings goals:')
   for (const g of d.goals) lines.push(`- ${g.name}: saved ₱${g.saved} of ₱${g.target}${g.by ? ` by ${g.by}` : ''}`)
   if (!d.goals.length) lines.push('- none')
@@ -481,4 +482,21 @@ export function cashbackOf(d: MoneyData, now = new Date()) {
   }
   const r = (n: number) => Math.round(n * 100) / 100
   return { thisMonth: r(thisMonth), total: r(total), byCard }
+}
+
+/* ───────── shared subscriptions ───────── */
+
+export const shareKey = (billId: string, name: string) => `share:${billId}:${name.toLowerCase()}`
+
+/** Who has paid their share of a bill this month. */
+export function shareStatus(b: Bill, txs: Tx[], now = new Date()) {
+  const month = monthKey(now)
+  const people = (b.share ?? []).map((p) => {
+    const tx = txs.find((t) => t.bill === shareKey(b.id, p.name) && monthKey(t.at) === month)
+    return { ...p, paid: !!tx, txId: tx?.id }
+  })
+  const collected = people.filter((p) => p.paid).reduce((s, p) => s + p.amount, 0)
+  const owedToYou = people.filter((p) => !p.paid).reduce((s, p) => s + p.amount, 0)
+  const yours = Math.max(0, b.amount - people.reduce((s, p) => s + p.amount, 0))
+  return { people, collected, owedToYou, yours }
 }

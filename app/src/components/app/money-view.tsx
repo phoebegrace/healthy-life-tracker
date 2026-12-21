@@ -12,6 +12,8 @@ import {
   GOAL_PRESETS,
   goalPace,
   cashbackOf,
+  shareStatus,
+  shareKey,
   type Goal,
   mainAccount,
   balanceOf,
@@ -319,7 +321,8 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
         {bills.length ? (
           <div className="divide-y divide-black/[.06]">
             {bills.map(({ bill: b, paid, daysLeft, overdue, soon, nextMonth }) => (
-              <div key={b.id} className="flex items-center gap-3 px-4 py-3">
+              <div key={b.id} className="px-4 py-3">
+              <div className="flex items-center gap-3">
                 <button onClick={() => (b.loan ? setAcct({ a: data.accounts.find((x) => x.id === b.loan) }) : setBill({ b }))} className="min-w-0 flex-1 text-left">
                   <span className="block text-[17px] leading-tight">
                     {b.id.startsWith('cardbill-') ? '💳' : catOf(b.category).emoji} {b.name}
@@ -354,6 +357,8 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                     Paid
                   </motion.button>
                 )}
+              </div>
+              {b.share?.length ? <ShareRow b={b} data={data} actions={actions} /> : null}
               </div>
             ))}
           </div>
@@ -455,6 +460,36 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
       <GoalSheet open={!!goalSheet} g={goalSheet?.g} onClose={() => setGoalSheet(null)} onSave={(g) => { actions.saveGoal(g, goalSheet?.g?.id); setGoalSheet(null) }} onDelete={goalSheet?.g ? () => { actions.deleteGoal(goalSheet.g!.id); setGoalSheet(null) } : undefined} />
       <AddToGoalSheet g={addTo} onClose={() => setAddTo(null)} onSave={(amt) => { if (addTo) actions.saveGoal({ ...addTo, saved: Math.round((addTo.saved + amt) * 100) / 100 }, addTo.id); setAddTo(null) }} />
       <BudgetSheet open={budgetOpen} budgets={data.budgets} onClose={() => setBudgetOpen(false)} onSave={(b) => { actions.saveBudgets(b); setBudgetOpen(false) }} />
+    </div>
+  )
+}
+
+function ShareRow({ b, data, actions }: { b: Bill; data: MoneyData; actions: MoneyActions }) {
+  const s = shareStatus(b, data.txs)
+  return (
+    <div className="mt-2 rounded-[12px] bg-black/[.035] px-3 py-2.5">
+      <p className="text-[13px] text-[var(--label-2)]">
+        🤝 Shared · your part {peso(s.yours)}
+        {s.owedToYou > 0 ? ` · ${peso(s.owedToYou)} still to collect` : ' · everyone paid ✓'}
+      </p>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {s.people.map((p) => (
+          <motion.button
+            key={p.name}
+            whileTap={{ scale: 0.94 }}
+            onClick={() => {
+              haptic(5)
+              if (p.paid && p.txId) actions.deleteTx(p.txId)
+              else actions.addTx({ kind: 'income', amount: p.amount, account: mainAccount(data.accounts)?.id ?? '', category: 'shares', note: `${p.name} · ${b.name} share`, at: Date.now(), bill: shareKey(b.id, p.name) })
+            }}
+            className={`rounded-full px-3 py-1.5 text-[14px] ${p.paid ? 'bg-[#34c759] font-semibold text-white' : 'bg-white text-[var(--label)] shadow-[0_0_0_1px_rgba(0,0,0,.08)]'}`}
+          >
+            {p.paid ? '✓ ' : ''}
+            {p.name} {peso(p.amount)}
+          </motion.button>
+        ))}
+      </div>
+      <p className="mt-1.5 text-[11px] text-[var(--label-2)]">Tap a name when they pay you. It’s added to {mainAccount(data.accounts)?.name ?? 'your main account'}.</p>
     </div>
   )
 }
@@ -767,8 +802,10 @@ function BillSheet({ open, b, onClose, onSave, onDelete }: { open: boolean; b?: 
   const [due, setDue] = useState('15')
   const [category, setCategory] = useState('bills')
   const [parents, setParents] = useState(false)
+  const [share, setShare] = useState<{ name: string; amount: string }[]>([])
   useEffect(() => {
     if (!open) return
+    setShare((b?.share ?? []).map((p) => ({ name: p.name, amount: String(p.amount) })))
     setName(b?.name ?? '')
     setAmount(b?.amount ? String(b.amount) : '')
     setDue(b?.dueDay ? String(b.dueDay) : '')
@@ -804,10 +841,30 @@ function BillSheet({ open, b, onClose, onSave, onDelete }: { open: boolean; b?: 
           </span>
           <input type="checkbox" checked={parents} onChange={(e) => setParents(e.target.checked)} className="size-6 accent-[#af52de]" />
         </label>
+        <div>
+          <span className="mb-1 block text-[13px] font-semibold text-[var(--label-2)] uppercase">Shared with (optional)</span>
+          <div className="space-y-2">
+            {share.map((p, i) => (
+              <div key={i} className="flex gap-2">
+                <input value={p.name} onChange={(e) => setShare(share.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder="Name" className={`${inputCls} flex-1`} />
+                <input inputMode="decimal" value={p.amount} onChange={(e) => setShare(share.map((x, j) => (j === i ? { ...x, amount: e.target.value.replace(/[^0-9.]/g, '') } : x)))} placeholder="₱ they pay" className={`${inputCls} w-[110px]`} />
+                <button aria-label="Remove person" onClick={() => setShare(share.filter((_, j) => j !== i))} className="grid w-10 place-items-center text-[#ff3b30]">
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
+            ))}
+            <button onClick={() => setShare([...share, { name: '', amount: '' }])} className="text-[15px] font-semibold text-[#007aff]">
+              + Add person
+            </button>
+            {share.length > 0 && parseFloat(amount) > 0 && (
+              <p className="text-[13px] text-[var(--label-2)]">Your part: {peso(Math.max(0, parseFloat(amount) - share.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0)))}</p>
+            )}
+          </div>
+        </div>
         <Field label="Category">
           <Chips value={category} onChange={setCategory} options={CATEGORIES.filter((c) => !c.income).map((c) => ({ v: c.id, label: `${c.emoji} ${c.label}` }))} />
         </Field>
-        <motion.button whileTap={{ scale: 0.97 }} disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), amount: parseFloat(amount) || 0, dueDay: dueN, category, parents })} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
+        <motion.button whileTap={{ scale: 0.97 }} disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), amount: parseFloat(amount) || 0, dueDay: dueN, category, parents, share: share.filter((p) => p.name.trim() && parseFloat(p.amount) > 0).map((p) => ({ name: p.name.trim(), amount: parseFloat(p.amount) })) })} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
           Save bill
         </motion.button>
         {onDelete && (
