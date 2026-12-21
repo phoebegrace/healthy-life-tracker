@@ -1,4 +1,4 @@
-import { ChevronDown, RefreshCw, Settings } from 'lucide-react'
+import { ChevronDown, Eye, EyeOff, RefreshCw, Settings } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
 
@@ -42,11 +42,28 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
   const h = new Date().getHours()
   const hello = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
   const [range, setRange] = useState<'day' | 'week'>('day')
+  // Same setting as the eye on the Money card.
+  const [hideMoney, setHideMoney] = useState(() => {
+    try {
+      return localStorage.getItem('money-hide') === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggleMoney = () =>
+    setHideMoney((h) => {
+      try {
+        localStorage.setItem('money-hide', h ? '0' : '1')
+      } catch {
+        /* private mode */
+      }
+      return !h
+    })
   const [openArea, setOpenArea] = useState<Area | null>(null)
   const tiles: { emoji: string; label: string; value: string; sub: string; go: Parameters<Go>[0]; pct?: number; color: string }[] = [
     { emoji: '🍽', label: 'Food', value: `${stats.kcal.toLocaleString()} kcal`, sub: `${stats.meals} meal${stats.meals === 1 ? '' : 's'} · ${stats.glasses}/${stats.waterGoal}`, go: 'today', pct: stats.kcal / stats.kcalGoal, color: '#ff2d55' },
     { emoji: '🧴', label: 'Skin', value: `${Number(stats.skinAm) + Number(stats.skinPm)}/2`, sub: `${stats.skinAm ? '✓' : '–'}  ${stats.skinPm ? '✓' : '–'}`, go: 'skin', pct: (Number(stats.skinAm) + Number(stats.skinPm)) / 2, color: '#af52de' },
-    { emoji: '💰', label: 'Money', value: stats.have, sub: stats.after ? `After dues ${stats.after}` : stats.nextDue ?? 'Tap to set up', go: 'money', color: '#34c759' },
+    { emoji: '💰', label: 'Money', value: hideMoney && stats.have !== '—' ? '₱ •••••' : stats.have, sub: hideMoney ? (stats.have !== '—' ? 'Amounts hidden' : 'Tap to set up') : stats.after ? `After dues ${stats.after}` : stats.nextDue ?? 'Tap to set up', go: 'money', color: '#34c759' },
     { emoji: '😴', label: 'Sleep', value: stats.sleep, sub: 'last night', go: 'habits', color: '#5e5ce6' },
     { emoji: '👟', label: 'Steps', value: stats.steps.toLocaleString(), sub: `goal ${stats.stepGoal.toLocaleString()}`, go: 'habits', pct: stats.steps / stats.stepGoal, color: '#ff9500' },
     { emoji: '🏆', label: `Level ${stats.level}`, value: stats.levelName, sub: `${stats.points.toLocaleString()} points`, go: 'achievements', color: '#ff9f0a' },
@@ -115,8 +132,25 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
                 }}
                 className="ios-card rounded-[16px] p-3.5 text-left"
               >
-                <p className="text-[13px] font-semibold text-[var(--label-2)]">
-                  <Glyph e={t.emoji} /> {t.label}
+                <p className="flex items-center justify-between text-[13px] font-semibold text-[var(--label-2)]">
+                  <span>
+                    <Glyph e={t.emoji} /> {t.label}
+                  </span>
+                  {t.label === 'Money' && stats.have !== '—' && (
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      aria-label={hideMoney ? 'Show amounts' : 'Hide amounts'}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        haptic(5)
+                        toggleMoney()
+                      }}
+                      className="-m-1.5 grid size-7 place-items-center rounded-full active:bg-black/[.06]"
+                    >
+                      {hideMoney ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                    </span>
+                  )}
                 </p>
                 <p className="mt-1 truncate text-[20px] leading-tight font-bold tabular-nums">{t.value}</p>
                 <p className="mt-0.5 truncate text-[12px] text-[var(--label-2)]">{t.sub}</p>
