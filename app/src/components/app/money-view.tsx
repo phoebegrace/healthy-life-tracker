@@ -393,7 +393,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
             })}
             {data.accounts.filter((a) => a.kind === 'credit').map((a) => (
               <div key={`bd-${a.id}`} className="px-4 pb-3">
-                <InstallmentBreakdown a={a} data={data} onAdd={() => setTxOpen({ kind: 'expense', account: a.id, category: 'shopping', note: '' })} />
+                <InstallmentBreakdown a={a} data={data} stmt={statements[a.id]} onAdd={() => setTxOpen({ kind: 'expense', account: a.id, category: 'shopping', note: '' })} />
                 <button onClick={() => onStatement(a)} className="mt-2 w-full rounded-[12px] bg-black/[.035] px-3 py-2.5 text-left text-[14px]">
                   <Glyph e="📄" /> <span className="font-semibold">{statements[a.id] ? `${a.name} statement` : `Upload ${a.name} statement (PDF)`}</span> <span className="text-[var(--label-2)]">· {readingStatement === a.id ? 'reading…' : statements[a.id] ? `due ${statements[a.id].due_date ? new Date(statements[a.id].due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—'} · ${peso(statements[a.id].total_due)}` : 'AI breaks it down'}</span>
                 </button>
@@ -971,7 +971,7 @@ function StatementSheet({ a, s, reading, data, onClose, onNew, onImport }: { a: 
   )
 }
 
-function InstallmentBreakdown({ a, data, onAdd }: { a: Account; data: MoneyData; onAdd: () => void }) {
+function InstallmentBreakdown({ a, data, onAdd, stmt }: { a: Account; data: MoneyData; onAdd: () => void; stmt?: StatementReading }) {
   const [open, setOpen] = useState(false)
   const plan = installmentPlan(a, data.txs)
   const payLater = a.kind === 'credit' || !!a.limit || /paylater/i.test(a.name)
@@ -986,7 +986,17 @@ function InstallmentBreakdown({ a, data, onAdd }: { a: Account; data: MoneyData;
         <span className="text-[14px]">
           <span className="font-semibold">Breakdown</span>{' '}
           <span className="text-[var(--label-2)]">
-            · {active.length} active · {peso(plan.thisMonth)}/mo · {peso(plan.remaining)} to go
+            {(() => {
+              // With a statement, its total is the real amount to pay (it already counts payments, credits and your previous balance).
+              const due = stmt?.due_date ? new Date(stmt.due_date + 'T23:59') : null
+              if (stmt && stmt.total_due > 0 && due && due >= new Date(Date.now() - 86400000)) {
+                const after = data.txs.filter((t) => t.to === a.id && t.kind === 'payment' && stmt.statement_date && t.at > new Date(stmt.statement_date + 'T23:59').getTime()).reduce((s, t) => s + t.amount, 0)
+                const left = Math.max(0, Math.round((stmt.total_due - after) * 100) / 100)
+                return `· statement ${peso(left)} to pay by ${due.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}${after ? ` (${peso(after)} paid)` : ''}`
+              }
+              const multi = active.some((i) => i.n > 1)
+              return `· ${active.length} unpaid · ${peso(plan.remaining)} to go${multi ? ` · ${peso(plan.thisMonth)}/mo` : ''}`
+            })()}
           </span>
         </span>
         <ChevronDown className={`size-4 text-[var(--label-2)] transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -1002,7 +1012,7 @@ function InstallmentBreakdown({ a, data, onAdd }: { a: Account; data: MoneyData;
                   {peso(i.tx.amount)} · {i.n > 1 ? `${i.done}/${i.n} paid · ends ${fmtM(i.end)}` : i.active ? `due ${fmtM(i.end)}` : 'paid'}
                 </span>
               </span>
-              <span className="text-[14px] font-semibold tabular-nums">{i.active ? `${peso(i.monthly)}/mo` : 'Done '}</span>
+              <span className="text-[14px] font-semibold tabular-nums">{i.active ? (i.n > 1 ? `${peso(i.monthly)}/mo` : peso(i.monthly)) : 'Done '}</span>
             </div>
           ))}
           <button onClick={onAdd} className="mt-1 text-[14px] font-semibold text-[#007aff]">
