@@ -980,6 +980,14 @@ function InstallmentBreakdown({ a, data, onAdd, stmt }: { a: Account; data: Mone
   if (!plan.items.length && (a.term || a.endMonth || a.startMonth || Object.keys(a.months ?? {}).length)) return null
   const active = plan.items.filter((i) => i.active)
   const fmtM = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', year: d.getFullYear() !== new Date().getFullYear() ? '2-digit' : undefined })
+  // A purchase on the scanned statement is due on the statement's due date; later ones on the next one.
+  const stmtEnd = stmt?.statement_date ? new Date(stmt.statement_date + 'T23:59').getTime() : 0
+  const stmtDue = stmt?.due_date ? new Date(stmt.due_date + 'T12:00') : null
+  const dueOf = (i: (typeof plan.items)[number]) => {
+    if (stmtDue && stmtEnd && i.tx.at <= stmtEnd) return stmtDue.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    if (stmtDue && stmtEnd) return new Date(stmtDue.getFullYear(), stmtDue.getMonth() + 1, stmtDue.getDate()).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    return i.end.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  }
   return (
     <div className="mt-2.5 rounded-[12px] bg-black/[.035]">
       <button onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between px-3 py-2.5 text-left">
@@ -1009,7 +1017,7 @@ function InstallmentBreakdown({ a, data, onAdd, stmt }: { a: Account; data: Mone
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15px]">{i.tx.note || catOf(i.tx.category).label}</span>
                 <span className="text-[12px] text-[var(--label-2)] tabular-nums">
-                  {peso(i.tx.amount)} · {i.n > 1 ? `${i.done}/${i.n} paid · ends ${fmtM(i.end)}` : i.active ? `due ${fmtM(i.end)}` : 'paid'}
+                  {peso(i.tx.amount)} · {i.n > 1 ? `${i.done}/${i.n} paid · ends ${fmtM(i.end)}` : i.active ? `due ${dueOf(i)}` : 'paid'}
                 </span>
               </span>
               <span className="text-[14px] font-semibold tabular-nums">{i.active ? (i.n > 1 ? `${peso(i.monthly)}/mo` : peso(i.monthly)) : 'Done '}</span>
