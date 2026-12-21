@@ -7,7 +7,7 @@ import type { FoodReading } from '@/lib/ai'
 import { FOODS, QUICK, foodById } from '@/lib/foods'
 import { MEALS, MEAL_TIME, mealOf, timeOf, type MealId } from '@/lib/meals'
 import { dateOf, type Entry, type SyncState } from '@/lib/store'
-import type { PushState, ReminderPrefs } from '@/lib/reminders'
+import { DEFAULT_REMINDERS, type PushState, type ReminderPrefs } from '@/lib/reminders'
 import { DieCut } from './die-cut'
 import { FoodIcon } from './food-icon'
 import { IOSButton } from './ios'
@@ -695,6 +695,30 @@ function RemindersSection({ push, prefs, onEnable, onDisable, onChange, signedIn
             <Switch label="Toothbrush reminder" on={prefs.toothbrush.on} onChange={(v) => set('toothbrush', { on: v })} />
           </span>
         </div>
+
+        {(
+          [
+            ['skinAm', 'Morning skincare', 'If no morning step is ticked'],
+            ['skinPm', 'Night skincare', 'If no night step is ticked'],
+            ['workout', 'Workout', 'If not ticked yet'],
+            ['journal', 'Journal', 'If you haven’t written today'],
+            ['work', 'Work tasks due', 'Only if something is due today'],
+          ] as const
+        ).map(([k, label, hint]) => {
+          const p = prefs[k] ?? DEFAULT_REMINDERS[k]
+          return (
+            <div key={k} className={row}>
+              <span>
+                <span className="block">{label}</span>
+                <span className="block text-[14px] text-[var(--label-2)]">{hint}</span>
+              </span>
+              <span className="flex items-center gap-2.5">
+                {p.on && <TimeField label={`${label} time`} value={p.time} onChange={(v) => onChange({ ...prefs, [k]: { ...p, time: v } })} />}
+                <Switch label={`${label} reminder`} on={p.on} onChange={(v) => onChange({ ...prefs, [k]: { ...p, on: v } })} />
+              </span>
+            </div>
+          )
+        })}
 
         <div className={row}>
           <span>

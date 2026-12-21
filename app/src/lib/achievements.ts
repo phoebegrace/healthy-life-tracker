@@ -147,7 +147,7 @@ export function pointsSummary(c: Ctx) {
   }
 }
 
-export const LEVEL_NAMES = ['Seedling 🌱', 'Sprout 🌿', 'Bloom 🌸', 'Glow ✨', 'Radiant 🌟', 'Legend 👑']
+export const LEVEL_NAMES = ['Seedling ', 'Sprout ', 'Bloom ', 'Glow ', 'Radiant ', 'Legend ']
 export const levelName = (l: number) => LEVEL_NAMES[Math.min(LEVEL_NAMES.length - 1, l - 1)]
 
 /* ───────── fines: penalties paid into savings ───────── */

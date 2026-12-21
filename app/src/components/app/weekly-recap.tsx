@@ -2,6 +2,7 @@ import { motion } from 'motion/react'
 
 import { fmtMins, type SleepSession } from '@/lib/sleep'
 import { SIMBANG_GABI, dateOf, keyOf } from '@/lib/store'
+import { Glyph } from '@/components/app/glyph'
 
 type Checks = { isDone: (dateKey: string, item: string) => boolean }
 
@@ -36,11 +37,11 @@ export function WeeklyRecap({ checks, todayKey, steps, stepGoal, workoutTarget, 
     { emoji: '🧴', label: 'Skincare', value: `${skin}`, sub: 'of 14 routines this week', pct: skin / 14, onTrack: skin / (n * 2) },
     { emoji: '😴', label: 'Sleep', value: sleepAvg ? fmtMins(sleepAvg) : '–', sub: sleepAvg ? 'average a day (goal 7h)' : 'none logged yet', pct: sleepAvg / 420, onTrack: sleepAvg / 420 },
   ]
-  if (masses) tiles.push({ emoji: '⛪', label: 'Simbang Gabi', value: `${masses}`, sub: masses === 9 ? 'of 9 · novena complete 🙏' : 'of 9 nights', pct: masses / 9, onTrack: masses / 9 })
+  if (masses) tiles.push({ emoji: '⛪', label: 'Simbang Gabi', value: `${masses}`, sub: masses === 9 ? 'of 9 · novena complete ' : 'of 9 nights', pct: masses / 9, onTrack: masses / 9 })
   const tracked = tiles.filter((t) => t.pct > 0)
   const score = tiles.reduce((a, t) => a + Math.min(1, t.onTrack), 0) / tiles.length
   const headline =
-    score >= 0.8 ? 'You’re on fire this week 🔥' : score >= 0.5 ? 'Lovely consistency 💪' : tracked.length ? 'Good start, keep it going 🌱' : 'A fresh week. Small wins count ✨'
+    score >= 0.8 ? 'You’re on fire this week ' : score >= 0.5 ? 'Lovely consistency ' : tracked.length ? 'Good start, keep it going ' : 'A fresh week. Small wins count '
   const best = [...tiles].sort((a, b) => b.onTrack - a.onTrack)[0]
 
   return (
@@ -53,7 +54,7 @@ export function WeeklyRecap({ checks, todayKey, steps, stepGoal, workoutTarget, 
         {tiles.map((t) => (
           <div key={t.label} className="rounded-[14px] bg-black/[.04] p-3">
             <p className="text-[13px] text-[var(--label-2)]">
-              {t.emoji} {t.label}
+              <Glyph e={t.emoji} /> {t.label}
             </p>
             <p className="mt-0.5 text-[22px] leading-tight font-bold tabular-nums">{t.value}</p>
             <p className="text-[12px] text-[var(--label-2)]">{t.sub}</p>

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { catOf, isOwed, mainAccount, peso, type Account, type ReceiptReading } from '@/lib/money'
 import { haptic } from './ios'
+import { Glyph } from '@/components/app/glyph'
 
 export type ReceiptSave = { account: string; split: boolean; at: number }
 
@@ -66,7 +67,7 @@ export function ReceiptSheet({ open, url, reading, loading, accounts, onSave, on
                     <div key={c}>
                       <div className="flex justify-between text-[15px]">
                         <span>
-                          {catOf(c).emoji} {catOf(c).label}
+                          <Glyph e={catOf(c).emoji} /> {catOf(c).label}
                         </span>
                         <span className="tabular-nums">
                           {peso(v)} <span className="text-[var(--label-2)]">· {Math.round((v / (itemsTotal || 1)) * 100)}%</span>
@@ -87,7 +88,7 @@ export function ReceiptSheet({ open, url, reading, loading, accounts, onSave, on
                 {reading.items.map((i, n) => (
                   <li key={n} className="flex justify-between gap-3 text-[14px]">
                     <span className="min-w-0 truncate">
-                      {catOf(i.category).emoji} {i.name}
+                      <Glyph e={catOf(i.category).emoji} /> {i.name}
                     </span>
                     <span className="tabular-nums">{peso(i.amount)}</span>
                   </li>
@@ -95,7 +96,7 @@ export function ReceiptSheet({ open, url, reading, loading, accounts, onSave, on
               </ul>
             </details>
 
-            {reading.tip && <p className="text-[14px] leading-snug">💡 {reading.tip}</p>}
+            {reading.tip && <p className="text-[14px] leading-snug"><Glyph e="💡" /> {reading.tip}</p>}
 
             <div>
               <p className="mb-1.5 text-[13px] font-semibold text-[var(--label-2)] uppercase">Paid from</p>
@@ -105,7 +106,7 @@ export function ReceiptSheet({ open, url, reading, loading, accounts, onSave, on
                   .map((a) => (
                     <button key={a.id} onClick={() => setAccount(a.id)} className={`rounded-full px-3.5 py-2 text-[15px] ${account === a.id ? 'bg-[#34c759] font-semibold text-white' : 'bg-black/[.05]'}`}>
                       {a.name}
-                      {isOwed(a.kind) ? ' 💳' : ''}
+                      {isOwed(a.kind) ? ' ' : ''}
                     </button>
                   ))}
               </div>

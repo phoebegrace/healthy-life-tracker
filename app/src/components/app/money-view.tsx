@@ -19,6 +19,11 @@ import {
   REPEAT_LABEL,
   upcomingOccasional,
   loanProgress,
+  partProgress,
+  partBillId,
+  newId,
+  dueFor,
+  type LoanPart,
   installmentPlan,
   alreadyLogged,
   type StatementReading,
@@ -47,6 +52,7 @@ import {
   type TxKind,
 } from '@/lib/money'
 import { LargeTitle, Section, haptic } from './ios'
+import { Glyph } from '@/components/app/glyph'
 
 const GREEN = '#34c759'
 const BLUE = '#007aff'
@@ -123,18 +129,18 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
   const billsOnly = bills.filter((s) => s.bill.category !== 'subscriptions' && !isLoanLike(s.bill))
   const [tab, setTab] = useState<(typeof MONEY_TABS)[number]['id']>('overview')
   const [duesTab, setDuesTab] = useState<'bills' | 'subs' | 'loans'>('bills')
-  const duesAlert = bills.filter((s) => (s.overdue || s.soon) && s.bill.amount > 0 && !s.bill.parents).length + loans.filter((a) => loanProgress(a, data.txs).unpaid > 0).length
+  const duesAlert = bills.filter((s) => (s.overdue || s.soon) && s.bill.amount > 0 && !s.bill.parents).length + loans.filter((a) => (a.parts?.length ? a.parts.some((p) => partProgress(a, p, data.txs).unpaid > 0) : loanProgress(a, data.txs).unpaid > 0)).length
   const billRow = ({ bill: b, paid, daysLeft, overdue, soon, nextMonth }: (typeof bills)[number]) => (
               <div key={b.id} className="px-4 py-3">
               <div className="flex items-center gap-3">
                 <button onClick={() => (b.loan ? setAcct({ a: data.accounts.find((x) => x.id === b.loan) }) : setBill({ b }))} className="min-w-0 flex-1 text-left">
                   <span className="block text-[17px] leading-tight">
-                    {b.id.startsWith('cardbill-') ? '💳' : catOf(b.category).emoji} {b.name}
+                    <Glyph e={b.id.startsWith('cardbill-') ? '💳' : catOf(b.category).emoji} /> {b.name}
                     {!b.loan && <span className="ml-1.5 rounded-full bg-black/[.06] px-1.5 py-0.5 align-middle text-[11px] font-semibold text-[var(--label-2)]">{REPEAT_LABEL[b.repeat ?? 'monthly'].toUpperCase()}</span>}
                     {b.parents && <span className="ml-1.5 rounded-full bg-[#af52de]/12 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-[#8944ab]">PARENTS PAY</span>}
                   </span>
                   <span className="text-[13px]" style={{ color: nextMonth ? 'var(--label-2)' : paid ? GREEN : overdue ? '#ff3b30' : soon ? '#ff9500' : 'var(--label-2)' }}>
-                    {nextMonth ? `Starts next month · due ${dueLabel(b.dueDay, 1)}` : paid ? `Paid ✓${b.repeat === 'once' ? '' : b.repeat === 'yearly' ? ' · next due in a year' : b.dueDay ? ` · next due ${dueLabel(b.dueDay, 1)}` : ''}` : overdue ? `Was due ${dueLabel(b.dueDay)} · ${-daysLeft} day${daysLeft === -1 ? '' : 's'} late` : !b.dueDay ? `${new Date().toLocaleDateString('en-US', { month: 'long' })} · tap to set a due day` : daysLeft === 0 ? `Due today, ${dueLabel(b.dueDay)}` : `Due ${dueLabel(b.dueDay)} · in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`}
+                    {nextMonth ? `Starts next month · due ${dueLabel(b.dueDay, 1)}` : paid ? `Paid ${b.repeat === 'once' ? '' : b.repeat === 'yearly' ? ' · next due in a year' : b.dueDay ? ` · next due ${dueLabel(b.dueDay, 1)}` : ''}` : overdue ? `Was due ${dueLabel(b.dueDay)} · ${-daysLeft} day${daysLeft === -1 ? '' : 's'} late` : !b.dueDay ? `${new Date().toLocaleDateString('en-US', { month: 'long' })} · tap to set a due day` : daysLeft === 0 ? `Due today, ${dueLabel(b.dueDay)}` : `Due ${dueLabel(b.dueDay)} · in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`}
                   </span>
                 </button>
                 {b.amount > 0 ? (
@@ -169,7 +175,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
   const occRow = ({ bill: ub, date }: ReturnType<typeof upcomingOccasional>[number]) => (
     <button key={ub.id} onClick={() => setBill({ b: ub })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left opacity-70">
       <span className="min-w-0 flex-1 text-[15px]">
-        🗓 {ub.name} <span className="text-[12px] text-[var(--label-2)]">· {REPEAT_LABEL[ub.repeat ?? 'monthly']} · {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+        <Glyph e="🗓" /> {ub.name} <span className="text-[12px] text-[var(--label-2)]">· {REPEAT_LABEL[ub.repeat ?? 'monthly']} · {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
       </span>
       <span className="text-[15px] tabular-nums">{ub.amount ? peso(ub.amount) : ''}</span>
     </button>
@@ -192,6 +198,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
   const name = (id?: string) => data.accounts.find((a) => a.id === id)?.name ?? '—'
 
   const P = (n: number, sign?: boolean) => (hidden ? '₱ •••••' : peso(n, sign))
+  const thisDue = (a: Account) => dueFor(a, monthKey(new Date()), installmentPlan(a, data.txs).thisMonth || a.monthly || 0)
   return (
     <div className="space-y-6">
       <LargeTitle eyebrow="Every peso, in one place" title="Money" />
@@ -291,7 +298,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
             }}
             className="rounded-[14px] bg-[var(--card,#fff)] py-3 text-center shadow-[0_1px_0_rgba(0,0,0,.04)]"
           >
-            <span className="block text-[20px]">{e}</span>
+            <span className="block text-[20px]"><Glyph e={e} className="mx-auto" /></span>
             <span className="text-[13px] font-semibold">{l}</span>
           </motion.button>
         ))}
@@ -329,7 +336,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
           {recos(data).map((r) => (
             <li key={r.title} className="flex gap-3 px-4 py-3">
               <span className="grid size-[34px] shrink-0 place-items-center rounded-[9px] text-[18px]" style={{ background: r.tone === 'warn' ? '#ff3b3018' : r.tone === 'good' ? '#34c75922' : '#007aff14' }}>
-                {r.emoji}
+                <Glyph e={r.emoji} />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[16px] leading-snug font-semibold">{r.title}</span>
@@ -357,7 +364,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
               return (
                 <button key={a.id} onClick={() => setAcct({ a })} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
                   <span className="grid size-[34px] place-items-center rounded-[9px] text-[18px]" style={{ background: `${a.color}22` }}>
-                    {KIND_LOOK[a.kind].emoji}
+                    <Glyph e={KIND_LOOK[a.kind].emoji} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[17px] leading-tight">
@@ -374,7 +381,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                         return a.interest ? ` · ${a.interest}% interest${i ? ` · ≈${peso(Math.round(i.day * 100) / 100)}/day` : ''}` : ''
                       })()}
                       {a.kind === 'loan' && a.monthly ? ` · ${peso(a.monthly)}/mo${b > 0 && a.monthly ? ` · ~${Math.ceil(b / a.monthly)} months left` : ''}` : ''}
-                      {a.kind === 'loan' && b <= 0 ? ' · Paid off 🎉' : ''}
+                      {a.kind === 'loan' && b <= 0 ? ' · Paid off ' : ''}
                     </span>
                   </span>
                   <span className="text-right">
@@ -390,7 +397,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
               <div key={`bd-${a.id}`} className="px-4 pb-3">
                 <InstallmentBreakdown a={a} data={data} onAdd={() => setTxOpen({ kind: 'expense', account: a.id, category: 'shopping', note: '' })} />
                 <button onClick={() => onStatement(a)} className="mt-2 w-full rounded-[12px] bg-black/[.035] px-3 py-2.5 text-left text-[14px]">
-                  📄 <span className="font-semibold">{statements[a.id] ? `${a.name} statement` : `Upload ${a.name} statement (PDF)`}</span> <span className="text-[var(--label-2)]">· {readingStatement === a.id ? 'reading…' : statements[a.id] ? `due ${statements[a.id].due_date ? new Date(statements[a.id].due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—'} · ${peso(statements[a.id].total_due)}` : 'AI breaks it down'}</span>
+                  <Glyph e="📄" /> <span className="font-semibold">{statements[a.id] ? `${a.name} statement` : `Upload ${a.name} statement (PDF)`}</span> <span className="text-[var(--label-2)]">· {readingStatement === a.id ? 'reading…' : statements[a.id] ? `due ${statements[a.id].due_date ? new Date(statements[a.id].due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—'} · ${peso(statements[a.id].total_due)}` : 'AI breaks it down'}</span>
                 </button>
               </div>
             ))}
@@ -416,7 +423,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
         <DuesSummary data={data} />
       </Section>
           <div className="mx-4 flex gap-1.5">
-            {([['bills', '🧾 Bills', billsOnly.length], ['subs', '🔁 Subs', subsOnly.length], ['loans', '🏷️ Loans', loans.length + loanBills.length]] as const).map(([id, label, n]) => (
+            {([['bills', 'Bills', billsOnly.length], ['subs', 'Subs', subsOnly.length], ['loans', 'Loans', loans.length + loanBills.length]] as const).map(([id, label, n]) => (
               <button key={id} onClick={() => setDuesTab(id)} className={`flex-1 rounded-[12px] px-2 py-2 text-[14px] font-semibold ${duesTab === id ? 'bg-[var(--label)] text-white' : 'bg-black/[.05]'}`}>
                 {label}
                 <span className="ml-1 opacity-60">{n}</span>
@@ -492,14 +499,15 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
           <div className="divide-y divide-black/[.06]">
             {loans.map((a) => {
               const lp = loanProgress(a, data.txs)
-              const done = lp.left <= 0
+              const activeParts = (a.parts ?? []).filter((pt) => partProgress(a, pt, data.txs).active)
+              const done = a.parts?.length ? activeParts.length === 0 : lp.left <= 0
               const pct = lp.term ? Math.min(1, lp.paid / lp.term) : 0
               return (
                 <div key={a.id} className="px-4 py-3.5">
                   <div className="flex items-center gap-3">
                     <button onClick={() => setAcct({ a })} className="min-w-0 flex-1 text-left">
                       <span className="block text-[17px] leading-tight">
-                        🏷️ {a.name}
+                        <Glyph e="🏷️" /> {a.name}
                         {a.owner && (
                           <span className="ml-1.5 rounded-full bg-[#af52de]/12 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-[#8944ab]">
                             {a.owner.toUpperCase()}’S · {a.payer === 'owner' ? `${a.owner.toUpperCase()} PAYS` : 'YOU PAY'}
@@ -508,25 +516,30 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                       </span>
                       <span className="text-[13px] text-[var(--label-2)] tabular-nums">
                         {a.limit ? `${peso(Math.max(0, a.limit - Math.max(0, lp.left)))} available of ${peso(a.limit)} · ` : ''}
-                        {done ? (a.limit ? 'nothing owed' : 'Paid off 🎉') : `${peso(lp.left)} ${a.limit ? 'owed' : 'left'}${a.monthly ? ` · ${peso(a.monthly)}/mo` : ''}${a.dueDay ? ` · due ${dueLabel(a.dueDay, lp.paidThisMonth || (a.dueDay < new Date().getDate() && lp.unpaid === 0) ? 1 : 0)}` : ''}`}
+                        {a.parts?.length ? `${activeParts.length} active loan${activeParts.length === 1 ? '' : 's'} · ${peso(activeParts.reduce((s, pt) => s + dueFor(pt, monthKey(new Date()), pt.monthly), 0))} this month` : done ? (a.limit ? 'nothing owed' : 'Paid off ') : `${peso(lp.left)} ${a.limit ? 'owed' : 'left'}${a.monthly ? ` · ${peso(a.monthly)}/mo` : ''}${a.dueDay ? ` · due ${dueLabel(a.dueDay, lp.paidThisMonth || (a.dueDay < new Date().getDate() && lp.unpaid === 0) ? 1 : 0)}` : ''}`}
                       </span>
                     </button>
-                    {!done && !lp.paidThisMonth && (
+                    {!a.parts?.length && !done && !lp.paidThisMonth && (
                       <motion.button
                         whileTap={{ scale: 0.94 }}
                         onClick={() =>
                           a.owner && a.payer === 'owner'
                             ? actions.addTx({ kind: 'payment', amount: a.monthly ?? 0, account: '', to: a.id, category: 'loans', note: `${a.name} (paid by ${a.owner})`, at: Date.now(), covered: true })
-                            : data.accounts.some((x) => !isOwed(x.kind)) ? setTxOpen({ kind: 'payment', bill: { id: `loanbill-${a.id}`, name: a.name, amount: a.monthly ?? 0, dueDay: a.dueDay ?? 0, category: 'loans', loan: a.id }, amount: a.monthly, to: a.id, note: `${a.name} payment` }) : setAcct({})}
+                            : data.accounts.some((x) => !isOwed(x.kind)) ? setTxOpen({ kind: 'payment', bill: { id: `loanbill-${a.id}`, name: a.name, amount: thisDue(a), dueDay: a.dueDay ?? 0, category: 'loans', loan: a.id }, amount: thisDue(a) || undefined, to: a.id, note: `${a.name} payment` }) : setAcct({})}
                         className="rounded-full px-3.5 py-1.5 text-[15px] font-semibold text-white"
                         style={{ background: a.owner && a.payer === 'owner' ? '#af52de' : BLUE }}
                       >
                         {a.owner && a.payer === 'owner' ? 'Paid' : 'Pay'}
                       </motion.button>
                     )}
-                    {!done && lp.paidThisMonth && <span className="text-[14px] font-semibold text-[#248a3d]">Paid ✓</span>}
+                    {!a.parts?.length && !done && lp.paidThisMonth && <span className="text-[14px] font-semibold text-[#248a3d]">Paid <Glyph e="✓" /></span>}
                   </div>
-                  {lp.term > 0 && (
+                  {a.parts?.length ? (
+                    <LoanParts a={a} txs={data.txs} onPay={(pt) => { const bill = { id: partBillId(a, pt), name: `${a.name} · ${pt.name}`, amount: dueFor(pt, monthKey(new Date()), pt.monthly), dueDay: pt.dueDay, category: 'loans', loan: a.id }; if (a.owner && a.payer === 'owner') actions.addTx({ kind: 'payment', amount: bill.amount, account: '', to: a.id, category: 'loans', note: `${bill.name} (paid by ${a.owner})`, at: Date.now(), covered: true, bill: bill.id }); else setTxOpen({ kind: 'payment', bill, amount: bill.amount, to: a.id, note: `${bill.name} payment` }) }} onLogMonth={(pt, m, amt) => actions.saveAccount({ ...a, parts: a.parts!.map((x) => (x.id === pt.id ? { ...x, months: { ...x.months, [m]: amt } } : x)) }, a.id)} />
+                  ) : (
+                    !done && <MonthAmount label="This month" months={a.months} usual={installmentPlan(a, data.txs).thisMonth || a.monthly || 0} onLog={(m, amt) => actions.saveAccount({ ...a, months: { ...a.months, [m]: amt } }, a.id)} />
+                  )}
+                  {!a.parts?.length && lp.term > 0 && (
                     <>
                       <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-black/[.06]">
                         <motion.div className="h-full rounded-full" style={{ background: done ? '#ff9f0a' : GREEN }} initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} />
@@ -573,7 +586,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
           p ? (
             <div key={a.id} className="flex items-center gap-3 border-b border-black/[.06] px-4 py-3">
               <span className="min-w-0 flex-1">
-                <span className="block text-[17px] leading-tight">💸 {a.name} cashback</span>
+                <span className="block text-[17px] leading-tight"><Glyph e="💸" /> {a.name} cashback</span>
                 <span className="text-[13px] text-[var(--label-2)]">
                   {p.next ? `Credited ${p.next.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Pending'} · grows {a.cashback}% with every purchase
                 </span>
@@ -593,12 +606,12 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
               <div key={p.key} className="flex items-center gap-3 px-4 py-3">
                 <button onClick={() => setIncomeSheet({ b: p.bill })} className="min-w-0 flex-1 text-left">
                   <span className="block text-[17px] leading-tight">
-                    {catOf(p.bill.category).emoji} {p.bill.name}
+                    <Glyph e={catOf(p.bill.category).emoji} /> {p.bill.name}
                   </span>
                   <span className="text-[13px]" style={{ color: p.received ? GREEN : p.daysLeft < 0 ? '#ff9500' : 'var(--label-2)' }}>
                     {(() => {
                       const when = p.bill.weekday != null ? `${new Date(new Date().getFullYear(), new Date().getMonth(), p.day).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${p.bill.orNextDay ? ` or ${WEEKDAYS[(p.bill.weekday + 1) % 7].slice(0, 3)}` : ''}` : dueLabel(p.day)
-                      return p.received ? `${when} · Received ✓` : p.daysLeft < (p.bill.orNextDay ? -1 : 0) ? `${when} · not marked yet` : p.daysLeft <= 0 ? `Payday ${p.daysLeft === 0 ? 'today' : 'window'} · ${when}` : `${when} · in ${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'}`
+                      return p.received ? `${when} · Received ` : p.daysLeft < (p.bill.orNextDay ? -1 : 0) ? `${when} · not marked yet` : p.daysLeft <= 0 ? `Payday ${p.daysLeft === 0 ? 'today' : 'window'} · ${when}` : `${when} · in ${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'}`
                     })()}
                   </span>
                 </button>
@@ -639,7 +652,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                 <div key={g.id} className="px-4 py-3.5">
                   <div className="flex items-center gap-3">
                     <button onClick={() => setGoalSheet({ g })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                      <span className="text-[26px]">{g.emoji}</span>
+                      <span className="text-[26px]"><Glyph e={g.emoji} /></span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-[17px] leading-tight">{g.name}</span>
                         <span className="text-[13px] text-[var(--label-2)] tabular-nums">
@@ -658,7 +671,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                     <motion.div className="h-full rounded-full" style={{ background: done ? '#ff9f0a' : GREEN }} initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} />
                   </div>
                   <p className="mt-1.5 text-[13px] text-[var(--label-2)]">
-                    {done ? 'Goal reached! 🎉' : pace.perWeek ? `${Math.round(pct * 100)}% · save about ${peso(pace.perWeek)} a week (each payday) to make it` : `${Math.round(pct * 100)}% · ${peso(pace.left)} to go`}
+                    {done ? 'Goal reached! ' : pace.perWeek ? `${Math.round(pct * 100)}% · save about ${peso(pace.perWeek)} a week (each payday) to make it` : `${Math.round(pct * 100)}% · ${peso(pace.left)} to go`}
                   </p>
                 </div>
               )
@@ -698,7 +711,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                   <div key={c}>
                     <div className="flex items-baseline justify-between text-[15px]">
                       <span>
-                        {catOf(c).emoji} {catOf(c).label}
+                        <Glyph e={catOf(c).emoji} /> {catOf(c).label}
                       </span>
                       <span className="tabular-nums" style={{ color: over ? '#ff3b30' : 'var(--label)' }}>
                         {peso(spent)}
@@ -726,7 +739,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                   const sign = x.kind === 'income' ? 1 : x.kind === 'expense' ? -1 : 0
                   return (
                     <div key={x.id} className="flex items-center gap-3 border-b border-black/[.05] px-4 py-2.5">
-                      <span className="text-[20px]">{x.kind === 'transfer' ? '🔁' : x.kind === 'payment' ? '💳' : catOf(x.category).emoji}</span>
+                      <span className="text-[20px]"><Glyph e={x.kind === 'transfer' ? '🔁' : x.kind === 'payment' ? '💳' : catOf(x.category).emoji} /></span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[16px]">{x.note || (x.kind === 'transfer' ? 'Transfer' : x.kind === 'payment' ? 'Card payment' : catOf(x.category).label)}</span>
                         <span className="text-[13px] text-[var(--label-2)]">{x.covered ? 'Paid by parents · not counted' : x.kind === 'transfer' || x.kind === 'payment' ? `${name(x.account)} → ${name(x.to)}` : name(x.account)}</span>
@@ -750,7 +763,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
 
       <Section title="Automatic logging" footer="Uses an iPhone Shortcut, like your steps.">
         <button onClick={onAutomate} className="w-full p-4 text-left">
-          <span className="block text-[16px]">🤖 Log spending from bank & GCash texts</span>
+          <span className="block text-[16px]"><Glyph e="🤖" /> Log spending from bank & GCash texts</span>
           <span className="text-[14px] text-[var(--label-2)]">How to set it up</span>
         </button>
       </Section>
@@ -845,7 +858,7 @@ function StatementSheet({ a, s, reading, data, onClose, onNew, onImport }: { a: 
                   {Object.entries(byCat).sort((x, y) => y[1] - x[1]).map(([c, v]) => (
                     <div key={c}>
                       <div className="flex justify-between text-[14px]">
-                        <span>{catOf(c).emoji} {catOf(c).label}</span>
+                        <span><Glyph e={catOf(c).emoji} /> {catOf(c).label}</span>
                         <span className="tabular-nums">{peso(v)} <span className="text-[var(--label-2)]">· {Math.round((v / catTotal) * 100)}%</span></span>
                       </div>
                       <div className="mt-1 h-2 overflow-hidden rounded-full bg-black/[.06]">
@@ -858,8 +871,8 @@ function StatementSheet({ a, s, reading, data, onClose, onNew, onImport }: { a: 
             )}
             {(s.insights.length > 0 || s.tips.length > 0) && (
               <ul className="space-y-1.5">
-                {s.insights.map((x) => <li key={x} className="text-[14px] leading-snug">💡 {x}</li>)}
-                {s.tips.map((x) => <li key={x} className="text-[14px] leading-snug">✅ {x}</li>)}
+                {s.insights.map((x) => <li key={x} className="text-[14px] leading-snug"><Glyph e="💡" /> {x}</li>)}
+                {s.tips.map((x) => <li key={x} className="text-[14px] leading-snug"><Glyph e="✅" /> {x}</li>)}
               </ul>
             )}
             <div>
@@ -929,7 +942,7 @@ function InstallmentBreakdown({ a, data, onAdd }: { a: Account; data: MoneyData;
                   {peso(i.tx.amount)} · {i.n > 1 ? `${i.done}/${i.n} paid · ends ${fmtM(i.end)}` : i.active ? `due ${fmtM(i.end)}` : 'paid'}
                 </span>
               </span>
-              <span className="text-[14px] font-semibold tabular-nums">{i.active ? `${peso(i.monthly)}/mo` : 'Done ✓'}</span>
+              <span className="text-[14px] font-semibold tabular-nums">{i.active ? `${peso(i.monthly)}/mo` : 'Done '}</span>
             </div>
           ))}
           <button onClick={onAdd} className="mt-1 text-[14px] font-semibold text-[#007aff]">
@@ -958,7 +971,18 @@ function DuesSummary({ data }: { data: MoneyData }) {
     if (n) yearItems.push({ b, amount: b.amount * n })
   }
   for (const a of data.accounts) {
-    if (a.kind !== 'loan' || !a.monthly || ownerPays.has(a.id)) continue
+    if (a.kind !== 'loan' || ownerPays.has(a.id)) continue
+    if (a.parts?.length) {
+      for (const pt of a.parts) {
+        const pp = partProgress(a, pt, data.txs, now)
+        const paidThisYear = data.txs.filter((t) => t.bill === partBillId(a, pt) && t.kind === 'payment' && new Date(t.at).getFullYear() === y).length
+        const monthsLeftInYear = 12 - now.getMonth() - (pp.paidThisMonth ? 1 : 0)
+        const n = paidThisYear + (pt.endMonth ? Math.min(pp.monthsLeft, monthsLeftInYear) : monthsLeftInYear)
+        yearItems.push({ b: { id: partBillId(a, pt), name: `${a.name} · ${pt.name}`, amount: pt.monthly, dueDay: pt.dueDay, category: 'loans', loan: a.id }, amount: pt.monthly * n })
+      }
+      continue
+    }
+    if (!a.monthly) continue
     const lp = loanProgress(a, data.txs, now)
     const paidThisYear = data.txs.filter((t) => t.to === a.id && t.kind === 'payment' && new Date(t.at).getFullYear() === y).length
     const monthsLeftInYear = 12 - now.getMonth() - (lp.paidThisMonth ? 1 : 0)
@@ -1021,13 +1045,13 @@ function DuesSummary({ data }: { data: MoneyData }) {
         ].map(([e, l, val]) => (
           <div key={l as string} className="rounded-[12px] bg-black/[.04] px-1 py-2">
             <p className="text-[12px] text-[var(--label-2)]">
-              {e} {l}
+              <Glyph e={String(e)} /> {l}
             </p>
             <p className="text-[16px] font-semibold tabular-nums">{peso(val as number)}</p>
           </div>
         ))}
       </div>
-      {shares > 0 && <p className="mt-2 text-[13px] text-[var(--label-2)]">🤝 Friends chip in {peso(shares)} {period === 'year' ? 'a year' : 'a month'} for shared subscriptions.</p>}
+      {shares > 0 && <p className="mt-2 text-[13px] text-[var(--label-2)]"><Glyph e="🤝" /> Friends chip in {peso(shares)} {period === 'year' ? 'a year' : 'a month'} for shared subscriptions.</p>}
       {period === 'year' && <p className="mt-2 text-[13px] text-[var(--label-2)]">Monthly bills ×12, yearly bills once, and loan payments for the months left this year.</p>}
       {period === 'month' && next && (
         <p className="mt-2 text-[14px]">
@@ -1043,8 +1067,8 @@ function ShareRow({ b, data, actions }: { b: Bill; data: MoneyData; actions: Mon
   return (
     <div className="mt-2 rounded-[12px] bg-black/[.035] px-3 py-2.5">
       <p className="text-[13px] text-[var(--label-2)]">
-        🤝 Shared · your part {peso(s.yours)}
-        {s.owedToYou > 0 ? ` · ${peso(s.owedToYou)} still to collect` : ' · everyone paid ✓'}
+        <Glyph e="🤝" /> Shared · your part {peso(s.yours)}
+        {s.owedToYou > 0 ? ` · ${peso(s.owedToYou)} still to collect` : ' · everyone paid '}
       </p>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         {s.people.map((p) => (
@@ -1058,7 +1082,7 @@ function ShareRow({ b, data, actions }: { b: Bill; data: MoneyData; actions: Mon
             }}
             className={`rounded-full px-3 py-1.5 text-[14px] ${p.paid ? 'bg-[#34c759] font-semibold text-white' : 'bg-white text-[var(--label)] shadow-[0_0_0_1px_rgba(0,0,0,.08)]'}`}
           >
-            {p.paid ? '✓ ' : ''}
+            {p.paid ? '' : ''}
             {p.name} {peso(p.amount)}
           </motion.button>
         ))}
@@ -1085,7 +1109,7 @@ function AiCheck({ analysis: a, analyzing, onAnalyze, signedIn, canRun, onApply 
     return (
       <div className="p-4">
         <p className="text-[16px] leading-snug">Once your accounts, income, bills and some spending are in, AI can check your money health and give you a personal plan with budgets.</p>
-        {button('✨ Analyze my money')}
+        {button('Analyze my money')}
         {!signedIn && <p className="mt-2 text-[13px] text-[var(--label-2)]">Sign in (Settings) to use this.</p>}
       </div>
     )
@@ -1105,14 +1129,14 @@ function AiCheck({ analysis: a, analyzing, onAnalyze, signedIn, canRun, onApply 
       {a.wins.length > 0 && (
         <ul className="mt-3 space-y-1">
           {a.wins.map((w) => (
-            <li key={w} className="text-[14px] leading-snug">✅ {w}</li>
+            <li key={w} className="text-[14px] leading-snug"><Glyph e="✅" /> {w}</li>
           ))}
         </ul>
       )}
       {a.concerns.length > 0 && (
         <ul className="mt-2 space-y-1">
           {a.concerns.map((w) => (
-            <li key={w} className="text-[14px] leading-snug">⚠️ {w}</li>
+            <li key={w} className="text-[14px] leading-snug"><Glyph e="⚠️" /> {w}</li>
           ))}
         </ul>
       )}
@@ -1131,11 +1155,11 @@ function AiCheck({ analysis: a, analyzing, onAnalyze, signedIn, canRun, onApply 
           </li>
         ))}
       </ol>
-      {a.savings_plan && <p className="mt-3 rounded-[12px] bg-[#34c759]/10 px-3 py-2.5 text-[14px] leading-snug">🐷 {a.savings_plan}</p>}
+      {a.savings_plan && <p className="mt-3 rounded-[12px] bg-[#34c759]/10 px-3 py-2.5 text-[14px] leading-snug"><Glyph e="🐷" /> {a.savings_plan}</p>}
       {a.budgets.length > 0 && (
         <div className="mt-3 rounded-[12px] bg-black/[.035] p-3">
           <p className="text-[14px] font-semibold">Suggested monthly budgets</p>
-          <p className="mt-1 text-[14px] leading-snug text-[var(--label-2)]">{a.budgets.map((b) => `${catOf(b.category).emoji} ${catOf(b.category).label} ${peso(b.amount)}`).join(' · ')}</p>
+          <p className="mt-1 text-[14px] leading-snug text-[var(--label-2)]">{a.budgets.map((b) => `${catOf(b.category).label} ${peso(b.amount)}`).join(' · ')}</p>
           <button onClick={() => onApply(a.budgets)} className="mt-2 text-[15px] font-semibold text-[#007aff]">
             Use these budgets
           </button>
@@ -1213,7 +1237,7 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
   const n = parseFloat(amount.replace(/,/g, ''))
   const valid = n > 0 && account && ((kind !== 'transfer' && kind !== 'payment') || (to && to !== account))
   const cats = CATEGORIES.filter((c) => (kind === 'income' ? c.income : !c.income))
-  const opts = data.accounts.map((a) => ({ v: a.id, label: `${KIND_LOOK[a.kind].emoji} ${a.name}` }))
+  const opts = data.accounts.map((a) => ({ v: a.id, label: `${a.name}` }))
   return (
     <BottomSheet open={open} onOpenChange={(o) => !o && onClose()} snapPoints={[0.92]} className="ios-sheet lg:max-w-[520px]" title={init?.bill ? `Pay ${init.bill.name.replace(' · to pay', '')}` : init?.billKey ? `Received: ${init.note}` : 'Add money entry'}>
       <div className="space-y-5 pb-10">
@@ -1223,10 +1247,10 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
             onChange={setKind}
             color={BLUE}
             options={[
-              { v: 'expense', label: '➖ Expense' },
-              { v: 'income', label: '➕ Income' },
-              { v: 'transfer', label: '🔁 Transfer' },
-              { v: 'payment', label: '💳 Pay card' },
+              { v: 'expense', label: 'Expense' },
+              { v: 'income', label: 'Income' },
+              { v: 'transfer', label: 'Transfer' },
+              { v: 'payment', label: 'Pay card' },
             ]}
           />
         )}
@@ -1239,7 +1263,7 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
         </Field>
         {(() => {
           const card = data.accounts.find((a) => a.id === account)
-          return kind === 'expense' && card?.cashback && n > 0 ? <p className="-mt-2 text-[14px] font-semibold text-[#248a3d]">💸 About {peso(Math.round(n * card.cashback) / 100)} cashback ({card.cashback}%)</p> : null
+          return kind === 'expense' && card?.cashback && n > 0 ? <p className="-mt-2 text-[14px] font-semibold text-[#248a3d]"><Glyph e="💸" /> About {peso(Math.round(n * card.cashback) / 100)} cashback ({card.cashback}%)</p> : null
         })()}
         {(kind === 'transfer' || kind === 'payment') && (
           <Field label="To">
@@ -1254,7 +1278,7 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
         )}
         {(kind === 'expense' || kind === 'income') && (
           <Field label="Category">
-            <Chips value={category} onChange={setCategory} options={cats.map((c) => ({ v: c.id, label: `${c.emoji} ${c.label}` }))} />
+            <Chips value={category} onChange={setCategory} options={cats.map((c) => ({ v: c.id, label: `${c.label}` }))} />
           </Field>
         )}
         <Field label="Note">
@@ -1297,6 +1321,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
   const [owner, setOwner] = useState('')
   const [payer, setPayer] = useState<'me' | 'owner'>('me')
   const [paidMonths, setPaidMonths] = useState('')
+  const [parts, setParts] = useState<LoanPart[]>([])
   const [endMonth, setEndMonth] = useState('')
   useEffect(() => {
     if (!open) return
@@ -1316,6 +1341,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
     setOwner(a?.owner ?? '')
     setPayer(a?.payer ?? 'me')
     setPaidMonths(a?.paidMonths ? String(a.paidMonths) : '')
+    setParts(a?.parts ?? [])
     setEndMonth(a?.endMonth ?? '')
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const presets = MY_ACCOUNTS
@@ -1347,7 +1373,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. GCash" className={inputCls} />
         </Field>
         <Field label="Type">
-          <Chips value={kind} onChange={setKind} options={(Object.keys(KIND_LOOK) as AccountKind[]).map((k) => ({ v: k, label: `${KIND_LOOK[k].emoji} ${KIND_LOOK[k].label}` }))} />
+          <Chips value={kind} onChange={setKind} options={(Object.keys(KIND_LOOK) as AccountKind[]).map((k) => ({ v: k, label: `${KIND_LOOK[k].label}` }))} />
         </Field>
         <Field label={kind === 'credit' ? 'Amount you owe right now' : kind === 'loan' ? 'Amount left to pay' : 'Balance right now'}>
           <input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value.replace(/[^0-9.\-]/g, ''))} placeholder="0" className={inputCls} />
@@ -1397,6 +1423,48 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
           ))}
         </div>
         {kind === 'loan' && (
+          <div className="rounded-[14px] bg-black/[.035] p-3">
+            <p className="text-[15px] font-semibold">Separate loans inside</p>
+            <p className="mb-2 text-[12.5px] leading-snug text-[var(--label-2)]">For accounts like SLoan with several loans, each with its own amount and due date. Leave empty for a single loan.</p>
+            <div className="space-y-2">
+              {parts.map((pt, i) => {
+                const set = (patch: Partial<LoanPart>) => setParts(parts.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+                return (
+                  <div key={pt.id} className="space-y-1.5 rounded-[10px] bg-white p-2.5">
+                    <div className="flex gap-2">
+                      <input value={pt.name} onChange={(e) => set({ name: e.target.value })} placeholder="Name, e.g. Loan 1" className="min-w-0 flex-1 rounded-[8px] bg-black/[.05] px-2 py-1.5 text-[15px] outline-none" />
+                      <button type="button" onClick={() => setParts(parts.filter((_, j) => j !== i))} aria-label="Remove loan" className="px-1 text-[#ff3b30]">
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <label className="text-[12px] text-[var(--label-2)]">
+                        Monthly
+                        <input inputMode="decimal" value={pt.monthly || ''} onChange={(e) => set({ monthly: parseFloat(e.target.value.replace(/[^0-9.]/g, '')) || 0 })} placeholder="₱" className="mt-0.5 w-full rounded-[8px] bg-black/[.05] px-2 py-1.5 text-[15px] text-[var(--label)] outline-none" />
+                      </label>
+                      <label className="text-[12px] text-[var(--label-2)]">
+                        Due day
+                        <input inputMode="numeric" value={pt.dueDay || ''} onChange={(e) => set({ dueDay: Math.min(31, parseInt(e.target.value.replace(/\D/g, '')) || 0) })} placeholder="e.g. 5" className="mt-0.5 w-full rounded-[8px] bg-black/[.05] px-2 py-1.5 text-[15px] text-[var(--label)] outline-none" />
+                      </label>
+                      <label className="text-[12px] text-[var(--label-2)]">
+                        Last payment month
+                        <input type="month" value={pt.endMonth ?? ''} onChange={(e) => set({ endMonth: e.target.value || undefined })} className="mt-0.5 w-full rounded-[8px] bg-black/[.05] px-2 py-1.5 text-[14px] text-[var(--label)]" />
+                      </label>
+                      <label className="text-[12px] text-[var(--label-2)]">
+                        Months already paid
+                        <input inputMode="numeric" value={pt.paidMonths ?? ''} onChange={(e) => set({ paidMonths: parseInt(e.target.value.replace(/\D/g, '')) || undefined })} placeholder="0" className="mt-0.5 w-full rounded-[8px] bg-black/[.05] px-2 py-1.5 text-[15px] text-[var(--label)] outline-none" />
+                      </label>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+            <button type="button" onClick={() => setParts([...parts, { id: newId('lp'), name: `Loan ${parts.length + 1}`, monthly: 0, dueDay: 0, since: Date.now() }])} className="mt-2 flex items-center gap-1 text-[15px] font-semibold text-[#007aff]">
+              <Plus className="size-4" /> Add a loan
+            </button>
+          </div>
+        )}
+        {kind === 'loan' && !parts.length && (
           <div className="flex gap-3">
             <Field label="Monthly payment">
               <input inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 2500" className={inputCls} />
@@ -1426,7 +1494,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
             {owner && <p className="-mt-2 text-[13px] leading-snug text-[var(--label-2)]">Not counted as your debt. {payer === 'me' ? `What you pay shows as Family spending.` : `Tracked only; it never comes out of your accounts.`}</p>}
           </>
         )}
-        {kind === 'loan' && (
+        {kind === 'loan' && !parts.length && (
           <div className="flex gap-3">
             <Field label="Last payment month">
               <input type="month" value={endMonth} onChange={(e) => setEndMonth(e.target.value)} className={inputCls} />
@@ -1453,7 +1521,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
         <motion.button
           whileTap={{ scale: 0.97 }}
           disabled={!name.trim()}
-          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' || kind === 'loan' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, ...(kind === 'credit' && parseFloat(cashback) > 0 ? { cashbackStart: parseFloat(cbStart) || 0, cashbackSince: cbStart !== (a?.cashbackStart ? String(a.cashbackStart) : '') || !a?.cashbackSince ? Math.floor(Date.now() / 60000) * 60000 : a.cashbackSince, cashbackDay: cbDay ? Math.min(31, Math.max(1, parseInt(cbDay))) : undefined } : {}), color, interest: !isOwed(kind) ? parseFloat(interest) || undefined : undefined, main: !isOwed(kind) && main, monthly: kind === 'loan' ? parseFloat(monthly) || undefined : undefined, term: kind === 'loan' && !endMonth ? parseInt(term) || undefined : undefined, endMonth: kind === 'loan' ? endMonth || undefined : undefined, paidMonths: kind === 'loan' ? parseInt(paidMonths) || undefined : undefined, owner: kind === 'loan' ? owner.trim() || undefined : undefined, payer: kind === 'loan' && owner.trim() ? payer : undefined, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || 1)) : kind === 'credit' && dueDay ? Math.min(31, Math.max(1, parseInt(dueDay))) : undefined })}
+          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' || kind === 'loan' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, ...(kind === 'credit' && parseFloat(cashback) > 0 ? { cashbackStart: parseFloat(cbStart) || 0, cashbackSince: cbStart !== (a?.cashbackStart ? String(a.cashbackStart) : '') || !a?.cashbackSince ? Math.floor(Date.now() / 60000) * 60000 : a.cashbackSince, cashbackDay: cbDay ? Math.min(31, Math.max(1, parseInt(cbDay))) : undefined } : {}), color, interest: !isOwed(kind) ? parseFloat(interest) || undefined : undefined, main: !isOwed(kind) && main, monthly: kind === 'loan' ? parseFloat(monthly) || undefined : undefined, term: kind === 'loan' && !endMonth ? parseInt(term) || undefined : undefined, endMonth: kind === 'loan' ? endMonth || undefined : undefined, paidMonths: kind === 'loan' ? parseInt(paidMonths) || undefined : undefined, owner: kind === 'loan' ? owner.trim() || undefined : undefined, payer: kind === 'loan' && owner.trim() ? payer : undefined, parts: kind === 'loan' && parts.length ? parts.filter((x) => x.dueDay > 0).map((x) => ({ ...x, name: x.name.trim() || 'Loan' })) : undefined, months: a?.months, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || parts[0]?.dueDay || 1)) : kind === 'credit' && dueDay ? Math.min(31, Math.max(1, parseInt(dueDay))) : undefined })}
           className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40"
           style={{ background: GREEN }}
         >
@@ -1565,14 +1633,14 @@ function BillSheet({ open, b, presetCat, onClose, onSave, onDelete, onConvert }:
           </div>
         </div>
         <Field label="Category">
-          <Chips value={category} onChange={setCategory} options={CATEGORIES.filter((c) => !c.income).map((c) => ({ v: c.id, label: `${c.emoji} ${c.label}` }))} />
+          <Chips value={category} onChange={setCategory} options={CATEGORIES.filter((c) => !c.income).map((c) => ({ v: c.id, label: `${c.label}` }))} />
         </Field>
         <motion.button whileTap={{ scale: 0.97 }} disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), amount: parseFloat(amount) || 0, ...(repeat === 'once' && onceDate ? { dueDay: Number(onceDate.slice(8)), dueMonth: Number(onceDate.slice(5, 7)) - 1, dueYear: Number(onceDate.slice(0, 4)) } : { dueDay: dueN, dueMonth: repeat === 'yearly' ? dueMonth : undefined }), repeat, category, parents, share: share.filter((p) => p.name.trim() && parseFloat(p.amount) > 0).map((p) => ({ name: p.name.trim(), amount: parseFloat(p.amount) })) })} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
           Save bill
         </motion.button>
         {onConvert && (
           <button onClick={onConvert} className="w-full rounded-[12px] bg-black/[.05] py-3 text-[16px] font-semibold text-[#007aff]">
-            🏷️ Move to Loans
+            <Glyph e="🏷️" /> Move to Loans
           </button>
         )}
         {onDelete && (
@@ -1637,7 +1705,7 @@ function IncomeSheet({ open, b, accounts, onClose, onSave, onDelete }: { open: b
           <Chips value={account} onChange={setAccount} options={accounts.filter((a) => !isOwed(a.kind)).map((a) => ({ v: a.id, label: a.name }))} />
         </Field>
         <Field label="Type">
-          <Chips value={category} onChange={setCategory} options={CATEGORIES.filter((c) => c.income).map((c) => ({ v: c.id, label: `${c.emoji} ${c.label}` }))} />
+          <Chips value={category} onChange={setCategory} options={CATEGORIES.filter((c) => c.income).map((c) => ({ v: c.id, label: `${c.label}` }))} />
         </Field>
         <motion.button whileTap={{ scale: 0.97 }} disabled={!name.trim() || !(parseFloat(amount) > 0) || (!weekly && !dayList.length)} onClick={() => onSave(weekly ? { kind: 'income', name: name.trim(), amount: parseFloat(amount), dueDay: 1, weekday, orNextDay: orNext, account: account || undefined, category } : { kind: 'income', name: name.trim(), amount: parseFloat(amount), dueDay: dayList[0], days: dayList, account: account || undefined, category })} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
           Save income
@@ -1673,15 +1741,21 @@ function GoalSheet({ open, g, onClose, onSave, onDelete }: { open: boolean; g?: 
           <div className="flex flex-wrap gap-2">
             {GOAL_PRESETS.map((p) => (
               <button key={p.name} onClick={() => { setName(p.name); setEmoji(p.emoji) }} className="rounded-full bg-black/[.05] px-3.5 py-2 text-[15px]">
-                {p.emoji} {p.name}
+                <Glyph e={p.emoji} /> {p.name}
               </button>
             ))}
           </div>
         )}
+        <Field label="Icon">
+          <div className="flex flex-wrap gap-2">
+            {['🎯', '🐷', '✈', '🎁', '📱', '💻', '🏦', '🛟', '🎄', '🌸', '🛍', '🎤'].map((x) => (
+              <button key={x} type="button" onClick={() => setEmoji(x)} aria-label="Goal icon" className={`grid size-10 place-items-center rounded-[10px] text-[20px] ${emoji === x ? 'bg-[#007aff]/15 ring-2 ring-[#007aff]' : 'bg-black/[.05]'}`}>
+                <Glyph e={x} />
+              </button>
+            ))}
+          </div>
+        </Field>
         <div className="flex gap-3">
-          <Field label="Icon">
-            <input value={emoji} onChange={(e) => setEmoji([...e.target.value].slice(-2).join('') || '🎯')} className={`${inputCls} w-[64px] text-center`} />
-          </Field>
           <div className="flex-1">
             <Field label="Saving for">
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Seoul trip" className={inputCls} />
@@ -1716,7 +1790,7 @@ function AddToGoalSheet({ g, onClose, onSave }: { g: Goal | null; onClose: () =>
     if (g) setAmt(goalPace(g).perWeek ? String(goalPace(g).perWeek) : '')
   }, [g])
   return (
-    <BottomSheet open={!!g} onOpenChange={(o) => !o && onClose()} snapPoints={['auto']} className="ios-sheet lg:max-w-[480px]" title={g ? `${g.emoji} Add to ${g.name}` : ''} description="Money you set aside for this goal.">
+    <BottomSheet open={!!g} onOpenChange={(o) => !o && onClose()} snapPoints={['auto']} className="ios-sheet lg:max-w-[480px]" title={g ? `Add to ${g.name}` : ''} description="Money you set aside for this goal.">
       <div className="space-y-4 pb-10">
         <div className="flex items-center gap-2 rounded-[16px] bg-black/[.04] px-4 py-3">
           <span className="text-[28px] font-bold text-[var(--label-2)]">₱</span>
@@ -1741,7 +1815,7 @@ function BudgetSheet({ open, budgets, onClose, onSave }: { open: boolean; budget
         {CATEGORIES.filter((c) => !c.income).map((c) => (
           <label key={c.id} className="flex items-center gap-3 rounded-[12px] bg-black/[.035] px-3.5 py-2">
             <span className="flex-1 text-[16px]">
-              {c.emoji} {c.label}
+              <Glyph e={c.emoji} /> {c.label}
             </span>
             <span className="text-[var(--label-2)]">₱</span>
             <input inputMode="decimal" value={vals[c.id] ?? ''} onChange={(e) => setVals({ ...vals, [c.id]: e.target.value.replace(/[^0-9.]/g, '') })} placeholder="—" className="w-24 bg-transparent text-right text-[17px] tabular-nums outline-none" />
@@ -1791,3 +1865,115 @@ export function MoneyAutomateSheet({ open, onOpenChange }: { open: boolean; onOp
 }
 
 export { Plus }
+
+const monthName = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+const addMonths = (m: string, n: number) => {
+  const d = new Date(`${m}-01T00:00:00`)
+  d.setMonth(d.getMonth() + n)
+  return monthKey(d)
+}
+
+/** Log what's due for a month, for loans whose payment changes month to month (e.g. SPayLater). */
+function MonthAmount({ label, months, usual, onLog }: { label: string; months?: Record<string, number>; usual: number; onLog: (month: string, amount: number) => void }) {
+  const now = monthKey(new Date())
+  const [open, setOpen] = useState(false)
+  const [m, setM] = useState(now)
+  const [amt, setAmt] = useState('')
+  const cur = months?.[now] ?? usual
+  const logged = Object.entries(months ?? {})
+    .filter(([k]) => k >= addMonths(now, -2))
+    .sort(([a], [b]) => a.localeCompare(b))
+  return (
+    <div className="mt-2 rounded-[12px] bg-black/[.035] px-3 py-2">
+      <div className="flex items-center justify-between gap-2 text-[14px]">
+        <span>
+          <span className="text-[var(--label-2)]">{label}: </span>
+          <span className="font-semibold tabular-nums">{cur ? peso(cur) : 'not set'}</span>
+          {months?.[now] != null && <span className="text-[12px] text-[var(--label-2)]"> · logged</span>}
+        </span>
+        <button
+          onClick={() => {
+            setOpen((o) => !o)
+            setM(now)
+            setAmt(months?.[now] != null ? String(months[now]) : '')
+          }}
+          className="text-[14px] font-semibold text-[#007aff]"
+        >
+          {open ? 'Close' : 'Log a month'}
+        </button>
+      </div>
+      {logged.length > 0 && !open && (
+        <p className="mt-0.5 text-[12px] text-[var(--label-2)] tabular-nums">{logged.map(([k, v]) => `${monthName(k).split(' ')[0]} ${peso(v)}`).join(' · ')}</p>
+      )}
+      {open && (
+        <div className="mt-2 flex items-center gap-2">
+          <input type="month" value={m} onChange={(e) => { setM(e.target.value || now); setAmt(months?.[e.target.value] != null ? String(months[e.target.value]) : '') }} className="min-w-0 flex-1 rounded-[8px] bg-white px-2 py-1.5 text-[14px]" aria-label="Month" />
+          <input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="₱ amount" className="w-[100px] rounded-[8px] bg-white px-2 py-1.5 text-[14px] outline-none" aria-label="Amount due" />
+          <button
+            disabled={!amt}
+            onClick={() => {
+              onLog(m, parseFloat(amt) || 0)
+              setOpen(false)
+            }}
+            className="rounded-full bg-[#007aff] px-3 py-1.5 text-[13px] font-semibold text-white disabled:opacity-40"
+          >
+            Save
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Each loan inside an account (e.g. SLoan), with its own due date and progress. */
+function LoanParts({ a, txs, onPay, onLogMonth }: { a: Account; txs: Tx[]; onPay: (p: LoanPart) => void; onLogMonth: (p: LoanPart, month: string, amount: number) => void }) {
+  const now = new Date()
+  const parts = [...(a.parts ?? [])].sort((x, y) => x.dueDay - y.dueDay)
+  return (
+    <div className="mt-2.5 space-y-2">
+      {parts.map((p) => {
+        const pp = partProgress(a, p, txs, now)
+        const amount = dueFor(p, monthKey(now), p.monthly)
+        const pct = pp.term ? Math.min(1, pp.paid / pp.term) : 0
+        return (
+          <div key={p.id} className={`rounded-[12px] bg-black/[.035] p-3 ${pp.active ? '' : 'opacity-60'}`}>
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold">{p.name}</span>
+                <span className="block text-[13px] text-[var(--label-2)] tabular-nums">
+                  {peso(amount)}/mo · due {dueLabel(p.dueDay, pp.paidThisMonth || p.dueDay < now.getDate() ? (pp.unpaid ? 0 : 1) : 0)}
+                  {!pp.active ? ' · finished' : ''}
+                </span>
+              </span>
+              {pp.active && !pp.paidThisMonth && (
+                <motion.button whileTap={{ scale: 0.94 }} onClick={() => onPay(p)} className="rounded-full px-3 py-1.5 text-[14px] font-semibold text-white" style={{ background: a.owner && a.payer === 'owner' ? '#af52de' : BLUE }}>
+                  {a.owner && a.payer === 'owner' ? 'Paid' : 'Pay'}
+                </motion.button>
+              )}
+              {pp.active && pp.paidThisMonth && (
+                <span className="text-[13px] font-semibold text-[#248a3d]">
+                  Paid <Glyph e="✓" />
+                </span>
+              )}
+            </div>
+            {pp.term > 0 && (
+              <>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/[.07]">
+                  <motion.div className="h-full rounded-full" style={{ background: GREEN }} initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} />
+                </div>
+                <p className="mt-1 flex justify-between text-[12px]">
+                  <span className="text-[var(--label-2)] tabular-nums">
+                    {pp.paid}/{pp.term} paid{pp.monthsLeft ? ` · ${pp.monthsLeft} to go` : ''}
+                    {pp.endDate ? ` · ends ${pp.endDate.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}` : ''}
+                  </span>
+                  {pp.unpaid > 0 && <span className="font-semibold text-[#ff3b30]">{pp.unpaid} unpaid</span>}
+                </p>
+              </>
+            )}
+            {pp.active && <MonthAmount label="This month" months={p.months} usual={p.monthly} onLog={(m, v) => onLogMonth(p, m, v)} />}
+          </div>
+        )
+      })}
+    </div>
+  )
+}

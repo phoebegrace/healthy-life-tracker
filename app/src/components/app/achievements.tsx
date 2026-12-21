@@ -1,9 +1,10 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 
 import { ACHIEVEMENTS, PESO_PER_POINT, fineGoal, levelName, pointsSummary, unpaidFines, type Achievement, type Ctx } from '@/lib/achievements'
 import { peso, type Goal } from '@/lib/money'
 import { haptic } from './ios'
+import { Glyph } from '@/components/app/glyph'
 
 const GOLD = '#ff9f0a'
 
@@ -11,7 +12,25 @@ const GOLD = '#ff9f0a'
 export function AchievementsCard({ ctx, onPayFine, onAddGoal }: { ctx: Ctx; onPayFine?: (dateKey: string, pesos: number, goal: Goal) => void; onAddGoal?: () => void }) {
   const s = useMemo(() => pointsSummary(ctx), [ctx])
   const fines = useMemo(() => unpaidFines(ctx), [ctx])
-  const goal = useMemo(() => fineGoal(ctx), [ctx])
+  const openGoals = ctx.money.goals.filter((g) => g.saved < g.target)
+  // You pick which savings goal your fines go into; remembered on this device.
+  const [pick, setPick] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('fine-goal')
+    } catch {
+      return null
+    }
+  })
+  const choose = (id: string) => {
+    setPick(id)
+    try {
+      localStorage.setItem('fine-goal', id)
+    } catch {
+      /* private mode */
+    }
+  }
+  const auto = useMemo(() => fineGoal(ctx), [ctx])
+  const goal = openGoals.find((g) => g.id === pick) ?? auto
   return (
     <div className="p-4">
       <div className="flex items-center gap-4">
@@ -46,8 +65,20 @@ export function AchievementsCard({ ctx, onPayFine, onAddGoal }: { ctx: Ctx; onPa
       )}
       {fines.length > 0 && (
         <div className="mt-3 rounded-[14px] border border-[#ff3b30]/20 bg-[#ff3b30]/[.05] p-3">
-          <p className="text-[15px] font-semibold">🐷 Penalty fines</p>
-          <p className="text-[13px] leading-snug text-[var(--label-2)]">Every penalty point is {peso(PESO_PER_POINT)} you pay into your savings. Pay it and the penalty turns into progress.</p>
+          <p className="text-[15px] font-semibold"><Glyph e="🐷" /> Penalty fines</p>
+          <p className="text-[13px] leading-snug text-[var(--label-2)]">Every penalty point is {peso(PESO_PER_POINT)} of real money you drop into a savings goal. Pay it and the penalty turns into progress.</p>
+          {openGoals.length > 1 && (
+            <div className="mt-2">
+              <p className="mb-1 text-[12px] font-semibold text-[var(--label-2)] uppercase">Drop into</p>
+              <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
+                {openGoals.map((g) => (
+                  <button key={g.id} onClick={() => choose(g.id)} className={`flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[13px] font-semibold whitespace-nowrap ${goal?.id === g.id ? 'bg-[#ff3b30] text-white' : 'bg-white/70'}`}>
+                    <Glyph e={g.emoji} color={goal?.id === g.id ? false : undefined} /> {g.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="mt-2 space-y-2">
             {fines.map((f) => (
               <div key={f.dateKey} className="flex items-center gap-2">
@@ -57,7 +88,7 @@ export function AchievementsCard({ ctx, onPayFine, onAddGoal }: { ctx: Ctx; onPa
                 </span>
                 {goal && onPayFine ? (
                   <motion.button whileTap={{ scale: 0.94 }} onClick={() => { haptic(); onPayFine(f.dateKey, f.pesos, goal) }} className="shrink-0 rounded-full bg-[#ff3b30] px-3 py-1.5 text-[13px] font-semibold text-white">
-                    Pay {peso(f.pesos)} → {goal.emoji} {goal.name.length > 12 ? goal.name.slice(0, 11) + '…' : goal.name}
+                    Pay {peso(f.pesos)} → <Glyph e={goal.emoji} /> {goal.name.length > 12 ? goal.name.slice(0, 11) + '…' : goal.name}
                   </motion.button>
                 ) : (
                   <span className="shrink-0 text-[13px] font-semibold text-[#ff3b30]">{peso(f.pesos)}</span>
@@ -96,7 +127,7 @@ function Badge({ a, ctx }: { a: Achievement; ctx: Ctx }) {
   return (
     <div className="flex flex-col items-center rounded-[14px] px-1.5 py-2.5 text-center" style={{ background: done ? `${GOLD}1f` : 'rgba(0,0,0,.035)' }}>
       <span className="text-[28px]" style={{ filter: done ? undefined : 'grayscale(1)', opacity: done ? 1 : 0.4 }}>
-        {a.emoji}
+        <Glyph e={a.emoji} />
       </span>
       <span className="mt-1 text-[12px] leading-tight font-semibold">{a.title}</span>
       <span className="mt-0.5 text-[11px] leading-tight text-[var(--label-2)]">{done ? 'Unlocked' : of > 1 ? `${of >= 1000 ? n.toLocaleString() : n}/${of >= 1000 ? of.toLocaleString() : of}` : a.desc}</span>
@@ -136,7 +167,7 @@ export function UnlockPopup({ a, onClose }: { a: Achievement | null; onClose: ()
               Achievement unlocked
             </p>
             <motion.p className="my-3 text-[72px] leading-none" initial={{ rotate: -20, scale: 0.4 }} animate={{ rotate: 0, scale: 1 }} transition={{ type: 'spring', delay: 0.15 }}>
-              {a.emoji}
+              <Glyph e={a.emoji} />
             </motion.p>
             <p className="text-[24px] leading-tight font-bold">Congratulations!</p>
             <p className="mt-1 text-[19px] font-semibold">{a.title}</p>
@@ -151,7 +182,7 @@ export function UnlockPopup({ a, onClose }: { a: Achievement | null; onClose: ()
               className="mt-5 w-full rounded-[14px] py-3.5 text-[17px] font-semibold text-white"
               style={{ background: GOLD }}
             >
-              Yay! 🎉
+              Yay! <Glyph e="🎉" />
             </motion.button>
           </motion.div>
         </motion.div>

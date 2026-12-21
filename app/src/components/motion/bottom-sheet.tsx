@@ -241,7 +241,7 @@ export function BottomSheet({
                 ) : null}
               </div>
               {/* overscroll-contain stops boundary scrolls from chaining to the page. */}
-              <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-6">{children}</div>
+              <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-6">{children}</div>
             </motion.div>
           )}
         </PresenceGate>

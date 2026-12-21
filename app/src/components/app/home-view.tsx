@@ -3,7 +3,9 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
 
 import type { Area, Highlights } from '@/lib/highlights'
+import type { Nudge } from '@/lib/nudges'
 import { LargeTitle, Section, haptic } from './ios'
+import { Glyph } from '@/components/app/glyph'
 
 type Go = (v: 'today' | 'journal' | 'habits' | 'skin' | 'money' | 'achievements') => void
 
@@ -36,24 +38,26 @@ const AREA: Record<Highlights['areas'][number]['area'], { emoji: string; label: 
 }
 const STATUS = { good: '#34c759', okay: '#ff9f0a', watch: '#ff3b30' }
 
-export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, recap, checklist, skin, onSettings, work, updating = [] }: { work?: string; updating?: Area[]; stats: HomeStats; highlights: Highlights | null; loading: boolean; onRefresh: () => void; signedIn: boolean; go: Go; recap: ReactNode; checklist: ReactNode; skin: ReactNode; onSettings: () => void }) {
+export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, recap, checklist, skin, onSettings, work, updating = [], nudges = [] }: { nudges?: Nudge[]; work?: string; updating?: Area[]; stats: HomeStats; highlights: Highlights | null; loading: boolean; onRefresh: () => void; signedIn: boolean; go: Go; recap: ReactNode; checklist: ReactNode; skin: ReactNode; onSettings: () => void }) {
   const h = new Date().getHours()
   const hello = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
   const [range, setRange] = useState<'day' | 'week'>('day')
   const [openArea, setOpenArea] = useState<Area | null>(null)
   const tiles: { emoji: string; label: string; value: string; sub: string; go: Parameters<Go>[0]; pct?: number; color: string }[] = [
-    { emoji: '🍽', label: 'Food', value: `${stats.kcal.toLocaleString()} kcal`, sub: `${stats.meals} meal${stats.meals === 1 ? '' : 's'} · 💧 ${stats.glasses}/${stats.waterGoal}`, go: 'today', pct: stats.kcal / stats.kcalGoal, color: '#ff2d55' },
-    { emoji: '🧴', label: 'Skin', value: `${Number(stats.skinAm) + Number(stats.skinPm)}/2`, sub: `☀️ ${stats.skinAm ? '✓' : '–'}  🌙 ${stats.skinPm ? '✓' : '–'}`, go: 'skin', pct: (Number(stats.skinAm) + Number(stats.skinPm)) / 2, color: '#af52de' },
+    { emoji: '🍽', label: 'Food', value: `${stats.kcal.toLocaleString()} kcal`, sub: `${stats.meals} meal${stats.meals === 1 ? '' : 's'} · ${stats.glasses}/${stats.waterGoal}`, go: 'today', pct: stats.kcal / stats.kcalGoal, color: '#ff2d55' },
+    { emoji: '🧴', label: 'Skin', value: `${Number(stats.skinAm) + Number(stats.skinPm)}/2`, sub: `${stats.skinAm ? '✓' : '–'}  ${stats.skinPm ? '✓' : '–'}`, go: 'skin', pct: (Number(stats.skinAm) + Number(stats.skinPm)) / 2, color: '#af52de' },
     { emoji: '💰', label: 'Money', value: stats.have, sub: stats.after ? `After dues ${stats.after}` : stats.nextDue ?? 'Tap to set up', go: 'money', color: '#34c759' },
     { emoji: '😴', label: 'Sleep', value: stats.sleep, sub: 'last night', go: 'habits', color: '#5e5ce6' },
     { emoji: '👟', label: 'Steps', value: stats.steps.toLocaleString(), sub: `goal ${stats.stepGoal.toLocaleString()}`, go: 'habits', pct: stats.steps / stats.stepGoal, color: '#ff9500' },
     { emoji: '🏆', label: `Level ${stats.level}`, value: stats.levelName, sub: `${stats.points.toLocaleString()} points`, go: 'achievements', color: '#ff9f0a' },
   ]
   const busy = updating.length > 0
+  const [ni, setNi] = useState(0)
+  const nudge = nudges.length ? nudges[ni % nudges.length] : null
   return (
     <div className="space-y-6">
       <LargeTitle
-        eyebrow={`${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${work ? ` · 💼 ${work}` : ''}`}
+        eyebrow={`${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${work ? ` · ${work}` : ''}`}
         title={hello}
         trailing={
           <motion.button whileTap={{ scale: 0.9 }} onClick={onSettings} className="ios-icon-btn" aria-label="Settings">
@@ -61,6 +65,29 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
           </motion.button>
         }
       />
+
+      {nudge && (
+        <motion.button
+          whileTap={{ scale: 0.98 }}
+          onClick={() => {
+            haptic(5)
+            setNi((i) => i + 1)
+          }}
+          aria-label="Next message"
+          className="mx-4 flex w-[calc(100%-2rem)] items-start gap-3 rounded-[18px] p-3.5 text-left"
+          style={{ background: nudge.tone === 'season' ? 'linear-gradient(135deg,#fff1f0,#fff8e6)' : nudge.tone === 'money' ? 'linear-gradient(135deg,#eafaf0,#f3fff6)' : nudge.tone === 'body' ? 'linear-gradient(135deg,#eef4ff,#f4f0ff)' : 'linear-gradient(135deg,#f6f0ff,#fff0f6)' }}
+        >
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white/80 text-[18px]">
+            <Glyph e={nudge.icon} />
+          </span>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.span key={nudge.text} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="min-w-0 flex-1">
+              <span className="block text-[15px] leading-snug">{nudge.text}</span>
+              {nudges.length > 1 && <span className="mt-1 block text-[12px] text-[var(--label-2)]">Tap for another · {(ni % nudges.length) + 1}/{nudges.length}</span>}
+            </motion.span>
+          </AnimatePresence>
+        </motion.button>
+      )}
 
       <div>
         <div className="mx-4 mb-2.5 flex rounded-[10px] bg-black/[.06] p-[3px]" role="tablist">
@@ -89,7 +116,7 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
                 className="ios-card rounded-[16px] p-3.5 text-left"
               >
                 <p className="text-[13px] font-semibold text-[var(--label-2)]">
-                  {t.emoji} {t.label}
+                  <Glyph e={t.emoji} /> {t.label}
                 </p>
                 <p className="mt-1 truncate text-[20px] leading-tight font-bold tabular-nums">{t.value}</p>
                 <p className="mt-0.5 truncate text-[12px] text-[var(--label-2)]">{t.sub}</p>
@@ -111,7 +138,7 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
       {skin}
 
       <Section
-        title="✨ Highlights"
+        title="Highlights"
         action={
           highlights && signedIn ? (
             <button onClick={onRefresh} disabled={loading || busy} aria-label="Refresh all highlights" className="flex items-center gap-1 text-[15px] text-[#007aff] disabled:opacity-40">
@@ -150,7 +177,7 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
                   <div key={a.area}>
                     <button onClick={() => setOpenArea(open ? null : a.area)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
                       <span className="relative grid size-[36px] shrink-0 place-items-center rounded-[10px] bg-black/[.04] text-[19px]">
-                        {AREA[a.area].emoji}
+                        <Glyph e={AREA[a.area].emoji} />
                         <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full border-2 border-white" style={{ background: STATUS[a.status] }} />
                       </span>
                       <span className="min-w-0 flex-1">
@@ -167,7 +194,7 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
                         <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
                           <div className="space-y-1 pr-4 pb-3 pl-[64px]">
                             <p className="text-[14px] leading-snug text-[var(--label-2)]">{a.detail}</p>
-                            {a.tip && <p className="text-[14px] leading-snug">👉 {a.tip}</p>}
+                            {a.tip && <p className="text-[14px] leading-snug"><Glyph e="👉" /> {a.tip}</p>}
                             <div className="flex items-center justify-between pt-1">
                               <span className="text-[12px] text-[var(--label-2)]">{at ? `Updated ${new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}</span>
                               <button onClick={() => go(AREA[a.area].go)} className="text-[14px] font-semibold text-[#007aff]">
@@ -195,7 +222,7 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
               }}
               className="mt-3 w-full rounded-[12px] bg-[#5856d6] py-3 text-[17px] font-semibold text-white disabled:opacity-40"
             >
-              ✨ Get today’s highlights
+              <Glyph e="✨" /> Get today’s highlights
             </motion.button>
             {!signedIn && <p className="mt-2 text-[13px] text-[var(--label-2)]">Sign in (Settings) to use this.</p>}
           </div>

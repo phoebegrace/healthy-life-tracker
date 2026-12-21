@@ -28,7 +28,7 @@ const field = 'w-full rounded-[10px] bg-black/[.05] px-3 py-2.5 text-[16px] outl
 
 function Logo({ src, name, color, size = 44 }: { src?: string; name: string; color: string; size?: number }) {
   return src ? (
-    <img src={src} alt="" className="shrink-0 rounded-[12px] bg-white object-cover shadow-[0_0_0_1px_rgba(0,0,0,.06)]" style={{ width: size, height: size }} />
+    <img src={src} alt="" className="shrink-0 rounded-[12px] bg-white object-contain p-[6%] shadow-[0_0_0_1px_rgba(0,0,0,.08)]" style={{ width: size, height: size }} />
   ) : (
     <span className="grid shrink-0 place-items-center rounded-[12px] font-bold text-white" style={{ width: size, height: size, background: color, fontSize: size * 0.42 }}>
       {name.trim().slice(0, 1).toUpperCase() || '?'}
@@ -509,7 +509,7 @@ function LogoPicker({ current, color, name, onPick }: { current?: string; color:
           const f = e.target.files?.[0]
           e.target.value = ''
           if (!f) return
-          const b = await shrinkPhoto(f, 400)
+          const b = await shrinkPhoto(f, 400, 'image/png')
           onPick(b, URL.createObjectURL(b))
         }}
       />

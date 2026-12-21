@@ -37,7 +37,7 @@ export const dateOf = (key: string) => {
 }
 
 /** Shrinks a camera photo to at most `max` px on its long side, as JPEG, so storage stays small. */
-export async function shrinkPhoto(file: Blob, max = 900): Promise<Blob> {
+export async function shrinkPhoto(file: Blob, max = 900, type: 'image/jpeg' | 'image/png' = 'image/jpeg'): Promise<Blob> {
   const bmp = await createImageBitmap(file).catch(() => null)
   if (!bmp) return file
   const scale = Math.min(1, max / Math.max(bmp.width, bmp.height))
@@ -48,7 +48,7 @@ export async function shrinkPhoto(file: Blob, max = 900): Promise<Blob> {
   canvas.height = h
   canvas.getContext('2d')!.drawImage(bmp, 0, 0, w, h)
   bmp.close()
-  return new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? file), 'image/jpeg', 0.84))
+  return new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? file), type, 0.84))
 }
 
 export type SyncState = { status: 'off' | 'syncing' | 'ok' | 'error'; at?: number; message?: string }

@@ -9,6 +9,12 @@ export type ReminderPrefs = {
   bath: { on: boolean; time: string }
   meals: { on: boolean; breakfast: string; lunch: string; dinner: string }
   toothbrush: { on: boolean; after: number }
+  skinAm: { on: boolean; time: string }
+  skinPm: { on: boolean; time: string }
+  workout: { on: boolean; time: string }
+  journal: { on: boolean; time: string }
+  /** Work tasks due today that are still open. */
+  work: { on: boolean; time: string }
 }
 
 export const DEFAULT_REMINDERS: ReminderPrefs = {
@@ -17,6 +23,11 @@ export const DEFAULT_REMINDERS: ReminderPrefs = {
   bath: { on: true, time: '21:00' },
   meals: { on: true, breakfast: '10:00', lunch: '13:30', dinner: '19:30' },
   toothbrush: { on: true, after: 20 },
+  skinAm: { on: true, time: '07:30' },
+  skinPm: { on: true, time: '21:30' },
+  workout: { on: true, time: '17:00' },
+  journal: { on: true, time: '22:00' },
+  work: { on: true, time: '13:00' },
 }
 
 const VAPID = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined

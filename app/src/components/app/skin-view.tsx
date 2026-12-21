@@ -28,6 +28,7 @@ import {
 import { dateOf } from '@/lib/store'
 import { Q } from './fitness'
 import { LargeTitle, Section, haptic } from './ios'
+import { Glyph } from '@/components/app/glyph'
 
 const PINK = '#ff2d55'
 
@@ -54,9 +55,9 @@ function Routine({ steps, slot, checks, todayKey, color }: { steps: Step[]; slot
     <div>
       <div className="flex items-center justify-between px-4 pt-3 pb-1">
         <span className="text-[14px] font-semibold tabular-nums" style={{ color: doneCount === steps.length ? '#34c759' : 'var(--label-2)' }}>
-          {doneCount === steps.length ? 'All done ✓' : `${doneCount} of ${steps.length} steps`}
+          {doneCount === steps.length ? 'All done ' : `${doneCount} of ${steps.length} steps`}
         </span>
-        {streak > 1 && <span className="text-[13px] text-[var(--label-2)]">🔥 {streak}-day streak</span>}
+        {streak > 1 && <span className="text-[13px] text-[var(--label-2)]"><Glyph e="🔥" /> {streak}-day streak</span>}
       </div>
       <ol>
         {steps.map((s, i) => {
@@ -74,7 +75,7 @@ function Routine({ steps, slot, checks, todayKey, color }: { steps: Step[]; slot
                 </motion.span>
                 <span className="min-w-0 flex-1">
                   <span className={`block text-[16px] leading-snug ${done ? 'text-[var(--label-2)] line-through' : ''}`}>
-                    {p.emoji} {p.brand} {p.name}
+                    <Glyph e={p.emoji} /> {p.brand} {p.name}
                   </span>
                   <span className="block text-[14px] leading-snug text-[var(--label-2)]">{s.how}</span>
                 </span>
@@ -94,7 +95,7 @@ function ShelfItem({ id }: { id: keyof typeof PRODUCTS }) {
     <div>
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
         <span className="grid size-[34px] shrink-0 place-items-center rounded-[9px] text-[18px]" style={{ background: `${p.color}26` }}>
-          {p.emoji}
+          <Glyph e={p.emoji} />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[16px] leading-tight">
@@ -111,7 +112,7 @@ function ShelfItem({ id }: { id: keyof typeof PRODUCTS }) {
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
             <div className="space-y-1.5 px-4 pb-3.5 pl-[62px] text-[14px] leading-snug">
               <p>{p.does}</p>
-              {p.careful && <p className="text-[#c93400]">⚠️ {p.careful}</p>}
+              {p.careful && <p className="text-[#c93400]"><Glyph e="⚠️" /> {p.careful}</p>}
             </div>
           </motion.div>
         )}
@@ -178,7 +179,7 @@ export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, 
                     className={`shrink-0 rounded-full px-3.5 py-2 text-[15px] whitespace-nowrap transition-colors ${on ? 'font-semibold text-white' : 'bg-black/[.05]'}`}
                     style={on ? { background: PINK } : undefined}
                   >
-                    {c.emoji} {c.label}
+                    <Glyph e={c.emoji} /> {c.label}
                   </motion.button>
                 )
               })}
@@ -186,7 +187,7 @@ export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, 
             {problems.length > 0 && (
               <div className="border-t border-black/[.06]">
                 <button onClick={() => setTipsOpen((o) => !o)} aria-expanded={tipsOpen} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
-                  <span className="flex-1 text-[15px]">💡 Tips for {problems.map((c) => CONCERNS.find((x) => x.v === c)?.label.toLowerCase()).join(', ')}</span>
+                  <span className="flex-1 text-[15px]"><Glyph e="💡" /> Tips for {problems.map((c) => CONCERNS.find((x) => x.v === c)?.label.toLowerCase()).join(', ')}</span>
                   <ChevronDown className={`size-4 text-[var(--label-2)] transition-transform ${tipsOpen ? 'rotate-180' : ''}`} />
                 </button>
                 <AnimatePresence initial={false}>
@@ -212,7 +213,7 @@ export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, 
             )}
           </Section>
 
-          <Section title="Routine" footer={night.reason ? `🔄 ${night.reason} (Planned: ${NIGHTS[night.planned].label.toLowerCase()}.)` : `Tonight is ${n.label.toLowerCase()}: ${n.blurb}`}>
+          <Section title="Routine" footer={night.reason ? `${night.reason} (Planned: ${NIGHTS[night.planned].label.toLowerCase()}.)` : `Tonight is ${n.label.toLowerCase()}: ${n.blurb}`}>
             <SkinToday checks={checks} dateKey={todayKey} profile={profile} scan={scan} />
           </Section>
         </>
@@ -228,7 +229,7 @@ export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, 
                   <div key={i} className="flex min-w-0 flex-1 flex-col items-center gap-1">
                     <span className={`text-[11px] ${isToday ? 'font-bold' : 'text-[var(--label-2)]'}`}>{['S', 'M', 'T', 'W', 'T', 'F', 'S'][i]}</span>
                     <span className="grid size-[36px] place-items-center rounded-full text-[17px]" style={{ background: `${NIGHTS[k].color}${isToday ? '40' : '1c'}`, outline: isToday ? `2px solid ${NIGHTS[k].color}` : undefined }}>
-                      {NIGHTS[k].emoji}
+                      <Glyph e={NIGHTS[k].emoji} />
                     </span>
                   </div>
                 )
@@ -237,13 +238,13 @@ export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, 
             <div className="flex flex-wrap gap-x-3 gap-y-1 px-4 pb-3.5 text-[12px] text-[var(--label-2)]">
               {(['exfoliate', 'brighten', 'clear', 'recovery'] as const).filter((k) => week.includes(k)).map((k) => (
                 <span key={k}>
-                  {NIGHTS[k].emoji} {NIGHTS[k].label.replace(' night', '')}
+                  <Glyph e={NIGHTS[k].emoji} /> {NIGHTS[k].label.replace(' night', '')}
                 </span>
               ))}
             </div>
           </Section>
 
-          <Section title="🧴 Body care" footer="Glycolic for the body, a few nights a week.">
+          <Section title="Body care" footer="Glycolic for the body, a few nights a week.">
             <BodyCare checks={checks} dateKey={todayKey} />
           </Section>
 
@@ -280,7 +281,7 @@ export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, 
             <ul className="space-y-2 p-4">
               {RULES.map((r) => (
                 <li key={r} className="flex gap-2.5 text-[15px] leading-snug">
-                  <span style={{ color: PINK }}>✦</span>
+                  <span style={{ color: PINK }}><Glyph e="✦" /></span>
                   {r}
                 </li>
               ))}
@@ -358,7 +359,7 @@ function FaceScan({ scan, scanning, onScan, signedIn, checks, dateKey }: { scan:
         <div>
           <button onClick={() => setMore((m) => !m)} aria-expanded={more} className="flex w-full items-start gap-3 text-left">
             <span className="grid size-[40px] shrink-0 place-items-center rounded-[12px] text-[20px]" style={{ background: `${NIGHTS[scan.tonight].color}22` }}>
-              {NIGHTS[scan.tonight].emoji}
+              <Glyph e={NIGHTS[scan.tonight].emoji} />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-[13px] font-semibold text-[var(--label-2)]">Tonight: {NIGHTS[scan.tonight].label.toLowerCase()}</span>
@@ -369,7 +370,7 @@ function FaceScan({ scan, scanning, onScan, signedIn, checks, dateKey }: { scan:
           <AnimatePresence initial={false}>
             {more && (
               <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-                {!scan.photo_ok && <p className="mt-3 rounded-[10px] bg-[#ff9500]/12 px-3 py-2 text-[14px]">📸 The photo was hard to read, so take this lightly. Try daylight facing a window, no makeup.</p>}
+                {!scan.photo_ok && <p className="mt-3 rounded-[10px] bg-[#ff9500]/12 px-3 py-2 text-[14px]"><Glyph e="📸" /> The photo was hard to read, so take this lightly. Try daylight facing a window, no makeup.</p>}
                 {scan.observations.length > 0 && (
                   <ul className="mt-3 space-y-1.5">
                     {scan.observations.map((o, i) => (
@@ -386,7 +387,7 @@ function FaceScan({ scan, scanning, onScan, signedIn, checks, dateKey }: { scan:
               </motion.div>
             )}
           </AnimatePresence>
-          {scan.see_derm && <p className="mt-3 rounded-[10px] bg-[#ff3b30]/10 px-3 py-2 text-[14px] leading-snug">🩺 Something here is worth showing a dermatologist, especially if it hurts, spreads or doesn’t settle in a couple of weeks.</p>}
+          {scan.see_derm && <p className="mt-3 rounded-[10px] bg-[#ff3b30]/10 px-3 py-2 text-[14px] leading-snug"><Glyph e="🩺" /> Something here is worth showing a dermatologist, especially if it hurts, spreads or doesn’t settle in a couple of weeks.</p>}
           <button onClick={pick} className="mt-2.5 flex items-center gap-1.5 text-[15px] text-[#007aff]">
             <Camera className="size-4" /> Scan again
           </button>
@@ -432,13 +433,13 @@ function BodyCare({ checks, dateKey }: { checks: Checks; dateKey: string }) {
             </motion.span>
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2 text-[16px]">
-                {a.emoji} {a.label}
+                <Glyph e={a.emoji} /> {a.label}
                 <span className={`rounded-full px-2 py-0.5 text-[12px] font-semibold ${isDue ? 'bg-[#ff9f0a]/15 text-[#c45f00]' : 'bg-black/[.05] text-[var(--label-2)]'}`}>
                   {isDue ? 'Tonight' : a.days.map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(' · ')}
                 </span>
               </span>
               <span className="mt-0.5 block text-[14px] leading-snug text-[var(--label-2)]">{a.how}</span>
-              <span className="mt-0.5 block text-[13px] leading-snug text-[var(--label-2)]">✨ {a.does}</span>
+              <span className="mt-0.5 block text-[13px] leading-snug text-[var(--label-2)]"><Glyph e="✨" /> {a.does}</span>
             </span>
           </button>
         )
@@ -452,7 +453,7 @@ function BodyCare({ checks, dateKey }: { checks: Checks; dateKey: string }) {
           <motion.ul initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="space-y-1.5 overflow-hidden px-4 pb-3.5">
             {BODY_RULES.map((r) => (
               <li key={r} className="flex gap-2 text-[14px] leading-snug">
-                <span className="text-[#c93400]">⚠️</span>
+                <span className="text-[#c93400]"><Glyph e="⚠️" /></span>
                 {r}
               </li>
             ))}
@@ -471,8 +472,8 @@ export function SkinToday({ checks, dateKey, profile, onOpenSkin, scan }: { chec
   const n = NIGHTS[tonight(profile ?? DEFAULT_SKIN, date, concerns, fromScan?.tonight).kind]
   const [open, setOpen] = useState<'am' | 'pm' | 'scan' | null>(() => (new Date().getHours() < 14 ? 'am' : 'pm'))
   const rows = [
-    { slot: 'am' as const, title: '☀️ Morning', steps: AM_ROUTINE, color: '#ff9500' },
-    { slot: 'pm' as const, title: `🌙 Night · ${n.label.replace(' night', '')}`, steps: n.steps, color: n.color },
+    { slot: 'am' as const, icon: '☀️', title: 'Morning', steps: AM_ROUTINE, color: '#ff9500' },
+    { slot: 'pm' as const, icon: '🌙', title: `Night · ${n.label.replace(' night', '')}`, steps: n.steps, color: n.color },
   ]
   return (
     <div>
@@ -482,9 +483,9 @@ export function SkinToday({ checks, dateKey, profile, onOpenSkin, scan }: { chec
         return (
           <div key={r.slot} className={i ? 'border-t border-black/[.06]' : ''}>
             <button onClick={() => setOpen(open === r.slot ? null : r.slot)} aria-expanded={open === r.slot} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
-              <span className="flex-1 text-[17px]">{r.title}</span>
+              <span className="flex flex-1 items-center gap-2 text-[17px]"><Glyph e={r.icon} /> {r.title}</span>
               <span className="text-[15px] font-semibold tabular-nums" style={{ color: all ? '#34c759' : 'var(--label-2)' }}>
-                {all ? 'Done ✓' : `${done}/${r.steps.length}`}
+                {all ? 'Done ' : `${done}/${r.steps.length}`}
               </span>
               <ChevronDown className={`size-4 text-[var(--label-2)] transition-transform ${open === r.slot ? 'rotate-180' : ''}`} />
             </button>
@@ -503,7 +504,7 @@ export function SkinToday({ checks, dateKey, profile, onOpenSkin, scan }: { chec
       {fromScan && fromScan.tips.length > 0 && (
         <div className="border-t border-black/[.06]">
           <button onClick={() => setOpen(open === 'scan' ? null : 'scan')} aria-expanded={open === 'scan'} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
-            <span className="flex-1 text-[17px]">📸 Face scan tips</span>
+            <span className="flex-1 text-[17px]"><Glyph e="📸" /> Face scan tips</span>
             <span className="text-[15px] font-semibold text-[var(--label-2)] tabular-nums">
               {fromScan.tips.filter((_, i) => checks.isDone(dateKey, `scan-tip:${i}`)).length}/{fromScan.tips.length}
             </span>
@@ -523,7 +524,7 @@ export function SkinToday({ checks, dateKey, profile, onOpenSkin, scan }: { chec
       )}
       {bodyDue(date).length > 0 && (
         <div className="border-t border-black/[.06] px-4 py-3">
-          <p className="text-[17px]">🧴 Body tonight</p>
+          <p className="text-[17px]"><Glyph e="🧴" /> Body tonight</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {bodyDue(date).map((a) => {
               const done = checks.isDone(dateKey, bodyItem(a.id))
@@ -539,8 +540,8 @@ export function SkinToday({ checks, dateKey, profile, onOpenSkin, scan }: { chec
                   }}
                   className={`rounded-full px-3.5 py-2 text-[15px] ${done ? 'bg-[#ff9f0a] font-semibold text-white' : 'bg-black/[.05]'}`}
                 >
-                  {done ? '✓ ' : ''}
-                  {a.emoji} {a.label} glycolic
+                  {done ? '' : ''}
+                  <Glyph e={a.emoji} /> {a.label} glycolic
                 </motion.button>
               )
             })}

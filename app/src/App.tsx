@@ -31,6 +31,7 @@ import { statementId, type StatementReading, MONEY_ANALYSIS, moneySummary, type 
 import { HomeView, type HomeStats } from '@/components/app/home-view'
 import { ReceiptSheet, type ReceiptSave } from '@/components/app/receipt-sheet'
 import { MeCard } from '@/components/app/me-card'
+import { nudgesFor } from '@/lib/nudges'
 import { WorkView, type WorkActions } from '@/components/app/work-view'
 import { clientEntry, folderEntry, logoEntry, newWorkId, projectEntry, taskEntry, workOf, type Client, type Project } from '@/lib/work'
 import { ME_PROFILE, WEIGHT, isWorkDay, meSummary, weightEntry, workHours, type Me } from '@/lib/me'
@@ -43,6 +44,7 @@ import { CHECK_ITEMS, FITNESS_ITEMS, WATER_GOAL, type CheckItem } from '@/lib/st
 import { GUIDE_KCAL } from '@/lib/foods'
 import { fmtMins } from '@/lib/sleep'
 import { fineItem, ACHIEVEMENTS, ACHIEVEMENTS_SEEN, levelName, pointsSummary, unlocked, type Achievement, type Ctx } from '@/lib/achievements'
+import { Glyph } from '@/components/app/glyph'
 
 type View = 'home' | 'today' | 'journal' | 'habits' | 'skin' | 'money' | 'work' | 'achievements'
 
@@ -359,7 +361,7 @@ export default function App() {
       const e = goalEntry(g, id)
       if (id) update(id, { note: e.note, name: e.name, portion: e.portion })
       else void add(e, null)
-      if (g.saved >= g.target) toast.success(`${g.emoji} ${g.name}: goal reached! 🎉`)
+      if (g.saved >= g.target) toast.success(`${g.name}: goal reached! `)
     },
     deleteGoal: (id) => remove(id),
     saveBudgets: (b) => saveMeta('money-budgets', '0000-01-01', MONEY_BUDGET, { note: JSON.stringify(b), name: 'Budgets' }),
@@ -443,6 +445,18 @@ export default function App() {
       points: journalLevel.points,
     }
   }, [entries, todayKey, money, water, checks, sleepByDay, steps, profile, journalLevel])
+  const nudges = useMemo(() => {
+    const fc = monthForecast(money)
+    return nudgesFor(new Date(), {
+      afterDues: money.accounts.length && (fc.inSum || fc.dueSum) ? fc.after : null,
+      sleptMins: sleepByDay[todayKey],
+      glasses: water[todayKey] ?? 0,
+      waterGoal: WATER_GOAL,
+      workDue: work.tasks.filter((x) => !x.done && x.due && x.due <= todayKey).length,
+      isWorkDay: isWorkDay(me?.work),
+      name: me?.name,
+    })
+  }, [money, sleepByDay, water, todayKey, work, me])
   const hlEntry = allEntries.find((e) => e.id === `${HIGHLIGHTS}-${todayKey}`)
   const highlights = useMemo<Highlights | null>(() => {
     try {
@@ -528,6 +542,7 @@ export default function App() {
   const [quickOpen, setQuickOpen] = useState(false)
   const receiptEntries = useMemo(() => allEntries.filter((e) => e.foodId === 'money-tx' && e.hasPhoto), [allEntries])
   const receiptRef = useRef<HTMLInputElement>(null)
+  const receiptGalleryRef = useRef<HTMLInputElement>(null)
   const [receipt, setReceipt] = useState<{ blob: Blob; url: string; reading: ReceiptReading | null; loading: boolean } | null>(null)
   const onReceiptFile = async (file?: File | null) => {
     if (!file) return
@@ -565,7 +580,7 @@ export default function App() {
       const e = { ...txEntry({ kind: 'expense', amount: r.total, account: s.account, category: cats[0]?.[0] ?? 'other', note: r.merchant || 'Receipt', at: s.at }, base), hasPhoto: true }
       void add(e, receipt.blob)
     }
-    toast.success(`🧾 ₱${r.total.toLocaleString('en-PH')} saved`, { description: `${r.merchant || 'Receipt'} · photo kept in your Journal` })
+    toast.success(`₱${r.total.toLocaleString('en-PH')} saved`, { description: `${r.merchant || 'Receipt'} · photo kept in your Journal` })
     setReceipt(null)
   }
   const [moneyQuick, setMoneyQuick] = useState<{ kind: 'expense' | 'income'; n: number } | null>(null)
@@ -626,8 +641,8 @@ export default function App() {
     <div className="mt-3 flex rounded-[10px] bg-black/[.06] p-[3px]" role="tablist">
       {(
         [
-          ['journal', '📖 Days'],
-          ['habits', '✨ Habits'],
+          ['journal', 'Days'],
+          ['habits', 'Habits'],
         ] as const
       ).map(([id, label]) => (
         <button key={id} role="tab" aria-selected={view === id} onClick={() => { haptic(5); setView(id) }} className={`relative flex-1 rounded-[8px] py-1.5 text-[15px] font-semibold ${view === id ? '' : 'text-[var(--label-2)]'}`}>
@@ -796,6 +811,7 @@ export default function App() {
                 loading={hlLoading}
                 onRefresh={() => void runHighlights()}
                 updating={hlUpdating}
+                nudges={nudges}
                 signedIn={!!session}
                 go={go}
                 onSettings={() => setSettingsOpen(true)}
@@ -843,7 +859,7 @@ export default function App() {
                     onPayFine={(k, pesos, g) => {
                       moneyActions.saveGoal({ ...g, saved: Math.round((g.saved + pesos) * 100) / 100 }, g.id)
                       checks.toggle(k, fineItem(k))
-                      toast.success(`₱${pesos} added to ${g.emoji} ${g.name}`, { description: 'Penalty paid. That one turned into savings.' })
+                      toast.success(`₱${pesos} added to ${g.name}`, { description: 'Penalty paid. That one turned into savings.' })
                     }}
                     onAddGoal={() => go('money')}
                   />
@@ -957,18 +973,20 @@ export default function App() {
         }}
       />
       <input ref={receiptRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void onReceiptFile(e.target.files?.[0]); e.target.value = '' }} />
+      <input ref={receiptGalleryRef} type="file" accept="image/*" className="hidden" onChange={(e) => { void onReceiptFile(e.target.files?.[0]); e.target.value = '' }} />
       <ReceiptSheet open={!!receipt} url={receipt?.url ?? null} reading={receipt?.reading ?? null} loading={!!receipt?.loading} accounts={money.accounts} onSave={saveReceipt} onClose={() => setReceipt(null)} />
       <BottomSheet open={quickOpen} onOpenChange={setQuickOpen} snapPoints={['auto']} className="ios-sheet lg:max-w-[480px]" title="Quick add">
         <div className="grid grid-cols-3 gap-2.5 pb-10">
           {(
             [
               ['📸', 'Snap food', () => camera()],
-              ['🧾', 'Receipt', () => receiptRef.current?.click()],
+              ['🧾', 'Snap receipt', () => receiptRef.current?.click()],
+              ['🖼️', 'Receipt photo', () => receiptGalleryRef.current?.click()],
               ['🖼️', 'Food photo', () => gallery()],
               ['🍽', 'Quick food', () => { setAddMeal(mealOf(Date.now())); setSheetOpen(true) }],
               ['💸', 'Spending', () => { go('money'); setMoneyQuick({ kind: 'expense', n: Date.now() }) }],
               ['💰', 'Income', () => { go('money'); setMoneyQuick({ kind: 'income', n: Date.now() }) }],
-              ['💧', 'Glass of water', () => { changeWater(todayKey, 1); toast.success('💧 +1 glass', { description: `${(water[todayKey] ?? 0) + 1}/${WATER_GOAL} today` }) }],
+              ['💧', 'Glass of water', () => { changeWater(todayKey, 1); toast.success('+1 glass', { description: `${(water[todayKey] ?? 0) + 1}/${WATER_GOAL} today` }) }],
               ['😴', 'Log sleep', () => setLogSleepOpen(true)],
               ['📝', 'Journal', () => go('journal')],
               ['🤳', 'Scan face', () => go('skin')],
@@ -984,7 +1002,7 @@ export default function App() {
               }}
               className="flex flex-col items-center gap-1.5 rounded-[16px] bg-black/[.04] px-1 py-3.5"
             >
-              <span className="text-[28px] leading-none">{e}</span>
+              <span className="text-[28px] leading-none"><Glyph e={e} /></span>
               <span className="text-[13px] font-semibold">{label}</span>
             </motion.button>
           ))}

@@ -4,7 +4,8 @@ import { keyOf, type Entry } from './store'
 export const ME_PROFILE = 'me-profile'
 export const WEIGHT = 'weight'
 
-export type Work = { days: number[]; start: string; end: string; note?: string }
+/** A fixed shift, plus optional flexible hours you can do any time of day. */
+export type Work = { days: number[]; start: string; end: string; flex?: number; note?: string }
 export type Me = { name?: string; birthday?: string; height?: number; goal?: string; work?: Work }
 
 export const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -44,7 +45,7 @@ const fmt12 = (hhmm: string) => {
   const hr = h % 12 || 12
   return m ? `${hr}:${String(m).padStart(2, '0')} ${ap}` : `${hr} ${ap}`
 }
-export const workHours = (w: Work) => `${fmt12(w.start)}–${fmt12(w.end)}`
+export const workHours = (w: Work) => `${fmt12(w.start)}–${fmt12(w.end)}${w.flex ? ` + ${w.flex}h flexible` : ''}`
 
 /** "Mon–Fri" style summary of work days. */
 export function workDaysLabel(days: number[]): string {

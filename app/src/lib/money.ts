@@ -11,7 +11,13 @@ export const isMoney = (e: Entry) => e.foodId === MONEY_ACCOUNT || e.foodId === 
 export type AccountKind = 'cash' | 'bank' | 'ewallet' | 'credit' | 'loan'
 /** Credit cards and loans hold what you owe, not money you have. */
 export const isOwed = (k: AccountKind) => k === 'credit' || k === 'loan'
-export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number; term?: number; paidMonths?: number; since?: number; owner?: string; payer?: 'me' | 'owner'; endMonth?: string }
+export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number; term?: number; paidMonths?: number; since?: number; owner?: string; payer?: 'me' | 'owner'; endMonth?: string; parts?: LoanPart[]; months?: Record<string, number> }
+
+/** One loan inside a lending account (e.g. several SLoan loans, each with its own due date). `months` holds amounts you logged for specific months (YYYY-MM). */
+export type LoanPart = { id: string; name: string; monthly: number; dueDay: number; endMonth?: string; paidMonths?: number; since?: number; months?: Record<string, number> }
+export const partBillId = (a: { id: string }, p: { id: string }) => `loanbill-${a.id}-${p.id}`
+/** The amount due in a month: what you logged for it, else the usual amount. */
+export const dueFor = (x: { months?: Record<string, number> }, month: string, fallback: number) => x.months?.[month] ?? fallback
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
 /** covered: paid by someone else (e.g. parents), so it never touches your balances or spending. */
 export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string; covered?: boolean; installments?: number }
@@ -191,8 +197,16 @@ export function billStatus(bills: Bill[], txs: Tx[], now = new Date(), accounts:
   const month = monthKey(now)
   // Loans with a monthly payment show up as bills too.
   const loanBills: Bill[] = accounts
-    .filter((a) => a.kind === 'loan' && (a.monthly || installmentPlan(a, txs, now).thisMonth) && a.dueDay && balanceOf(a, txs) > 0)
-    .map((a) => ({ id: `loanbill-${a.id}`, name: a.name, amount: installmentPlan(a, txs, now).thisMonth || a.monthly!, dueDay: a.dueDay!, category: 'loans', loan: a.id, since: a.since }))
+    .filter((a) => a.kind === 'loan' && !a.parts?.length && (a.monthly || a.months?.[month] || installmentPlan(a, txs, now).thisMonth) && a.dueDay && (balanceOf(a, txs) > 0 || !!a.months?.[month]))
+    .map((a) => ({ id: `loanbill-${a.id}`, name: a.name, amount: dueFor(a, month, installmentPlan(a, txs, now).thisMonth || a.monthly || 0), dueDay: a.dueDay!, category: 'loans', loan: a.id, since: a.since }))
+  // Accounts holding several loans: one due per loan, each on its own day.
+  for (const a of accounts.filter((x) => x.kind === 'loan' && x.parts?.length)) {
+    for (const p of a.parts!) {
+      const pp = partProgress(a, p, txs, now)
+      if (!pp.active) continue
+      loanBills.push({ id: partBillId(a, p), name: `${a.name} · ${p.name}`, amount: dueFor(p, month, p.monthly), dueDay: p.dueDay, category: 'loans', loan: a.id, since: p.since ?? a.since })
+    }
+  }
   // Credit cards with a due day: the amount to pay is what you owe now.
   for (const a of accounts.filter((x) => x.kind === 'credit' && x.dueDay)) {
     const owed = balanceOf(a, txs)
@@ -659,6 +673,36 @@ export function loanProgress(a: Account, txs: Tx[], now = new Date()) {
     endDate = new Date(now.getFullYear(), now.getMonth() + nextOffset + ml - 1, Math.min(due, 28))
   }
   return { paid, term, monthsLeft: ml, unpaid, paidThisMonth, left, endDate }
+}
+
+/** Progress of one loan inside an account (e.g. one SLoan loan). */
+export function partProgress(a: Account, p: LoanPart, txs: Tx[], now = new Date()) {
+  const id = partBillId(a, p)
+  const paidKeys = new Set(txs.filter((t) => t.bill === id && t.kind === 'payment').map((t) => monthKey(t.at)))
+  const paid = (p.paidMonths ?? 0) + paidKeys.size
+  const paidThisMonth = paidKeys.has(monthKey(now))
+  const nextOffset = paidThisMonth || now.getDate() > p.dueDay ? 1 : 0
+  let monthsLeft = 0
+  let endDate: Date | null = null
+  if (p.endMonth) {
+    const [ey, em] = p.endMonth.split('-').map(Number)
+    monthsLeft = Math.max(0, (ey - now.getFullYear()) * 12 + (em - 1 - now.getMonth()) - nextOffset + 1)
+    endDate = new Date(ey, em - 1, Math.min(p.dueDay, 28))
+  }
+  const term = p.endMonth ? paid + monthsLeft : 0
+  let unpaid = 0
+  const start = new Date(p.since ?? a.since ?? now.getTime())
+  const cur = new Date(start.getFullYear(), start.getMonth() + (start.getDate() > p.dueDay ? 1 : 0), 1)
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  while (cur <= now) {
+    const due = new Date(cur.getFullYear(), cur.getMonth(), Math.min(p.dueDay, new Date(cur.getFullYear(), cur.getMonth() + 1, 0).getDate()))
+    const ended = p.endMonth && monthKey(cur) > p.endMonth
+    if (!ended && due < today && !paidKeys.has(monthKey(cur))) unpaid++
+    cur.setMonth(cur.getMonth() + 1)
+  }
+  // Still running if there's a month left to pay, or no end month was set.
+  const active = !p.endMonth || monthKey(now) <= p.endMonth
+  return { paid, term, monthsLeft, unpaid, paidThisMonth, endDate, active }
 }
 
 /* ───────── installments (SPayLater and other pay-later lines) ───────── */

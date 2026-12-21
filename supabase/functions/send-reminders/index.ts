@@ -29,13 +29,29 @@ Deno.serve(async () => {
     const [water, checks, entries, log] = await Promise.all([
       db.from('water').select('glasses').eq('user_id', userId).eq('date_key', dateKey).maybeSingle(),
       db.from('checks').select('item, done').eq('user_id', userId).eq('date_key', dateKey),
-      db.from('entries').select('created_at').eq('user_id', userId).eq('date_key', dateKey).eq('deleted', false),
+      db.from('entries').select('created_at, food_id').eq('user_id', userId).eq('date_key', dateKey).eq('deleted', false),
       db.from('reminder_log').select('reminder').eq('user_id', userId).eq('date_key', dateKey),
     ])
     const hourIn = (ms: number) => Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(new Date(ms)))
     const minutesIn = (ms: number) => localNow(new Date(ms), tz).minutes
+    // Only food counts as a meal; notes, sleep, money and work items ride in the same table.
+    const META = ['journal-note', 'steps', 'sleep', 'fitness-profile', 'skin-profile', 'skin-scan', 'achievements-seen', 'highlights', 'me-profile', 'weight']
+    const isMeta = (id: string) => META.includes(id) || id.startsWith('money-') || id.startsWith('work-')
+    const food = (entries.data ?? []).filter((e) => !isMeta(String(e.food_id)))
+    const journaled = (entries.data ?? []).some((e) => e.food_id === 'journal-note')
+    // Work tasks are kept with a placeholder date, so look them up by kind.
+    const { data: taskRows } = await db.from('entries').select('note').eq('user_id', userId).eq('food_id', 'work-task').eq('deleted', false)
+    const workDue: string[] = []
+    for (const r of taskRows ?? []) {
+      try {
+        const t = JSON.parse(String(r.note)) as { title: string; done: boolean; due?: string }
+        if (!t.done && t.due && t.due <= dateKey) workDue.push(t.title)
+      } catch {
+        /* skip */
+      }
+    }
     const mealTimes: DayData['mealTimes'] = {}
-    for (const e of entries.data ?? []) {
+    for (const e of food) {
       const ms = Number(e.created_at)
       const meal = mealOfHour(hourIn(ms))
       if (meal === 'snacks') continue
@@ -45,8 +61,10 @@ Deno.serve(async () => {
     const day: DayData = {
       glasses: Number(water.data?.glasses ?? 0),
       checks: Object.fromEntries((checks.data ?? []).map((c) => [c.item, !!c.done])),
-      mealsLogged: new Set((entries.data ?? []).map((e) => mealOfHour(hourIn(Number(e.created_at))))),
+      mealsLogged: new Set(food.map((e) => mealOfHour(hourIn(Number(e.created_at))))),
       mealTimes,
+      journaled,
+      workDue,
     }
     const due = dueReminders(prefs, minutes, day, new Set((log.data ?? []).map((l) => l.reminder as string)))
 

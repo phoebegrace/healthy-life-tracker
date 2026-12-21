@@ -6,6 +6,7 @@ import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { fmtClock, fmtMins, setSleepingSince, sleepingSince, type SleepSession } from '@/lib/sleep'
 import { dateOf, keyOf } from '@/lib/store'
 import { haptic } from './ios'
+import { Glyph } from '@/components/app/glyph'
 
 const NIGHT = '#5e5ce6'
 const NAP = '#ffb340'
@@ -79,13 +80,13 @@ export function SleepCard({ sessions, todayKey, onAdd, onRemove, onLog, journal 
           <p className="text-[14px] opacity-80">Sleeping since {fmtClock(since)}</p>
           <p className="text-[26px] leading-tight font-bold tabular-nums">{fmtMins((Date.now() - since) / 60000)}</p>
           <motion.button whileTap={{ scale: 0.97 }} onClick={toggleSleep} className="mt-2.5 w-full rounded-[11px] bg-white py-2.5 text-[17px] font-semibold" style={{ color: NIGHT }}>
-            ☀️ I’m awake
+            <Glyph e="☀️" /> I’m awake
           </motion.button>
         </div>
       ) : (
         <div className="mt-4 flex gap-2">
           <motion.button whileTap={{ scale: 0.97 }} onClick={toggleSleep} className="flex-1 rounded-[12px] py-2.5 text-[16px] font-semibold text-white" style={{ background: NIGHT }}>
-            😴 Going to sleep
+            <Glyph e="😴" /> Going to sleep
           </motion.button>
           <motion.button whileTap={{ scale: 0.97 }} onClick={onLog} className="flex items-center gap-1 rounded-[12px] bg-black/[.05] px-4 py-2.5 text-[16px] font-semibold">
             <Plus className="size-4" strokeWidth={2.6} /> Log
@@ -97,7 +98,7 @@ export function SleepCard({ sessions, todayKey, onAdd, onRemove, onLog, journal 
         <ul className="mt-3 divide-y divide-black/[.06]">
           {today.map((s) => (
             <li key={s.id} className="flex items-center gap-2 py-2 text-[15px]">
-              <span>{s.nap ? '☀️' : '🌙'}</span>
+              <span><Glyph e={s.nap ? '☀️' : '🌙'} /></span>
               <span className="flex-1">
                 <span className="font-semibold">{s.nap ? 'Nap' : 'Night'}</span>{' '}
                 <span className="text-[var(--label-2)]">

@@ -7,6 +7,7 @@ import { fmt } from '@/lib/meals'
 import { dateOf, keyOf } from '@/lib/store'
 import { DEFAULT_PROFILE, SURVEY, dayPlan, movesFor, picksFor, type Energy, type FitnessProfile } from '@/lib/workouts'
 import { haptic } from './ios'
+import { Glyph } from '@/components/app/glyph'
 
 const STEPS_COLOR = '#ff9500'
 
@@ -67,7 +68,7 @@ export function StepsCard({ steps, goal, todayKey, onSetup, syncedAt }: { steps:
           <p className="text-[26px] leading-none font-bold tabular-nums" style={{ color: STEPS_COLOR }}>
             {fmt(today)}
           </p>
-          <p className="mt-1 text-[15px]">{left ? `${fmt(left)} steps to go` : 'Goal reached 🎉'}</p>
+          <p className="mt-1 text-[15px]">{left ? `${fmt(left)} steps to go` : 'Goal reached '}</p>
           <p className="mt-1 flex items-center gap-1.5 text-[13px] text-[var(--label-2)]">
             <span className="inline-block size-2 rounded-full" style={{ background: sync.fresh ? '#34c759' : '#ff9500' }} />
             {sync.text}
@@ -129,9 +130,9 @@ export function StepsSetupSheet({ open, onOpenChange }: { open: boolean; onOpenC
 const moveId = (name: string) => `move:${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
 
 const ENERGY_OPTS: { v: Energy; label: string }[] = [
-  { v: 'low', label: '🪫 Low' },
-  { v: 'ok', label: '🙂 Okay' },
-  { v: 'high', label: '⚡ High' },
+  { v: 'low', label: 'Low' },
+  { v: 'ok', label: 'Okay' },
+  { v: 'high', label: 'High' },
 ]
 
 export function WorkoutPick({ profile, todayKey, onSurvey, energy, onEnergy, isDone, toggle }: { profile: FitnessProfile | null; todayKey: string; onSurvey: () => void; energy?: Energy; onEnergy: (e: Energy) => void; isDone: (id: string) => boolean; toggle: (id: string) => void }) {
@@ -202,7 +203,7 @@ export function WorkoutPick({ profile, todayKey, onSurvey, energy, onEnergy, isD
       <div className="px-4 pt-3 pb-1">
         <p className="text-[17px] leading-snug font-semibold">{v.title}</p>
         <p className="mt-0.5 text-[14px] text-[var(--label-2)]">
-          {v.channel} · {v.mins} min · {v.equip === 'none' ? 'no equipment' : v.equip === 'band' ? 'resistance band' : 'dumbbells'}
+          {v.channel} · {v.mins} min · {v.equip === 'none' ? 'no equipment' : v.equip === 'band' ? 'resistance band' : v.equip === 'rope' ? 'jump rope' : 'dumbbells'}
           {v.lowImpact ? ' · low impact' : ''}
         </p>
         <p className="mt-2 text-[15px] leading-snug">{pick.why}</p>
@@ -225,7 +226,7 @@ export function WorkoutPick({ profile, todayKey, onSurvey, energy, onEnergy, isD
           }}
           className={`mt-3 flex w-full items-center justify-center gap-2 rounded-[12px] py-3 text-[17px] font-semibold ${isDone('workout') ? 'bg-[#34c759] text-white' : 'bg-[#5856d6]/10 text-[#5856d6]'}`}
         >
-          {isDone('workout') ? '✓ Workout done today' : 'I did this workout'}
+          {isDone('workout') ? 'Workout done today' : 'I did this workout'}
         </motion.button>
       </div>
       {moves.length > 0 && (
@@ -295,7 +296,7 @@ export function Q<T extends string | number>({ n, title, hint, options, value, m
             className={`rounded-full px-3.5 py-2 text-[15px] transition-colors ${has(o.v) ? 'font-semibold text-white' : 'bg-black/[.05]'}`}
             style={has(o.v) ? { background: accent } : undefined}
           >
-            {o.emoji ? `${o.emoji} ` : ''}
+            <Glyph e={o.emoji} className="mr-1" />
             {o.label}
           </motion.button>
         ))}

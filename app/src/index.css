@@ -488,3 +488,10 @@ img { -webkit-touch-callout: none; -webkit-user-drag: none; }
 /* Water: Half glass / Full glass buttons */
 .water-add { display: flex; align-items: center; justify-content: center; gap: 8px; height: 46px; border-radius: 12px; background: rgba(0, 122, 255, 0.1); color: #007aff; font-size: 16px; font-weight: 600; }
 .water-add.is-full { background: #007aff; color: #fff; }
+
+/* Focus rings sit inside fields so sheet edges never clip them. */
+:is(input, textarea, select):focus,
+:is(input, textarea, select):focus-visible {
+  --tw-ring-inset: inset;
+  outline-offset: -2px;
+}

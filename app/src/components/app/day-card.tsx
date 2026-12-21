@@ -7,6 +7,7 @@ import { MEALS, fmt, groupByMeal } from '@/lib/meals'
 import { BRUSH_MEALS, CHECK_ITEMS, FITNESS_ITEMS, SIMBANG_GABI, WATER_GOAL, brushId, dateOf, extrasOf, type Entry, type JournalExtras } from '@/lib/store'
 import { haptic } from './ios'
 import { glassesText } from './water-card'
+import { Glyph } from '@/components/app/glyph'
 
 export const MOODS = ['😄', '🙂', '😐', '😔', '😣'] as const
 const SLEEP = [5, 6, 7, 8, 9]
@@ -14,7 +15,7 @@ const ENERGY = ['🪫', '😴', '🙂', '⚡️', '🔥']
 
 type Checks = { isDone: (dateKey: string, item: string) => boolean }
 
-function Chips<T extends string | number>({ label, options, value, onChange, render }: { label: string; options: readonly T[]; value?: T; onChange: (v?: T) => void; render: (v: T) => string }) {
+function Chips<T extends string | number>({ label, options, value, onChange, render }: { label: string; options: readonly T[]; value?: T; onChange: (v?: T) => void; render: (v: T) => import('react').ReactNode }) {
   return (
     <div>
       <p className="mb-1.5 text-[13px] font-semibold text-[var(--label-2)]">{label}</p>
@@ -110,15 +111,15 @@ export function DayCard({
   if (checks.isDone(dateKey, SIMBANG_GABI)) done.push('Simbang Gabi')
 
   const chips: { label: string; good?: boolean }[] = []
-  if (night) chips.push({ label: `😴 ${fmtClock(night.start)}–${fmtClock(night.end)} · ${fmtMins(sleepMins || (night.end - night.start) / 60000)}`, good: (sleepMins || (night.end - night.start) / 60000) >= 420 })
-  else if (sleepMins > 0) chips.push({ label: `😴 ${fmtMins(sleepMins)} sleep`, good: sleepMins >= 420 })
-  else if (extras.sleep) chips.push({ label: `😴 ${extras.sleep}${extras.sleep >= 9 ? '+' : ''}h sleep`, good: extras.sleep >= 7 })
-  if (extras.energy) chips.push({ label: `${ENERGY[extras.energy - 1]} energy ${extras.energy}/5` })
-  if (steps > 0) chips.push({ label: `👟 ${fmt(steps)} steps` })
-  for (const l of done) chips.push({ label: `✓ ${l}`, good: true })
-  if (glasses > 0) chips.push({ label: `💧 ${glassesText(glasses)}/${WATER_GOAL}`, good: glasses >= WATER_GOAL })
-  if (brushed) chips.push({ label: `🪥 ${brushed}/3`, good: brushed === 3 })
-  if (food.length) chips.push({ label: `🍽 ${mealCount} ${mealCount === 1 ? 'meal' : 'meals'} · ${fmt(kcal)} kcal` })
+  if (night) chips.push({ label: `${fmtClock(night.start)}–${fmtClock(night.end)} · ${fmtMins(sleepMins || (night.end - night.start) / 60000)}`, good: (sleepMins || (night.end - night.start) / 60000) >= 420 })
+  else if (sleepMins > 0) chips.push({ label: `${fmtMins(sleepMins)} sleep`, good: sleepMins >= 420 })
+  else if (extras.sleep) chips.push({ label: `${extras.sleep}${extras.sleep >= 9 ? '+' : ''}h sleep`, good: extras.sleep >= 7 })
+  if (extras.energy) chips.push({ label: `Energy ${extras.energy}/5` })
+  if (steps > 0) chips.push({ label: `${fmt(steps)} steps` })
+  for (const l of done) chips.push({ label: `${l}`, good: true })
+  if (glasses > 0) chips.push({ label: `${glassesText(glasses)}/${WATER_GOAL}`, good: glasses >= WATER_GOAL })
+  if (brushed) chips.push({ label: `${brushed}/3`, good: brushed === 3 })
+  if (food.length) chips.push({ label: `${mealCount} ${mealCount === 1 ? 'meal' : 'meals'} · ${fmt(kcal)} kcal` })
 
   const hasWords = !!(text || extras.highlight || extras.grateful)
 
@@ -141,13 +142,13 @@ export function DayCard({
           <p className="text-[20px] leading-tight font-bold tracking-[-0.01em]">{title}</p>
           <p className="text-[14px] text-[var(--label-2)]">{sub}</p>
         </div>
-        {mood && !editing && <span className="text-[30px] leading-none">{mood}</span>}
+        {mood && !editing && <span className="leading-none"><Glyph e={mood} className="size-8" /></span>}
       </div>
 
       <AnimatePresence initial={false} mode="wait">
         {editing ? (
           <motion.div key="edit" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="space-y-3.5 px-4 pb-4">
-            <Chips label="Mood" options={MOODS} value={draft.mood as (typeof MOODS)[number]} onChange={(v) => setDraft({ ...draft, mood: v ?? '' })} render={(v) => v} />
+            <Chips label="Mood" options={MOODS} value={draft.mood as (typeof MOODS)[number]} onChange={(v) => setDraft({ ...draft, mood: v ?? '' })} render={(v) => <Glyph e={v} className="size-6" />} />
             <div>
               <p className="mb-1.5 text-[13px] font-semibold text-[var(--label-2)]">Highlight of the day</p>
               <input className={field} value={draft.highlight ?? ''} onChange={(e) => setDraft({ ...draft, highlight: e.target.value })} placeholder="The best part of today" />
@@ -172,10 +173,10 @@ export function DayCard({
                   <input type="time" value={draft.wake} onChange={(e) => setDraft({ ...draft, wake: e.target.value })} className={`${field} mt-1`} />
                 </label>
               </div>
-              {draftRange && <p className="mt-1.5 text-[14px] font-semibold" style={{ color: draftRange.end - draftRange.start >= 7 * 3600000 ? '#248a3d' : 'var(--label-2)' }}>😴 {fmtMins((draftRange.end - draftRange.start) / 60000)} of sleep</p>}
+              {draftRange && <p className="mt-1.5 text-[14px] font-semibold" style={{ color: draftRange.end - draftRange.start >= 7 * 3600000 ? '#248a3d' : 'var(--label-2)' }}><Glyph e="😴" /> {fmtMins((draftRange.end - draftRange.start) / 60000)} of sleep</p>}
             </div>
             {!draftRange && <Chips label="Or just the hours" options={SLEEP} value={draft.sleep} onChange={(v) => setDraft({ ...draft, sleep: v })} render={(v) => (v === 9 ? '9h+' : `${v}h`)} />}
-            <Chips label="Energy" options={[1, 2, 3, 4, 5]} value={draft.energy} onChange={(v) => setDraft({ ...draft, energy: v })} render={(v) => ENERGY[v - 1]} />
+            <Chips label="Energy" options={[1, 2, 3, 4, 5]} value={draft.energy} onChange={(v) => setDraft({ ...draft, energy: v })} render={(v) => <Glyph e={ENERGY[v - 1]} className="size-6" />} />
             <div className="flex justify-end gap-2 pt-1">
               <button onClick={() => setEditing(false)} className="rounded-full px-4 py-2 text-[15px] text-[var(--label-2)]">
                 Cancel
@@ -189,7 +190,7 @@ export function DayCard({
           <motion.button key="view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setEditing(true)} className="block w-full space-y-2 px-4 pb-3 text-left">
             {hasWords ? (
               <>
-                {extras.highlight && <p className="text-[17px] leading-snug font-semibold">✨ {extras.highlight}</p>}
+                {extras.highlight && <p className="text-[17px] leading-snug font-semibold"><Glyph e="✨" /> {extras.highlight}</p>}
                 {text && <p className="text-[16px] leading-snug whitespace-pre-wrap">{text}</p>}
                 {extras.grateful && (
                   <p className="text-[15px] leading-snug text-[var(--label-2)]">
@@ -224,7 +225,7 @@ export function DayCard({
               .map((g) => (
                 <button key={g.id} onClick={() => setZoom(g.id)} className="relative shrink-0">
                   <img src={photos[g.id]} alt={g.label} className="size-[76px] rounded-[12px] object-cover shadow-[0_2px_8px_rgba(0,0,0,.12)]" />
-                  <span className="absolute bottom-1 left-1 rounded-full bg-black/55 px-1.5 text-[10px] font-semibold text-white">{g.kind === 'receipt' ? '🧾' : '🍽'}</span>
+                  <span className="absolute bottom-1 left-1 rounded-full bg-black/55 p-1 text-white"><Glyph e={g.kind === 'receipt' ? '🧾' : '🍽'} color={false} className="size-3" /></span>
                 </button>
               ))}
           </div>

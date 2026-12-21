@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 
 import { WEEKDAY_SHORT, ageOf, bmiOf, bmiRange, healthyBand, workDaysLabel, workHours, type Me } from '@/lib/me'
 import { haptic } from './ios'
+import { Glyph } from '@/components/app/glyph'
 
 export type WeightPoint = { dateKey: string; kg: number }
 
@@ -78,14 +79,14 @@ export function MeCard({ me, weights, onSave, onLogWeight }: { me: Me | null; we
 
             {me?.work && (
               <div className="flex items-center justify-between rounded-[12px] bg-black/[.04] px-3.5 py-3">
-                <span className="text-[15px]">💼 Work</span>
+                <span className="text-[15px]"><Glyph e="💼" /> Work</span>
                 <span className="text-right text-[15px] font-semibold">
                   {workDaysLabel(me.work.days)} · {workHours(me.work)}
                   {me.work.note && <span className="block text-[12.5px] font-normal text-[var(--label-2)]">{me.work.note}</span>}
                 </span>
               </div>
             )}
-            {me?.goal && <p className="text-[14px]">🎯 {me.goal}</p>}
+            {me?.goal && <p className="text-[14px]"><Glyph e="🎯" /> {me.goal}</p>}
             <p className="text-[12.5px] text-[var(--label-2)]">AI uses these for your daily highlights on Home.</p>
           </div>
         ) : (
@@ -118,7 +119,7 @@ export function MeCard({ me, weights, onSave, onLogWeight }: { me: Me | null; we
             </label>
 
             <div className="rounded-[12px] bg-black/[.03] p-3">
-              <p className="mb-2 text-[15px] font-semibold">💼 Work schedule</p>
+              <p className="mb-2 text-[15px] font-semibold"><Glyph e="💼" /> Work schedule</p>
               <div className="flex gap-1">
                 {WEEKDAY_SHORT.map((w, i) => {
                   const on = work.days.includes(i)
@@ -144,6 +145,20 @@ export function MeCard({ me, weights, onSave, onLogWeight }: { me: Me | null; we
                   <input type="time" className={field} value={work.end} onChange={(e) => e.target.value && setD({ ...d, work: { ...work, end: e.target.value } })} />
                 </label>
               </div>
+              <label className="mt-2 flex items-center justify-between gap-3 rounded-[10px] bg-black/[.05] px-3 py-2">
+                <span className="text-[15px]">
+                  Flexible hours
+                  <span className="block text-[12.5px] text-[var(--label-2)]">Extra hours you can do any time of day</span>
+                </span>
+                <input
+                  inputMode="decimal"
+                  aria-label="Flexible hours"
+                  value={work.flex ?? ''}
+                  onChange={(e) => setD({ ...d, work: { ...work, flex: Number(e.target.value.replace(/[^\d.]/g, '')) || undefined } })}
+                  placeholder="0"
+                  className="w-[60px] rounded-[8px] bg-white px-2 py-1.5 text-center text-[16px] outline-none"
+                />
+              </label>
               <input className={`${field} mt-2`} value={work.note ?? ''} onChange={(e) => setD({ ...d, work: { ...work, note: e.target.value || undefined } })} placeholder="Note (e.g. WFH, night shift, Lunatik)" />
               {d.work && (
                 <button onClick={() => setD({ ...d, work: undefined })} className="mt-2 text-[13px] text-[#ff3b30]">

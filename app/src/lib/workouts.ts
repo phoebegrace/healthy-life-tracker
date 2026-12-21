@@ -3,7 +3,7 @@
 
 export type Style = 'pilates' | 'hiit' | 'walk' | 'dance' | 'strength' | 'yoga' | 'stretch'
 export type Focus = 'core' | 'glutes' | 'arms' | 'full' | 'cardio' | 'calm'
-export type Equip = 'none' | 'dumbbells' | 'band'
+export type Equip = 'none' | 'dumbbells' | 'band' | 'rope'
 
 export type Video = {
   id: string
@@ -128,6 +128,7 @@ export const SURVEY = {
     { v: 'none', label: 'Nothing, just me' },
     { v: 'dumbbells', label: 'Dumbbells' },
     { v: 'band', label: 'Resistance band' },
+    { v: 'rope', label: 'Jump rope (now and then)' },
   ],
   styles: [
     { v: 'pilates', label: 'Pilates' },
@@ -241,6 +242,7 @@ const MOVES: Move[] = [
   { name: 'Band row', dose: '3 × 12', tip: 'Squeeze shoulder blades together.', focus: 'arms', equip: 'band', lowImpact: true },
   { name: 'Marching high knees', dose: '3 × 45 sec', tip: 'Swing your arms, no jumping needed.', focus: 'cardio', lowImpact: true },
   { name: 'Jumping jacks', dose: '3 × 40 sec', tip: 'Land softly.', focus: 'cardio', lowImpact: false },
+  { name: 'Jump rope intervals', dose: '6 × 30 sec on, 30 sec rest', tip: 'Small hops on the balls of your feet. No rope? Do it without one.', focus: 'cardio', equip: 'rope', lowImpact: false },
   { name: 'Cat–cow', dose: '10 slow rounds', tip: 'Move with your breath.', focus: 'calm', lowImpact: true, floor: true },
   { name: 'Child’s pose with side reach', dose: '1 min each side', tip: 'Great for bloating.', focus: 'calm', lowImpact: true, floor: true },
   { name: 'Legs up the wall', dose: '3–5 min', tip: 'Calms you before sleep.', focus: 'calm', lowImpact: true, floor: true },
@@ -249,8 +251,11 @@ const MOVES: Move[] = [
 export function movesFor(p: FitnessProfile, date: Date, energy?: Energy): Move[] {
   const { kind } = dayPlan(p, date, energy)
   const wanted = kind === 'recover' ? ['calm'] : kind === 'cardio' ? ['cardio', ...p.goals.flatMap((g) => GOAL_FOCUS[g])] : p.goals.flatMap((g) => GOAL_FOCUS[g]).concat('core')
-  const ok = MOVES.filter((m) => (!m.equip || p.equipment.includes(m.equip)) && (m.lowImpact || !(p.easy.includes('knees') || p.easy.includes('nojump'))))
-  const picked: Move[] = []
+  // The jump rope is a now-and-then treat: only on about one cardio day in five.
+  const seed = Math.floor(date.getTime() / 86_400_000)
+  const ropeDay = kind === 'cardio' && seed % 5 === 0
+  const ok = MOVES.filter((m) => (!m.equip || p.equipment.includes(m.equip)) && (m.equip !== 'rope' || ropeDay) && (m.lowImpact || !(p.easy.includes('knees') || p.easy.includes('nojump'))))
+  const picked: Move[] = ok.filter((m) => m.equip === 'rope')
   for (const f of wanted) for (const m of ok) if (m.focus === f && !picked.includes(m) && picked.length < 4) picked.push(m)
   for (const m of ok) if (picked.length < 4 && !picked.includes(m) && (kind !== 'recover' || m.focus === 'calm')) picked.push(m)
   return picked.slice(0, 4)

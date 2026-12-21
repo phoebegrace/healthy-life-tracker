@@ -7,6 +7,12 @@ export type Prefs = {
   meals: { on: boolean; breakfast: string; lunch: string; dinner: string }
   /** Brush teeth this many minutes after the first save of breakfast, lunch or dinner. */
   toothbrush: { on: boolean; after: number }
+  skinAm: { on: boolean; time: string }
+  skinPm: { on: boolean; time: string }
+  workout: { on: boolean; time: string }
+  journal: { on: boolean; time: string }
+  /** Work tasks due today that are still open. */
+  work: { on: boolean; time: string }
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -15,6 +21,11 @@ export const DEFAULT_PREFS: Prefs = {
   bath: { on: true, time: '21:00' },
   meals: { on: true, breakfast: '10:00', lunch: '13:30', dinner: '19:30' },
   toothbrush: { on: true, after: 20 },
+  skinAm: { on: true, time: '07:30' },
+  skinPm: { on: true, time: '21:30' },
+  workout: { on: true, time: '17:00' },
+  journal: { on: true, time: '22:00' },
+  work: { on: true, time: '13:00' },
 }
 
 export type DayData = {
@@ -24,6 +35,10 @@ export type DayData = {
   mealsLogged: Set<'breakfast' | 'lunch' | 'snacks' | 'dinner'>
   /** Minutes since midnight of the first save of each main meal today. */
   mealTimes?: Partial<Record<'breakfast' | 'lunch' | 'dinner', number>>
+  /** A journal note is saved for today. */
+  journaled?: boolean
+  /** Titles of work tasks due today and not done. */
+  workDue?: string[]
 }
 
 export type Reminder = { id: string; title: string; body: string }
@@ -92,6 +107,19 @@ export function dueReminders(prefs: Prefs, minutes: number, day: DayData, alread
         add({ id: `brush-${meal}`, title: 'Brush your teeth', body: `You had ${meal} a little while ago. Time to brush, then tick it off.` })
       }
     }
+  }
+  const timed = (key: 'skinAm' | 'skinPm' | 'workout' | 'journal' | 'work') => {
+    const p = prefs[key] ?? DEFAULT_PREFS[key]
+    return p.on && due(mins(p.time))
+  }
+  const anyStep = (slot: 'am' | 'pm') => !!day.checks[`skin-${slot}`] || Object.entries(day.checks).some(([k, v]) => v && k.startsWith(`skin-${slot}:`))
+  if (timed('skinAm') && !anyStep('am')) add({ id: 'skin-am', title: 'Morning skincare', body: 'Cleanser, serum, moisturiser and sunscreen. Tick it off when done.' })
+  if (timed('skinPm') && !anyStep('pm')) add({ id: 'skin-pm', title: 'Night skincare', body: 'Your night routine is waiting. Open Skin to see tonight’s steps.' })
+  if (timed('workout') && !day.checks.workout) add({ id: 'workout', title: 'Move a little?', body: 'No workout ticked yet today. Even 10 minutes counts.' })
+  if (timed('journal') && !day.journaled) add({ id: 'journal', title: 'How was your day?', body: 'Write a line in your journal before bed.' })
+  if (timed('work') && day.workDue?.length) {
+    const n = day.workDue.length
+    add({ id: 'work', title: `${n} work task${n === 1 ? '' : 's'} due today`, body: day.workDue.slice(0, 3).join(' · ') + (n > 3 ? ` +${n - 3} more` : '') })
   }
   return out
 }
