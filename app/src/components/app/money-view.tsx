@@ -1039,6 +1039,9 @@ function DuesSummary({ data }: { data: MoneyData }) {
     paid: yearPaid,
   }
   const v = period === 'month' ? month : year
+  const own = data.bills.filter((b) => b.kind !== 'income' && !b.loan && (period === 'year' || !billStatus([b], data.txs, now, data.accounts)[0]?.nextMonth))
+  const varying = own.filter((b) => !b.parents && !b.amount).map((b) => b.name)
+  const byParents = own.filter((b) => b.parents).map((b) => (b.amount ? `${b.name} ${peso(b.amount * (period === 'year' && (b.repeat ?? 'monthly') === 'monthly' ? 12 : 1))}` : b.name))
   const total = v.bills + v.subs + v.loans
   const shares = data.bills.reduce((x, b) => x + (b.share ?? []).reduce((yy, p) => yy + p.amount, 0), 0) * (period === 'year' ? 12 : 1)
   const next = items.filter((s) => !s.paid && s.bill.dueDay).sort((a, b) => a.daysLeft - b.daysLeft)[0]
@@ -1060,10 +1063,14 @@ function DuesSummary({ data }: { data: MoneyData }) {
     )
   return (
     <div className="p-4">
-      <div className="flex items-center justify-between gap-2">
-        {switcher}
-        <span className="text-[24px] font-bold tabular-nums">{peso(total)}</span>
-      </div>
+      {switcher}
+      <p className="mt-3 text-[28px] leading-none font-bold tabular-nums">{peso(total)}</p>
+      {varying.length > 0 && (
+        <p className="mt-1.5 text-[14px] font-semibold text-[#ff9500]">
+          + {varying.join(', ')} <span className="font-normal text-[var(--label-2)]">(no fixed amount)</span>
+        </p>
+      )}
+      {byParents.length > 0 && <p className="mt-1 text-[13px] text-[var(--label-2)]">Not counted, parents pay: {byParents.join(', ')}</p>}
       {period === 'month' ? (
         <>
           <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-black/[.06]">
@@ -1088,7 +1095,7 @@ function DuesSummary({ data }: { data: MoneyData }) {
             <p className="text-[12px] text-[var(--label-2)]">
               <Glyph e={String(e)} /> {l}
             </p>
-            <p className="text-[16px] font-semibold tabular-nums">{peso(val as number)}</p>
+            <p className="text-[clamp(12px,3.8vw,16px)] font-semibold whitespace-nowrap tabular-nums">{peso(val as number)}</p>
           </div>
         ))}
       </div>
