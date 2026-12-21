@@ -181,7 +181,40 @@ export function moneyOf(entries: Entry[]): MoneyData {
 }
 
 /** Balance for normal accounts; for a credit card, the amount owed (positive = you owe). */
+/** Loans that follow a schedule (months to pay, an end month, separate loans or monthly amounts): what's left is the sum of the payments still to make. */
+export function scheduleLeft(a: Account, txs: Tx[], now = new Date()): number | null {
+  if (a.kind !== 'loan') return null
+  // Purchases made on the loan (like SPayLater checkouts) keep the running balance instead.
+  if (txs.some((t) => t.account === a.id && t.kind === 'expense')) return null
+  const cm = monthKey(now)
+  const shift = (k: string, n: number) => { const [y, m] = k.split('-').map(Number); return monthKey(new Date(y, m - 1 + n, 1)) }
+  const one = (x: { monthly?: number; months?: Record<string, number>; endMonth?: string; term?: number; paidMonths?: number }, paidNow: boolean, paidCount: number) => {
+    const from = paidNow ? shift(cm, 1) : cm
+    let end = x.endMonth
+    if (!end && x.term) end = shift(cm, Math.max(0, x.term - (x.paidMonths ?? 0) - paidCount) - (paidNow ? 0 : 1))
+    const logged = Object.keys(x.months ?? {}).filter((k) => k >= from).sort()
+    if (!end) end = logged.length ? logged[logged.length - 1] : paidNow ? '' : cm
+    let sum = 0
+    if (end) for (let k = from; k <= end; k = shift(k, 1)) sum += x.months?.[k] ?? x.monthly ?? 0
+    return sum
+  }
+  // Old loans saved with only an amount left keep using it.
+  const scheduled = !!(a.parts?.length || a.endMonth || a.term || Object.keys(a.months ?? {}).length || !(a.opening > 0))
+  if (!scheduled) return null
+  if (a.parts?.length) {
+    return Math.round(a.parts.reduce((s, p) => {
+      const mine = txs.filter((t) => t.bill === partBillId(a, p) && t.kind === 'payment')
+      return s + one(p, mine.some((t) => monthKey(t.at) === cm), 0)
+    }, 0) * 100) / 100
+  }
+  const mine = txs.filter((t) => t.to === a.id && t.kind === 'payment')
+  const paidNow = mine.some((t) => monthKey(t.at) === cm)
+  return Math.round(one(a, paidNow, new Set(mine.map((t) => monthKey(t.at))).size) * 100) / 100
+}
+
 export function balanceOf(a: Account, txs: Tx[]): number {
+  const s = scheduleLeft(a, txs)
+  if (s != null) return s
   let b = a.opening
   const credit = isOwed(a.kind)
   for (const t of txs) {

@@ -507,7 +507,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
             {loans.map((a) => {
               const lp = loanProgress(a, data.txs)
               const activeParts = (a.parts ?? []).filter((pt) => partProgress(a, pt, data.txs).active)
-              const done = a.parts?.length ? activeParts.length === 0 : lp.left <= 0
+              const done = a.parts?.length ? activeParts.length === 0 : lp.left <= 0 && !!(a.endMonth || a.term || a.opening > 0)
               const pct = lp.term ? Math.min(1, lp.paid / lp.term) : 0
               return (
                 <div key={a.id} className="px-4 py-3.5">
@@ -1543,9 +1543,11 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
         <Field label="Type">
           <Chips value={kind} onChange={setKind} options={(Object.keys(KIND_LOOK) as AccountKind[]).map((k) => ({ v: k, label: `${KIND_LOOK[k].label}` }))} />
         </Field>
-        <Field label={kind === 'credit' ? 'Amount you owe right now' : kind === 'loan' ? 'Amount left to pay' : 'Balance right now'}>
-          <input inputMode="decimal" value={opening} onChange={(e) => setOpening(decimalText(e.target.value, true))} placeholder="0" className={inputCls} />
-        </Field>
+        {kind !== 'loan' && (
+          <Field label={kind === 'credit' ? 'Amount you owe right now' : 'Balance right now'}>
+            <input inputMode="decimal" value={opening} onChange={(e) => setOpening(decimalText(e.target.value, true))} placeholder="0" className={inputCls} />
+          </Field>
+        )}
         {kind === 'credit' && (
           <Field label="Payment due day (each month)">
             <input inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value.replace(/\D/g, ''))} placeholder="e.g. 15" className={inputCls} />
