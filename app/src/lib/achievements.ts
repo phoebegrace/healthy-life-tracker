@@ -65,6 +65,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'hydrated-7', emoji: '💧', title: 'Hydrated', desc: `${WATER_GOAL} glasses of water 7 days in a row.`, progress: (c) => [Math.min(7, bestRun(c, (k) => (c.water[k] ?? 0) >= WATER_GOAL)), 7] },
   { id: 'brush-7', emoji: '🪥', title: 'Fresh smile', desc: 'Brushed after every meal 7 days in a row.', progress: (c) => [Math.min(7, bestRun(c, (k) => ['breakfast', 'lunch', 'dinner'].every((m) => c.isDone(k, brushId(m as 'breakfast'))))), 7] },
   { id: 'journal-7', emoji: '📓', title: 'Dear diary', desc: 'Wrote in your journal on 7 days.', progress: (c) => [Math.min(7, Object.values(c.notes).filter((n) => n.note || n.name).length), 7] },
+  { id: 'goal-reached', emoji: '🏆', title: 'Goal getter', desc: 'Reached a savings goal.', progress: (c) => [Math.min(1, c.money.goals.filter((g) => g.saved >= g.target).length), 1] },
   { id: 'money-first', emoji: '🪙', title: 'Money minded', desc: 'Logged your first expense.', progress: (c) => [Math.min(1, c.money.txs.filter((t) => t.kind === 'expense').length), 1] },
   { id: 'money-30', emoji: '📒', title: 'Every peso counts', desc: 'Logged 30 transactions.', progress: (c) => [Math.min(30, c.money.txs.length), 30] },
   {

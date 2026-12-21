@@ -5,6 +5,7 @@ export const MONEY_ACCOUNT = 'money-account'
 export const MONEY_TX = 'money-tx'
 export const MONEY_BILL = 'money-bill'
 export const MONEY_BUDGET = 'money-budget'
+export const MONEY_GOAL = 'money-goal'
 export const isMoney = (e: Entry) => e.foodId === MONEY_ACCOUNT || e.foodId === MONEY_TX || e.foodId === MONEY_BILL || e.foodId === MONEY_BUDGET
 
 export type AccountKind = 'cash' | 'bank' | 'ewallet' | 'credit' | 'loan'
@@ -12,8 +13,9 @@ export type AccountKind = 'cash' | 'bank' | 'ewallet' | 'credit' | 'loan'
 export const isOwed = (k: AccountKind) => k === 'credit' || k === 'loan'
 export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number }
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
-export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string }
-export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean }
+/** covered: paid by someone else (e.g. parents), so it never touches your balances or spending. */
+export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string; covered?: boolean }
+export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean; parents?: boolean }
 
 export const KIND_LOOK: Record<AccountKind, { label: string; emoji: string }> = {
   cash: { label: 'Cash', emoji: '💵' },
@@ -36,6 +38,17 @@ export const MY_ACCOUNTS: Omit<Account, 'id'>[] = [
 
 /** The account to use when none is named: the main one, else the first non-credit one. */
 export const mainAccount = (accounts: Account[]) => accounts.find((a) => a.main) ?? accounts.find((a) => !isOwed(a.kind)) ?? accounts[0]
+
+/** Phoebe's monthly bills. Amounts and due days are filled in by her. dueDay 0 = any time in the month. */
+export const MY_BILLS: Omit<Bill, 'id'>[] = [
+  { name: 'ANTECO', amount: 0, dueDay: 0, category: 'bills', parents: true },
+  { name: 'PLDT + Netflix', amount: 0, dueDay: 0, category: 'bills' },
+  { name: 'Grocery', amount: 0, dueDay: 0, category: 'groceries' },
+  { name: 'Spotify', amount: 0, dueDay: 0, category: 'subscriptions' },
+  { name: 'YouTube Premium', amount: 0, dueDay: 0, category: 'subscriptions' },
+  { name: 'Lysn Bubble (aespa)', amount: 0, dueDay: 0, category: 'subscriptions' },
+  { name: 'iCloud', amount: 0, dueDay: 0, category: 'subscriptions' },
+]
 
 export const ACCOUNT_COLORS = ['#007aff', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#5ac8fa', '#ffcc00', '#8e8e93']
 
@@ -77,12 +90,14 @@ const MY_ORDER = (n: string) => {
   return i < 0 ? 99 : i
 }
 
-export type MoneyData = { accounts: Account[]; txs: Tx[]; bills: Bill[]; budgets: Record<string, number> }
+export type Goal = { id: string; name: string; emoji: string; target: number; saved: number; by?: string; account?: string }
+export type MoneyData = { accounts: Account[]; txs: Tx[]; bills: Bill[]; budgets: Record<string, number>; goals: Goal[] }
 
 export function moneyOf(entries: Entry[]): MoneyData {
   const accounts: Account[] = []
   const txs: Tx[] = []
   const bills: Bill[] = []
+  const goals: Goal[] = []
   let budgets: Record<string, number> = {}
   let budgetAt = -1
   for (const e of entries) {
@@ -95,6 +110,9 @@ export function moneyOf(entries: Entry[]): MoneyData {
     } else if (e.foodId === MONEY_BILL) {
       const b = parse<Bill>(e)
       if (b) bills.push({ ...b, id: e.id, since: e.createdAt })
+    } else if (e.foodId === MONEY_GOAL) {
+      const g = parse<Goal>(e)
+      if (g) goals.push({ ...g, id: e.id })
     } else if (e.foodId === MONEY_BUDGET && (e.updatedAt ?? e.createdAt) > budgetAt) {
       budgets = parse<Record<string, number>>(e) ?? {}
       budgetAt = e.updatedAt ?? e.createdAt
@@ -102,8 +120,8 @@ export function moneyOf(entries: Entry[]): MoneyData {
   }
   accounts.sort((a, b) => Number(!!b.main) - Number(!!a.main) || MY_ORDER(a.name) - MY_ORDER(b.name) || a.name.localeCompare(b.name))
   txs.sort((a, b) => b.at - a.at)
-  bills.sort((a, b) => a.dueDay - b.dueDay)
-  return { accounts, txs, bills, budgets }
+  bills.sort((a, b) => (a.dueDay || 99) - (b.dueDay || 99))
+  return { accounts, txs, bills, budgets, goals }
 }
 
 /** Balance for normal accounts; for a credit card, the amount owed (positive = you owe). */
@@ -111,6 +129,7 @@ export function balanceOf(a: Account, txs: Tx[]): number {
   let b = a.opening
   const credit = isOwed(a.kind)
   for (const t of txs) {
+    if (t.covered) continue
     if (t.account === a.id) {
       if (t.kind === 'expense') b += credit ? t.amount : -t.amount
       else if (t.kind === 'income') b += credit ? -t.amount : t.amount
@@ -140,6 +159,7 @@ export function monthSummary(txs: Tx[], month: string) {
   let spent = 0
   let earned = 0
   for (const t of inMonth) {
+    if (t.covered) continue
     if (t.kind === 'expense') {
       spent += t.amount
       byCat[t.category] = (byCat[t.category] ?? 0) + t.amount
@@ -155,12 +175,14 @@ export function billStatus(bills: Bill[], txs: Tx[], now = new Date(), accounts:
   const loanBills: Bill[] = accounts
     .filter((a) => a.kind === 'loan' && a.monthly && a.dueDay && balanceOf(a, txs) > 0)
     .map((a) => ({ id: `loanbill-${a.id}`, name: a.name, amount: a.monthly!, dueDay: a.dueDay!, category: 'loans', loan: a.id }))
-  return [...bills.filter((b) => b.kind !== 'income'), ...loanBills].sort((a, b) => a.dueDay - b.dueDay).map((b) => {
+  return [...bills.filter((b) => b.kind !== 'income'), ...loanBills].sort((a, b) => (a.dueDay || 99) - (b.dueDay || 99)).map((b) => {
     const paid = txs.some((t) => t.bill === b.id && monthKey(t.at) === month)
-    const daysLeft = b.dueDay - now.getDate()
+    const anytime = !b.dueDay
+    const daysLeft = anytime ? 99 : b.dueDay - now.getDate()
     // A bill added after this month's due date starts next month.
-    const addedLate = !!b.since && monthKey(b.since) === month && new Date(b.since).getDate() > b.dueDay
-    const late = !paid && daysLeft < 0 && !addedLate
+    const addedLate = !anytime && !!b.since && monthKey(b.since) === month && new Date(b.since).getDate() > b.dueDay
+    // Bills your parents pay are tracked but never count against you.
+    const late = !paid && daysLeft < 0 && !addedLate && !b.parents
     return { bill: b, paid: paid || (addedLate && daysLeft < 0), daysLeft, overdue: late, soon: !paid && daysLeft >= 0 && daysLeft <= 3, nextMonth: addedLate && daysLeft < 0 && !paid }
   })
 }
@@ -283,7 +305,7 @@ export function recos(d: MoneyData, now = new Date()): Reco[] {
   }
 
   // Bills soon and whether there's money for them
-  const due = billStatus(d.bills, d.txs, now, d.accounts).filter((b) => b.soon || b.overdue)
+  const due = billStatus(d.bills, d.txs, now, d.accounts).filter((b) => (b.soon || b.overdue) && !b.bill.parents && b.bill.amount > 0)
   if (due.length) {
     const amt = due.reduce((s, b) => s + b.bill.amount, 0)
     out.push({ emoji: '🧾', title: due.some((b) => b.overdue) ? 'Overdue bill' : 'Bills due soon', body: `${due.map((b) => b.bill.name).join(', ')}: ${peso(amt)} total.${t.have < amt ? ' Your balance is lower than this, so plan for it now.' : ' Pay early so late fees never happen.'}`, tone: 'warn' })
@@ -320,7 +342,7 @@ export function recos(d: MoneyData, now = new Date()): Reco[] {
   // Subscriptions
   const subs = d.txs.filter((x) => x.kind === 'expense' && x.category === 'subscriptions' && now.getTime() - x.at < 35 * 86_400_000)
   const subBills = d.bills.filter((b) => b.category === 'subscriptions')
-  const subTotal = subs.reduce((s, x) => s + x.amount, 0) || subBills.reduce((s, b) => s + b.amount, 0)
+  const subTotal = Math.max(subs.reduce((s, x) => s + x.amount, 0), subBills.reduce((s, b) => s + b.amount, 0))
   if (subTotal >= 300) out.push({ emoji: '🔁', title: `${peso(subTotal)} a month on subscriptions`, body: `That's ${peso(subTotal * 12)} a year. Cancel any you haven't used in the last 2 weeks, or share a family plan.`, tone: 'tip' })
 
   // Savings rate
@@ -380,7 +402,10 @@ export function moneySummary(d: MoneyData, now = new Date()): string {
   for (const b of inc) lines.push(`- ${b.name}: ₱${b.amount} ${b.weekday != null ? `every week on ${WEEKDAYS[b.weekday]}${b.orNextDay ? ' or the day after' : ''} (about ₱${Math.round((b.amount * 52) / 12)}/month)` : `on day ${(b.days ?? [b.dueDay]).join(' & ')}`} into ${d.accounts.find((a) => a.id === b.account)?.name ?? 'main'}`)
   if (!inc.length) lines.push('- none set')
   lines.push('\nBills & subscriptions:')
-  for (const b of d.bills.filter((b) => b.kind !== 'income')) lines.push(`- ${b.name} (${catOf(b.category).label}): ₱${b.amount} due day ${b.dueDay}`)
+  for (const b of d.bills.filter((b) => b.kind !== 'income')) lines.push(`- ${b.name} (${catOf(b.category).label}): ${b.amount ? `₱${b.amount}` : 'amount not set'}${b.dueDay ? ` due day ${b.dueDay}` : ''}${b.parents ? ' (her parents pay this, not her)' : ''}`)
+  lines.push('\nSavings goals:')
+  for (const g of d.goals) lines.push(`- ${g.name}: saved ₱${g.saved} of ₱${g.target}${g.by ? ` by ${g.by}` : ''}`)
+  if (!d.goals.length) lines.push('- none')
   lines.push(`\nBudgets: ${Object.entries(d.budgets).map(([c, v]) => `${catOf(c).label} ₱${v}`).join(', ') || 'none'}`)
   for (let i = 0; i < 3; i++) {
     const m = monthKey(new Date(now.getFullYear(), now.getMonth() - i, 15))
@@ -392,4 +417,27 @@ export function moneySummary(d: MoneyData, now = new Date()): string {
   for (const x of d.txs.slice(0, 80)) lines.push(`- ${new Date(x.at).toISOString().slice(0, 10)} ${x.kind} ₱${x.amount} ${x.kind === 'expense' || x.kind === 'income' ? catOf(x.category).label : ''} ${x.note ? `"${x.note.slice(0, 40)}"` : ''}`)
   lines.push(`\nSpending category ids: ${CATEGORIES.filter((c) => !c.income).map((c) => c.id).join(', ')}`)
   return lines.join('\n')
+}
+
+/* ───────── savings goals ───────── */
+
+export const GOAL_PRESETS: { name: string; emoji: string }[] = [
+  { name: 'Emergency fund', emoji: '🛟' },
+  { name: 'Travel', emoji: '✈️' },
+  { name: 'Concert', emoji: '🎤' },
+  { name: 'New gadget', emoji: '💻' },
+  { name: 'Gift for family', emoji: '🎁' },
+  { name: 'Christmas', emoji: '🎄' },
+]
+
+export function goalEntry(g: Omit<Goal, 'id'>, id = newId('goal')): Entry {
+  return { id, dateKey: '0000-01-01', createdAt: Date.now(), name: g.name, note: JSON.stringify(g), foodId: MONEY_GOAL, portion: g.target, kcal: 0, hasPhoto: false }
+}
+
+/** How much to save per week (and per payday, if weekly) to reach the goal on time. */
+export function goalPace(g: Goal, now = new Date()) {
+  const left = Math.max(0, g.target - g.saved)
+  if (!g.by || left === 0) return { left, weeks: 0, perWeek: 0 }
+  const weeks = Math.max(1, Math.ceil((new Date(g.by).getTime() - now.getTime()) / (7 * 86_400_000)))
+  return { left, weeks, perWeek: Math.ceil(left / weeks) }
 }

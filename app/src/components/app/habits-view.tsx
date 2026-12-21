@@ -134,7 +134,9 @@ export function HabitsView({
   onLogSleep,
   syncedAt,
   achievements,
+  journalSleep,
 }: {
+  journalSleep?: Record<string, number>
   achievements?: React.ReactNode
   syncedAt: number | null
   sleep: SleepSession[]
@@ -163,13 +165,13 @@ export function HabitsView({
       <LargeTitle eyebrow="Rest, faith and fitness, one day at a time" title="Habits" />
 
       <Section title="This week" footer="Monday to today. Resets every Monday.">
-        <WeeklyRecap checks={checks} todayKey={todayKey} steps={steps} stepGoal={profile?.stepGoal ?? 8000} workoutTarget={profile?.days ?? 3} sleep={sleep} />
+        <WeeklyRecap checks={checks} todayKey={todayKey} steps={steps} stepGoal={profile?.stepGoal ?? 8000} workoutTarget={profile?.days ?? 3} sleep={sleep} journalSleep={journalSleep} />
       </Section>
 
       {achievements && <Section title="Achievements">{achievements}</Section>}
 
       <Section title="Sleep" footer="Tap “Going to sleep” in bed and “I’m awake” when you get up, or log it after. Naps count too.">
-        <SleepCard sessions={sleep} todayKey={todayKey} onAdd={onAddSleep} onRemove={onRemoveSleep} onLog={onLogSleep} />
+        <SleepCard sessions={sleep} todayKey={todayKey} onAdd={onAddSleep} onRemove={onRemoveSleep} onLog={onLogSleep} journal={journalSleep} />
       </Section>
 
       <Section title="Spiritual" footer="Tap a night after you've heard Mass. Missed a tick? You can fill in earlier nights.">

@@ -10,7 +10,7 @@ import { haptic } from './ios'
 const NIGHT = '#5e5ce6'
 const NAP = '#ffb340'
 
-export function SleepCard({ sessions, todayKey, onAdd, onRemove, onLog }: { sessions: SleepSession[]; todayKey: string; onAdd: (start: number, end: number) => void; onRemove: (id: string) => void; onLog: () => void }) {
+export function SleepCard({ sessions, todayKey, onAdd, onRemove, onLog, journal = {} }: { sessions: SleepSession[]; todayKey: string; onAdd: (start: number, end: number) => void; onRemove: (id: string) => void; onLog: () => void; journal?: Record<string, number> }) {
   const [since, setSince] = useState<number | null>(sleepingSince)
   const [, tick] = useState(0)
   useEffect(() => {
@@ -21,22 +21,26 @@ export function SleepCard({ sessions, todayKey, onAdd, onRemove, onLog }: { sess
 
   const byDay = (k: string) => sessions.filter((s) => s.dateKey === k)
   const today = byDay(todayKey)
-  const total = today.reduce((a, s) => a + s.mins, 0)
+  // Hours picked in the Journal count when the timer wasn't used that day.
+  const fromJournal = !today.some((s) => !s.nap) ? journal[todayKey] ?? 0 : 0
+  const total = today.reduce((a, s) => a + s.mins, 0) + fromJournal
   const naps = today.filter((s) => s.nap).reduce((a, s) => a + s.mins, 0)
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = dateOf(todayKey)
     d.setDate(d.getDate() - (6 - i))
     const list = byDay(keyOf(d))
+    const timed = list.filter((s) => !s.nap).reduce((a, s) => a + s.mins, 0)
     return {
       k: keyOf(d),
-      label: i === 6 ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'narrow' }),
-      night: list.filter((s) => !s.nap).reduce((a, s) => a + s.mins, 0),
+      label: i === 6 ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 3),
+      night: timed || (journal[keyOf(d)] ?? 0),
       nap: list.filter((s) => s.nap).reduce((a, s) => a + s.mins, 0),
     }
   })
   const logged = days.filter((d) => d.night + d.nap > 0)
   const avg = logged.length ? logged.reduce((a, d) => a + d.night + d.nap, 0) / logged.length : 0
-  const max = Math.max(9 * 60, ...days.map((d) => d.night + d.nap))
+  const max = Math.max(10 * 60, ...days.map((d) => d.night + d.nap))
+  const H = 120
 
   const toggleSleep = () => {
     haptic()
@@ -109,18 +113,31 @@ export function SleepCard({ sessions, todayKey, onAdd, onRemove, onLog }: { sess
         </ul>
       )}
 
-      {logged.length > 0 && (
+      {(
         <>
-          <div className="mt-4 flex h-[92px] items-end gap-2">
-            {days.map((d) => (
-              <div key={d.k} className="flex flex-1 flex-col items-center gap-1">
-                <div className="flex w-full flex-col justify-end overflow-hidden rounded-[6px]" style={{ height: 70, background: d.night + d.nap ? undefined : 'rgba(94,92,230,.1)' }}>
-                  <motion.div style={{ background: NAP }} initial={{ height: 0 }} animate={{ height: (d.nap / max) * 70 }} transition={{ duration: 0.5 }} />
-                  <motion.div style={{ background: NIGHT }} initial={{ height: 0 }} animate={{ height: (d.night / max) * 70 }} transition={{ duration: 0.5 }} />
-                </div>
-                <span className={`text-[11px] ${d.k === todayKey ? 'font-semibold' : 'text-[var(--label-2)]'}`}>{d.label}</span>
-              </div>
-            ))}
+          <p className="mt-4 text-[13px] font-semibold text-[var(--label-2)]">Last 7 days</p>
+          <div className="relative mt-1">
+            {/* 7-hour goal line */}
+            <div className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[#34c759]" style={{ bottom: 22 + (420 / max) * H }}>
+              <span className="absolute -top-[15px] right-0 text-[10px] font-semibold text-[#34c759]">7h goal</span>
+            </div>
+            <div className="flex items-end gap-2">
+              {days.map((d) => {
+                const tot = d.night + d.nap
+                return (
+                  <div key={d.k} className="flex flex-1 flex-col items-center">
+                    <span className="mb-0.5 h-[14px] text-[11px] font-semibold tabular-nums" style={{ color: tot >= 420 ? '#248a3d' : 'var(--label-2)' }}>
+                      {tot ? `${Math.floor(tot / 60)}h${tot % 60 ? Math.round(tot % 60) : ''}` : ''}
+                    </span>
+                    <div className="flex w-full flex-col justify-end overflow-hidden rounded-[7px]" style={{ height: H, background: tot ? undefined : 'rgba(94,92,230,.08)' }}>
+                      <motion.div style={{ background: NAP }} initial={{ height: 0 }} animate={{ height: (d.nap / max) * H }} transition={{ duration: 0.5 }} />
+                      <motion.div style={{ background: NIGHT }} initial={{ height: 0 }} animate={{ height: (d.night / max) * H }} transition={{ duration: 0.5 }} />
+                    </div>
+                    <span className={`mt-1 h-[16px] text-[11px] ${d.k === todayKey ? 'font-semibold' : 'text-[var(--label-2)]'}`}>{d.label}</span>
+                  </div>
+                )
+              })}
+            </div>
           </div>
           <div className="mt-2 flex gap-3 text-[12px] text-[var(--label-2)]">
             <span>

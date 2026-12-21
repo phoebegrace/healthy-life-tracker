@@ -8,6 +8,10 @@ import {
   CATEGORIES,
   KIND_LOOK,
   MY_ACCOUNTS,
+  MY_BILLS,
+  GOAL_PRESETS,
+  goalPace,
+  type Goal,
   mainAccount,
   balanceOf,
   billStatus,
@@ -43,6 +47,9 @@ export type MoneyActions = {
   deleteBill: (id: string) => void
   saveBudgets: (b: Record<string, number>) => void
   addMany: (a: Omit<Account, 'id'>[]) => void
+  addManyBills: (b: Omit<Bill, 'id'>[]) => void
+  saveGoal: (g: Omit<Goal, 'id'>, id?: string) => void
+  deleteGoal: (id: string) => void
 }
 
 export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAnalyze, signedIn }: { data: MoneyData; actions: MoneyActions; onAutomate: () => void; analysis: MoneyAnalysis | null; analyzing: boolean; onAnalyze: () => void; signedIn: boolean }) {
@@ -50,6 +57,8 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
   const [acct, setAcct] = useState<null | { a?: Account }>(null)
   const [bill, setBill] = useState<null | { b?: Bill }>(null)
   const [budgetOpen, setBudgetOpen] = useState(false)
+  const [goalSheet, setGoalSheet] = useState<null | { g?: Goal }>(null)
+  const [addTo, setAddTo] = useState<Goal | null>(null)
   const t = totals(data)
   const month = monthKey(new Date())
   const sum = monthSummary(data.txs, month)
@@ -197,6 +206,57 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
       </Section>
 
       <Section
+        title="Saving for"
+        action={
+          <button onClick={() => setGoalSheet({})} className="text-[17px] text-[#007aff]">
+            Add
+          </button>
+        }
+        footer={data.goals.length ? 'Tap a goal to edit it. “+ Add” records money you set aside.' : undefined}
+      >
+        {data.goals.length ? (
+          <div className="divide-y divide-black/[.06]">
+            {data.goals.map((g) => {
+              const pct = g.target ? Math.min(1, g.saved / g.target) : 0
+              const pace = goalPace(g)
+              const done = g.saved >= g.target
+              return (
+                <div key={g.id} className="px-4 py-3.5">
+                  <div className="flex items-center gap-3">
+                    <button onClick={() => setGoalSheet({ g })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                      <span className="text-[26px]">{g.emoji}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[17px] leading-tight">{g.name}</span>
+                        <span className="text-[13px] text-[var(--label-2)] tabular-nums">
+                          {peso(g.saved)} of {peso(g.target)}
+                          {g.by ? ` · by ${new Date(g.by).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
+                        </span>
+                      </span>
+                    </button>
+                    {!done && (
+                      <motion.button whileTap={{ scale: 0.94 }} onClick={() => setAddTo(g)} className="rounded-full px-3.5 py-1.5 text-[15px] font-semibold text-white" style={{ background: GREEN }}>
+                        + Add
+                      </motion.button>
+                    )}
+                  </div>
+                  <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-black/[.06]">
+                    <motion.div className="h-full rounded-full" style={{ background: done ? '#ff9f0a' : GREEN }} initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} />
+                  </div>
+                  <p className="mt-1.5 text-[13px] text-[var(--label-2)]">
+                    {done ? 'Goal reached! 🎉' : pace.perWeek ? `${Math.round(pct * 100)}% · save about ${peso(pace.perWeek)} a week (each payday) to make it` : `${Math.round(pct * 100)}% · ${peso(pace.left)} to go`}
+                  </p>
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <button onClick={() => setGoalSheet({})} className="w-full p-4 text-left text-[16px] text-[#007aff]">
+            + Add something you’re saving for
+          </button>
+        )}
+      </Section>
+
+      <Section
         title="Income this month"
         action={
           <button onClick={() => setIncomeSheet({})} className="text-[17px] text-[#007aff]">
@@ -243,7 +303,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
             Add
           </button>
         }
-        footer={bills.length ? 'Tap “Pay” to record it. Loans come from your loan accounts. Overdue bills cost points.' : 'Rent, internet, phone, subscriptions. Add loans as an account (type Loan) with a monthly payment.'}
+        footer={bills.length ? 'Tap a bill to set its amount or due day. “Paid” records it for this month. ANTECO is tracked only and never comes out of your accounts.' : undefined}
       >
         {bills.length ? (
           <div className="divide-y divide-black/[.06]">
@@ -252,24 +312,47 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                 <button onClick={() => (b.loan ? setAcct({ a: data.accounts.find((x) => x.id === b.loan) }) : setBill({ b }))} className="min-w-0 flex-1 text-left">
                   <span className="block text-[17px] leading-tight">
                     {catOf(b.category).emoji} {b.name}
+                    {b.parents && <span className="ml-1.5 rounded-full bg-[#af52de]/12 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-[#8944ab]">PARENTS PAY</span>}
                   </span>
                   <span className="text-[13px]" style={{ color: nextMonth ? 'var(--label-2)' : paid ? GREEN : overdue ? '#ff3b30' : soon ? '#ff9500' : 'var(--label-2)' }}>
-                    {nextMonth ? `Starts next month · due on the ${ordinal(b.dueDay)}` : paid ? 'Paid ✓' : overdue ? `Overdue by ${-daysLeft} day${daysLeft === -1 ? '' : 's'}` : daysLeft === 0 ? 'Due today' : `Due on the ${ordinal(b.dueDay)} · in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`}
+                    {nextMonth ? `Starts next month · due on the ${ordinal(b.dueDay)}` : paid ? 'Paid this month ✓' : overdue ? `Overdue by ${-daysLeft} day${daysLeft === -1 ? '' : 's'}` : !b.dueDay ? 'This month · tap to set a due day' : daysLeft === 0 ? 'Due today' : `Due on the ${ordinal(b.dueDay)} · in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`}
                   </span>
                 </button>
-                <span className="text-[16px] tabular-nums">{peso(b.amount)}</span>
+                {b.amount > 0 ? (
+                  <span className="text-[16px] tabular-nums">{peso(b.amount)}</span>
+                ) : (
+                  <button onClick={() => setBill({ b })} className="text-[14px] font-semibold text-[#007aff]">
+                    + Amount
+                  </button>
+                )}
                 {!paid && !nextMonth && (
-                  <motion.button whileTap={{ scale: 0.94 }} onClick={() => (data.accounts.length ? setTxOpen(b.loan ? { kind: 'payment', bill: b, amount: b.amount, to: b.loan, note: `${b.name} payment` } : { kind: 'expense', bill: b }) : setAcct({}))} className="rounded-full px-3.5 py-1.5 text-[15px] font-semibold text-white" style={{ background: BLUE }}>
-                    Pay
+                  <motion.button
+                    whileTap={{ scale: 0.94 }}
+                    onClick={() => {
+                      haptic()
+                      if (b.parents && !b.amount) setBill({ b })
+                      else if (b.parents) {
+                        // Paid by parents: record it for tracking without touching your money.
+                        actions.addTx({ kind: 'expense', amount: b.amount, account: '', category: b.category, note: `${b.name} (paid by parents)`, at: Date.now(), bill: b.id, covered: true })
+                      } else if (!data.accounts.length) setAcct({})
+                      else setTxOpen(b.loan ? { kind: 'payment', bill: b, amount: b.amount, to: b.loan, note: `${b.name} payment` } : { kind: 'expense', bill: b })
+                    }}
+                    className="rounded-full px-3.5 py-1.5 text-[15px] font-semibold text-white"
+                    style={{ background: b.parents ? '#af52de' : BLUE }}
+                  >
+                    Paid
                   </motion.button>
                 )}
               </div>
             ))}
           </div>
         ) : (
-          <button onClick={() => setBill({})} className="w-full p-4 text-left text-[16px] text-[#007aff]">
-            + Add a bill
-          </button>
+          <div className="p-4">
+            <p className="text-[16px]">Add your bills in one tap: ANTECO (parents pay), PLDT + Netflix, Grocery, Spotify, YouTube Premium, Lysn Bubble and iCloud. Then just tap each one to put in the amount.</p>
+            <motion.button whileTap={{ scale: 0.97 }} onClick={() => actions.addManyBills(MY_BILLS)} className="mt-3 w-full rounded-[12px] py-3 text-[17px] font-semibold text-white" style={{ background: GREEN }}>
+              Add my 7 bills
+            </motion.button>
+          </div>
         )}
       </Section>
 
@@ -328,9 +411,9 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                       <span className="text-[20px]">{x.kind === 'transfer' ? '🔁' : x.kind === 'payment' ? '💳' : catOf(x.category).emoji}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[16px]">{x.note || (x.kind === 'transfer' ? 'Transfer' : x.kind === 'payment' ? 'Card payment' : catOf(x.category).label)}</span>
-                        <span className="text-[13px] text-[var(--label-2)]">{x.kind === 'transfer' || x.kind === 'payment' ? `${name(x.account)} → ${name(x.to)}` : name(x.account)}</span>
+                        <span className="text-[13px] text-[var(--label-2)]">{x.covered ? 'Paid by parents · not counted' : x.kind === 'transfer' || x.kind === 'payment' ? `${name(x.account)} → ${name(x.to)}` : name(x.account)}</span>
                       </span>
-                      <span className="tabular-nums text-[16px] font-semibold" style={{ color: sign > 0 ? GREEN : 'var(--label)' }}>
+                      <span className="tabular-nums text-[16px] font-semibold" style={{ color: x.covered ? 'var(--label-2)' : sign > 0 ? GREEN : 'var(--label)' }}>
                         {sign ? peso(sign * x.amount, true) : peso(x.amount)}
                       </span>
                       <button aria-label="Delete" onClick={() => actions.deleteTx(x.id)} className="grid size-8 place-items-center rounded-full text-[var(--label-2)] active:bg-black/[.06]">
@@ -358,6 +441,8 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
       <AccountSheet open={!!acct} a={acct?.a} onClose={() => setAcct(null)} onSave={(a) => { actions.saveAccount(a, acct?.a?.id); setAcct(null) }} onDelete={acct?.a ? () => { actions.deleteAccount(acct.a!.id); setAcct(null) } : undefined} />
       <BillSheet open={!!bill} b={bill?.b} onClose={() => setBill(null)} onSave={(b) => { actions.saveBill(b, bill?.b?.id); setBill(null) }} onDelete={bill?.b ? () => { actions.deleteBill(bill.b!.id); setBill(null) } : undefined} />
       <IncomeSheet open={!!incomeSheet} b={incomeSheet?.b} accounts={data.accounts} onClose={() => setIncomeSheet(null)} onSave={(b) => { actions.saveBill(b, incomeSheet?.b?.id); setIncomeSheet(null) }} onDelete={incomeSheet?.b ? () => { actions.deleteBill(incomeSheet.b!.id); setIncomeSheet(null) } : undefined} />
+      <GoalSheet open={!!goalSheet} g={goalSheet?.g} onClose={() => setGoalSheet(null)} onSave={(g) => { actions.saveGoal(g, goalSheet?.g?.id); setGoalSheet(null) }} onDelete={goalSheet?.g ? () => { actions.deleteGoal(goalSheet.g!.id); setGoalSheet(null) } : undefined} />
+      <AddToGoalSheet g={addTo} onClose={() => setAddTo(null)} onSave={(amt) => { if (addTo) actions.saveGoal({ ...addTo, saved: Math.round((addTo.saved + amt) * 100) / 100 }, addTo.id); setAddTo(null) }} />
       <BudgetSheet open={budgetOpen} budgets={data.budgets} onClose={() => setBudgetOpen(false)} onSave={(b) => { actions.saveBudgets(b); setBudgetOpen(false) }} />
     </div>
   )
@@ -482,7 +567,7 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
     if (!open || !init) return
     const k = init.kind
     setKind(k)
-    setAmount(init.amount != null ? String(init.amount) : init.bill ? String(init.bill.amount) : '')
+    setAmount(init.amount ? String(init.amount) : init.bill?.amount ? String(init.bill.amount) : '')
     setAccount(init.account ?? init.bill?.account ?? mainAccount(data.accounts)?.id ?? '')
     setTo(init.to ?? (k === 'payment' ? data.accounts.find((a) => isOwed(a.kind))?.id ?? '' : ''))
     setCategory(init.category ?? init.bill?.category ?? (k === 'income' ? 'salary' : 'food'))
@@ -653,37 +738,48 @@ function BillSheet({ open, b, onClose, onSave, onDelete }: { open: boolean; b?: 
   const [amount, setAmount] = useState('')
   const [due, setDue] = useState('15')
   const [category, setCategory] = useState('bills')
+  const [parents, setParents] = useState(false)
   useEffect(() => {
     if (!open) return
     setName(b?.name ?? '')
-    setAmount(b ? String(b.amount) : '')
-    setDue(String(b?.dueDay ?? 15))
+    setAmount(b?.amount ? String(b.amount) : '')
+    setDue(b?.dueDay ? String(b.dueDay) : '')
     setCategory(b?.category ?? 'bills')
+    setParents(!!b?.parents)
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-  const dueN = Math.min(31, Math.max(1, parseInt(due) || 1))
+  const dueN = due ? Math.min(31, Math.max(1, parseInt(due) || 1)) : 0
   return (
     <BottomSheet open={open} onOpenChange={(o) => !o && onClose()} snapPoints={[0.85]} className="ios-sheet lg:max-w-[520px]" title={b ? 'Edit bill' : 'Add monthly bill'}>
       <div className="space-y-5 pb-10">
-        <div className="flex flex-wrap gap-2">
-          {['Meralco', 'Water', 'Internet', 'Phone plan', 'Rent', 'Family allowance', 'Netflix', 'Spotify', 'YouTube Premium', 'iCloud', 'Claude', 'Weverse'].map((p) => (
-            <button key={p} onClick={() => { setName(p); setCategory(/netflix|spotify|youtube|icloud|claude|weverse/i.test(p) ? 'subscriptions' : /family/i.test(p) ? 'family' : 'bills') }} className="rounded-full bg-black/[.05] px-3.5 py-2 text-[15px]">
-              {p}
-            </button>
-          ))}
-        </div>
+        {!b && (
+          <div className="flex flex-wrap gap-2">
+            {MY_BILLS.map((p) => (
+              <button key={p.name} onClick={() => { setName(p.name); setCategory(p.category); setParents(!!p.parents) }} className="rounded-full bg-black/[.05] px-3.5 py-2 text-[15px]">
+                {p.name}
+              </button>
+            ))}
+          </div>
+        )}
         <Field label="Name">
           <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
         </Field>
         <Field label="Usual amount">
-          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" className={inputCls} />
+          <input autoFocus={!!b} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" className={inputCls} />
         </Field>
-        <Field label="Due every month on day">
-          <input inputMode="numeric" value={due} onChange={(e) => setDue(e.target.value.replace(/\D/g, ''))} className={inputCls} />
+        <Field label="Due every month on day (optional)">
+          <input inputMode="numeric" value={due} onChange={(e) => setDue(e.target.value.replace(/\D/g, ''))} placeholder="Leave blank if it varies" className={inputCls} />
         </Field>
+        <label className="flex items-center justify-between rounded-[12px] bg-black/[.04] px-3.5 py-3">
+          <span>
+            <span className="block text-[16px]">Parents pay this</span>
+            <span className="text-[13px] text-[var(--label-2)]">Tracked only, never taken from your accounts</span>
+          </span>
+          <input type="checkbox" checked={parents} onChange={(e) => setParents(e.target.checked)} className="size-6 accent-[#af52de]" />
+        </label>
         <Field label="Category">
           <Chips value={category} onChange={setCategory} options={CATEGORIES.filter((c) => !c.income).map((c) => ({ v: c.id, label: `${c.emoji} ${c.label}` }))} />
         </Field>
-        <motion.button whileTap={{ scale: 0.97 }} disabled={!name.trim() || !(parseFloat(amount) > 0)} onClick={() => onSave({ name: name.trim(), amount: parseFloat(amount), dueDay: dueN, category })} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
+        <motion.button whileTap={{ scale: 0.97 }} disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), amount: parseFloat(amount) || 0, dueDay: dueN, category, parents })} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
           Save bill
         </motion.button>
         {onDelete && (
@@ -758,6 +854,84 @@ function IncomeSheet({ open, b, accounts, onClose, onSave, onDelete }: { open: b
             Delete
           </button>
         )}
+      </div>
+    </BottomSheet>
+  )
+}
+
+function GoalSheet({ open, g, onClose, onSave, onDelete }: { open: boolean; g?: Goal; onClose: () => void; onSave: (g: Omit<Goal, 'id'>) => void; onDelete?: () => void }) {
+  const [name, setName] = useState('')
+  const [emoji, setEmoji] = useState('🎯')
+  const [target, setTarget] = useState('')
+  const [saved, setSaved] = useState('')
+  const [by, setBy] = useState('')
+  useEffect(() => {
+    if (!open) return
+    setName(g?.name ?? '')
+    setEmoji(g?.emoji ?? '🎯')
+    setTarget(g?.target ? String(g.target) : '')
+    setSaved(g?.saved ? String(g.saved) : '')
+    setBy(g?.by ?? '')
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <BottomSheet open={open} onOpenChange={(o) => !o && onClose()} snapPoints={[0.9]} className="ios-sheet lg:max-w-[520px]" title={g ? 'Edit goal' : 'What are you saving for?'}>
+      <div className="space-y-5 pb-10">
+        {!g && (
+          <div className="flex flex-wrap gap-2">
+            {GOAL_PRESETS.map((p) => (
+              <button key={p.name} onClick={() => { setName(p.name); setEmoji(p.emoji) }} className="rounded-full bg-black/[.05] px-3.5 py-2 text-[15px]">
+                {p.emoji} {p.name}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="flex gap-3">
+          <Field label="Icon">
+            <input value={emoji} onChange={(e) => setEmoji([...e.target.value].slice(-2).join('') || '🎯')} className={`${inputCls} w-[64px] text-center`} />
+          </Field>
+          <div className="flex-1">
+            <Field label="Saving for">
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Seoul trip" className={inputCls} />
+            </Field>
+          </div>
+        </div>
+        <Field label="Target amount">
+          <input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 50000" className={inputCls} />
+        </Field>
+        <Field label="Already saved">
+          <input inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" className={inputCls} />
+        </Field>
+        <Field label="Target date (optional)">
+          <input type="date" value={by} onChange={(e) => setBy(e.target.value)} className={inputCls} />
+        </Field>
+        <motion.button whileTap={{ scale: 0.97 }} disabled={!name.trim() || !(parseFloat(target) > 0)} onClick={() => onSave({ name: name.trim(), emoji, target: parseFloat(target), saved: parseFloat(saved) || 0, by: by || undefined })} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
+          Save goal
+        </motion.button>
+        {onDelete && (
+          <button onClick={onDelete} className="w-full py-2 text-[16px] text-[#ff3b30]">
+            Delete goal
+          </button>
+        )}
+      </div>
+    </BottomSheet>
+  )
+}
+
+function AddToGoalSheet({ g, onClose, onSave }: { g: Goal | null; onClose: () => void; onSave: (amount: number) => void }) {
+  const [amt, setAmt] = useState('')
+  useEffect(() => {
+    if (g) setAmt(goalPace(g).perWeek ? String(goalPace(g).perWeek) : '')
+  }, [g])
+  return (
+    <BottomSheet open={!!g} onOpenChange={(o) => !o && onClose()} snapPoints={['auto']} className="ios-sheet lg:max-w-[480px]" title={g ? `${g.emoji} Add to ${g.name}` : ''} description="Money you set aside for this goal.">
+      <div className="space-y-4 pb-10">
+        <div className="flex items-center gap-2 rounded-[16px] bg-black/[.04] px-4 py-3">
+          <span className="text-[28px] font-bold text-[var(--label-2)]">₱</span>
+          <input autoFocus inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" className="w-full bg-transparent text-[32px] font-bold tabular-nums outline-none" />
+        </div>
+        <motion.button whileTap={{ scale: 0.97 }} disabled={!(parseFloat(amt) > 0)} onClick={() => onSave(parseFloat(amt))} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
+          Add to goal
+        </motion.button>
       </div>
     </BottomSheet>
   )
