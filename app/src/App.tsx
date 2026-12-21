@@ -90,7 +90,22 @@ export default function App() {
     }
   }, [session?.user.id])
   const { entries: allEntries, photos, ready, add, remove, update, sync, syncNow } = useEntries(userId)
-  const [view, setView] = useState<View>('home')
+  // Remember the tab you're on, so a refresh keeps you there.
+  const [view, setView] = useState<View>(() => {
+    try {
+      const v = localStorage.getItem('view') as View | null
+      return v && ['home', 'today', 'journal', 'habits', 'skin', 'money', 'work', 'achievements'].includes(v) ? v : 'home'
+    } catch {
+      return 'home'
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem('view', view)
+    } catch {
+      /* private mode */
+    }
+  }, [view])
   // Journal notes, steps and the fitness survey ride along with food saves but never count as food.
   const entries = useMemo(() => allEntries.filter((e) => !isMeta(e)), [allEntries])
   const { notes, steps, profileEntry, skinEntry } = useMemo(() => {

@@ -156,7 +156,20 @@ function Bar({ pct, color }: { pct: number; color: string }) {
 
 export function WorkView({ data, photos, actions, workLine }: { data: WorkData; photos: Record<string, string>; actions: WorkActions; workLine?: string }) {
   // Work opens on your folders; clients live inside their folder.
-  const [nav, setNav] = useState<{ folder?: string; client?: string; project?: string }>({})
+  const [nav, setNav] = useState<{ folder?: string; client?: string; project?: string }>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('work-nav') ?? '{}')
+    } catch {
+      return {}
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem('work-nav', JSON.stringify(nav))
+    } catch {
+      /* private mode */
+    }
+  }, [nav])
   const folder = data.folders.find((f) => f.id === nav.folder) ?? data.folders[0]
   const inFolder = !!nav.folder && data.folders.some((f) => f.id === nav.folder)
   const go = (n: { folder?: string; client?: string; project?: string }) => {
@@ -172,10 +185,12 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
   const project = data.projects.find((p) => p.id === nav.project)
   // If something was deleted (here or on another device), step back.
   useEffect(() => {
+    // Wait until saved work has loaded, so a refresh doesn't bounce you back.
+    if (!data.clients.length && !data.projects.length && data.folders.length <= 1) return
     if (nav.project && !project) setNav(nav.client ? { folder: nav.folder, client: nav.client } : {})
     else if (nav.client && !client) setNav({ folder: nav.folder })
     else if (nav.folder && !data.folders.some((f) => f.id === nav.folder)) setNav({})
-  }, [nav, project, client])
+  }, [nav, project, client, data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const clientsHere = data.clients.filter((c) => c.folder === folder.id)
   // Projects without a client sit on the main Work screen.
