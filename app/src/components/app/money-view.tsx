@@ -977,36 +977,54 @@ function DuesSummary({ data }: { data: MoneyData }) {
   const isLoan = (b: Bill) => b.id.startsWith('loanbill-') || b.category === 'loans' || /loan|paylater/i.test(b.name)
   const isSub = (b: Bill) => b.category === 'subscriptions' && !isLoan(b)
 
-  // This year: every own bill, subscription and loan payment from January to December.
+  // Next 12 months: what you'll actually pay from now on, counted the same way for everything.
   const y = now.getFullYear()
+  const thisMonth = monthKey(now)
+  const windowEnd = monthKey(new Date(y, now.getMonth() + 11, 1))
+  const paidNow = new Set(items.filter((s) => s.paid).map((s) => s.bill.id))
   const yearItems: { b: Bill; amount: number }[] = []
   for (const b of data.bills) {
-    if (b.kind === 'income' || b.parents || !b.amount) continue
-    const n = b.repeat === 'yearly' ? 1 : b.repeat === 'once' ? (b.dueYear === y ? 1 : 0) : 12
+    if (b.kind === 'income' || b.parents || !b.amount || b.loan) continue
+    if (b.loan && ownerPays.has(b.loan)) continue
+    let n: number
+    if (b.id.startsWith('cardbill-')) n = paidNow.has(b.id) ? 0 : 1 // a card's balance to pay, once, not every month
+    else if (b.repeat === 'yearly') n = 1
+    else if (b.repeat === 'once') {
+      const k = b.dueYear && b.dueMonth ? `${b.dueYear}-${String(b.dueMonth).padStart(2, '0')}` : thisMonth
+      n = k >= thisMonth && k <= windowEnd && !paidNow.has(b.id) ? 1 : 0
+    } else n = 12
     if (n) yearItems.push({ b, amount: b.amount * n })
+  }
+  // Credit cards: the balance to pay, counted once (it's made from the card, not saved as a bill).
+  for (const s of billStatus(data.bills, data.txs, now, data.accounts)) if (s.bill.id.startsWith('cardbill-') && s.bill.amount > 0 && !data.bills.some((b) => b.id === s.bill.id)) yearItems.push({ b: s.bill, amount: s.bill.amount })
+  // Loans: only the months still to pay (up to 12), using any month you logged a different amount for.
+  const loanSum = (x: { months?: Record<string, number> }, usual: number, left: number, skipThis: boolean) => {
+    let sum = 0
+    for (let i = skipThis ? 1 : 0, c = 0; c < left && i < 12 + (skipThis ? 1 : 0); i++, c++) sum += dueFor(x, monthKey(new Date(y, now.getMonth() + i, 1)), usual)
+    return sum
   }
   for (const a of data.accounts) {
     if (a.kind !== 'loan' || ownerPays.has(a.id)) continue
     if (a.parts?.length) {
       for (const pt of a.parts) {
         const pp = partProgress(a, pt, data.txs, now)
-        const paidThisYear = data.txs.filter((t) => t.bill === partBillId(a, pt) && t.kind === 'payment' && new Date(t.at).getFullYear() === y).length
-        const monthsLeftInYear = 12 - now.getMonth() - (pp.paidThisMonth ? 1 : 0)
-        const n = paidThisYear + (pt.endMonth ? Math.min(pp.monthsLeft, monthsLeftInYear) : monthsLeftInYear)
-        yearItems.push({ b: { id: partBillId(a, pt), name: `${a.name} · ${pt.name}`, amount: pt.monthly, dueDay: pt.dueDay, category: 'loans', loan: a.id }, amount: pt.monthly * n })
+        if (!pp.active) continue
+        const left = pt.term || pt.endMonth ? pp.monthsLeft : 12
+        const amount = loanSum(pt, pt.monthly, Math.min(12, left), pp.paidThisMonth)
+        if (amount) yearItems.push({ b: { id: partBillId(a, pt), name: `${a.name} · ${pt.name}`, amount: pt.monthly, dueDay: pt.dueDay, category: 'loans', loan: a.id }, amount })
       }
       continue
     }
-    if (!a.monthly) continue
     const lp = loanProgress(a, data.txs, now)
-    const paidThisYear = data.txs.filter((t) => t.to === a.id && t.kind === 'payment' && new Date(t.at).getFullYear() === y).length
-    const monthsLeftInYear = 12 - now.getMonth() - (lp.paidThisMonth ? 1 : 0)
-    const n = paidThisYear + Math.min(lp.monthsLeft || monthsLeftInYear, monthsLeftInYear)
-    yearItems.push({ b: { id: `loanbill-${a.id}`, name: a.name, amount: a.monthly, dueDay: a.dueDay ?? 0, category: 'loans', loan: a.id }, amount: a.monthly * n })
+    if (lp.left <= 0) continue
+    const usual = a.monthly || installmentPlan(a, data.txs).thisMonth || 0
+    if (!usual && !a.months) continue
+    const left = lp.term ? lp.monthsLeft : usual ? Math.ceil(lp.left / usual) : 12
+    // Never more than what's left on the loan.
+    const amount = Math.min(lp.left, loanSum(a, usual, Math.min(12, left), lp.paidThisMonth))
+    if (amount) yearItems.push({ b: { id: `loanbill-${a.id}`, name: a.name, amount: usual, dueDay: a.dueDay ?? 0, category: 'loans', loan: a.id }, amount })
   }
-  const yearPaid = data.txs
-    .filter((t) => new Date(t.at).getFullYear() === y && !t.covered && t.bill && (t.bill.startsWith('loanbill-') || data.bills.some((b) => b.id === t.bill && !b.parents && b.kind !== 'income')))
-    .reduce((s, t) => s + t.amount, 0)
+  const yearPaid = 0
 
   const month = {
     bills: items.filter((s) => !isLoan(s.bill) && !isSub(s.bill)).reduce((x, s) => x + s.bill.amount, 0),
@@ -1027,8 +1045,8 @@ function DuesSummary({ data }: { data: MoneyData }) {
   const switcher = (
     <div className="flex rounded-full bg-black/[.05] p-0.5 text-[13px] font-semibold">
       {(['month', 'year'] as const).map((p) => (
-        <button key={p} onClick={() => setPeriod(p)} className={`rounded-full px-3 py-1 ${period === p ? 'bg-white shadow-[0_1px_2px_rgba(0,0,0,.12)]' : 'text-[var(--label-2)]'}`}>
-          {p === 'month' ? 'This month' : 'This year'}
+        <button key={p} onClick={() => setPeriod(p)} className={`rounded-full px-3 py-1 whitespace-nowrap ${period === p ? 'bg-white shadow-[0_1px_2px_rgba(0,0,0,.12)]' : 'text-[var(--label-2)]'}`}>
+          {p === 'month' ? 'This month' : '12 months'}
         </button>
       ))}
     </div>
@@ -1046,12 +1064,20 @@ function DuesSummary({ data }: { data: MoneyData }) {
         {switcher}
         <span className="text-[24px] font-bold tabular-nums">{peso(total)}</span>
       </div>
-      <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-black/[.06]">
-        <motion.div className="h-full rounded-full" style={{ background: GREEN }} initial={{ width: 0 }} animate={{ width: `${Math.min(1, v.paid / total) * 100}%` }} />
-      </div>
-      <p className="mt-1 text-[13px] text-[var(--label-2)] tabular-nums">
-        {peso(Math.min(v.paid, total))} paid · {peso(Math.max(0, total - v.paid))} left {period === 'year' ? `in ${y}` : `in ${now.toLocaleDateString('en-US', { month: 'long' })}`}
-      </p>
+      {period === 'month' ? (
+        <>
+          <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-black/[.06]">
+            <motion.div className="h-full rounded-full" style={{ background: GREEN }} initial={{ width: 0 }} animate={{ width: `${Math.min(1, v.paid / total) * 100}%` }} />
+          </div>
+          <p className="mt-1 text-[13px] text-[var(--label-2)] tabular-nums">
+            {peso(Math.min(v.paid, total))} paid · {peso(Math.max(0, total - v.paid))} left in {now.toLocaleDateString('en-US', { month: 'long' })}
+          </p>
+        </>
+      ) : (
+        <p className="mt-1 text-[13px] text-[var(--label-2)] tabular-nums">
+          {new Date(y, now.getMonth(), 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })} – {new Date(y, now.getMonth() + 11, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })} · about {peso(total / 12)} a month
+        </p>
+      )}
       <div className="mt-3 grid grid-cols-3 gap-2 text-center">
         {[
           ['🧾', 'Bills', v.bills],
@@ -1067,7 +1093,7 @@ function DuesSummary({ data }: { data: MoneyData }) {
         ))}
       </div>
       {shares > 0 && <p className="mt-2 text-[13px] text-[var(--label-2)]"><Glyph e="🤝" /> Friends chip in {peso(shares)} {period === 'year' ? 'a year' : 'a month'} for shared subscriptions.</p>}
-      {period === 'year' && <p className="mt-2 text-[13px] text-[var(--label-2)]">Monthly bills ×12, yearly bills once, and loan payments for the months left this year.</p>}
+      {period === 'year' && <p className="mt-2 text-[13px] text-[var(--label-2)]">Monthly bills ×12, yearly bills once, card balances once, and loans only for the months still left to pay. Already paid this month isn’t counted for loans.</p>}
       {period === 'month' && next && (
         <p className="mt-2 text-[14px]">
           Next up: <span className="font-semibold">{next.bill.name.replace(' · to pay', '')}</span> · {peso(next.bill.amount)} · {next.daysLeft <= 0 ? (next.daysLeft === 0 ? 'today' : 'overdue') : `in ${next.daysLeft} day${next.daysLeft === 1 ? '' : 's'}`}
