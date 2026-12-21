@@ -140,6 +140,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
   const [tab, setTab] = useState<(typeof MONEY_TABS)[number]['id']>('overview')
   const [duesTab, setDuesTab] = useState<'bills' | 'subs' | 'loans'>('bills')
   const [openLoan, setOpenLoan] = useState<string | null>(null)
+  const [showTips, setShowTips] = useState(false)
   const duesAlert = bills.filter((s) => (s.overdue || s.soon) && s.bill.amount > 0 && !s.bill.parents).length + loans.filter((a) => (a.parts?.length ? a.parts.some((p) => partProgress(a, p, data.txs).unpaid > 0) : loanProgress(a, data.txs).unpaid > 0)).length
   const billRow = ({ bill: b, paid, daysLeft, overdue, soon, nextMonth }: (typeof bills)[number]) => (
               <div key={b.id} className="px-4 py-3">
@@ -342,26 +343,6 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
 
       {tab === 'overview' && (
         <>
-      <Section title="AI money check" footer="AI reads names and amounts only, never account numbers. General budgeting guidance, not professional financial advice.">
-        <AiCheck analysis={analysis} analyzing={analyzing} onAnalyze={onAnalyze} signedIn={signedIn} canRun={data.accounts.length > 0} onApply={(b) => actions.saveBudgets(Object.fromEntries(b.filter((x) => x.amount > 0).map((x) => [x.category, Math.round(x.amount)])))} />
-      </Section>
-
-      <Section title="Tips for you" footer="Based on what you’ve logged. General money tips, not professional financial advice.">
-        <ul className="divide-y divide-black/[.06]">
-          {recos(data).map((r) => (
-            <li key={r.title} className="flex gap-3 px-4 py-3">
-              <span className="grid size-[34px] shrink-0 place-items-center rounded-[9px] text-[18px]" style={{ background: r.tone === 'warn' ? '#ff3b3018' : r.tone === 'good' ? '#34c75922' : '#007aff14' }}>
-                <Glyph e={r.emoji} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[16px] leading-snug font-semibold">{r.title}</span>
-                <span className="mt-0.5 block text-[14px] leading-snug text-[var(--label-2)]">{r.body}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Section>
-
       <Section
         title="Accounts"
         action={
@@ -369,7 +350,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
             Add
           </button>
         }
-        footer={data.accounts.length ? 'Tap an account to edit it. Credit cards show what you owe.' : undefined}
+        footer={undefined}
       >
         {data.accounts.length ? (
           <div className="divide-y divide-black/[.06]">
@@ -377,23 +358,23 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
               const b = balanceOf(a, data.txs)
               const credit = isOwed(a.kind)
               return (
-                <button key={a.id} onClick={() => setAcct({ a })} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
-                  <span className="grid size-[34px] place-items-center rounded-[9px] text-[18px]" style={{ background: `${a.color}22` }}>
+                <button key={a.id} onClick={() => setAcct({ a })} className="flex w-full items-center gap-3 px-4 py-2 text-left active:bg-black/[.04]">
+                  <span className="grid size-[30px] shrink-0 place-items-center rounded-[8px] text-[16px]" style={{ background: `${a.color}22` }}>
                     <Glyph e={KIND_LOOK[a.kind].emoji} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[17px] leading-tight">
+                    <span className="block truncate text-[16px] leading-tight">
                       {a.name}
-                      {a.main && <span className="ml-1.5 rounded-full bg-[#34c759]/15 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-[#248a3d]">MAIN</span>}
+                      {a.main && <span className="ml-1.5 rounded-full bg-[#34c759]/15 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-[#248a3d]">MAIN</span>}
                     </span>
-                    <span className="text-[13px] text-[var(--label-2)]">
+                    <span className="block truncate text-[12px] text-[var(--label-2)]">
                       {KIND_LOOK[a.kind].label}
                       {a.kind === 'credit' && a.limit ? ` · ${peso(Math.max(0, a.limit - b))} available` : ''}
                       {a.kind === 'credit' && a.dueDay && b > 0 ? ` · pay by ${dueLabel(a.dueDay)}` : ''}
                       {a.cashback ? ` · ${a.cashback}% back` : ''}
                       {(() => {
                         const i = interestOf(a, b)
-                        return a.interest ? ` · ${a.interest}% interest${i ? ` · ≈${peso(Math.round(i.day * 100) / 100)}/day` : ''}` : ''
+                        return a.interest && i ? ` · ≈${peso(Math.round(i.day * 100) / 100)}/day interest` : ''
                       })()}
                       {a.kind === 'loan' && a.monthly ? ` · ${peso(a.monthly)}/mo${b > 0 && a.monthly ? ` · ~${Math.ceil(b / a.monthly)} months left` : ''}` : ''}
                       {a.kind === 'loan' && b <= 0 ? ' · Paid off ' : ''}
@@ -427,6 +408,32 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
           </div>
         )}
       </Section>
+
+      <Section title="AI money check" footer="General budgeting guidance, not financial advice. AI never sees account numbers.">
+        <AiCheck analysis={analysis} analyzing={analyzing} onAnalyze={onAnalyze} signedIn={signedIn} canRun={data.accounts.length > 0} onApply={(b) => actions.saveBudgets(Object.fromEntries(b.filter((x) => x.amount > 0).map((x) => [x.category, Math.round(x.amount)])))} />
+      </Section>
+
+      <Section title="Tips for you">
+        <ul className="divide-y divide-black/[.06]">
+          {recos(data).slice(0, showTips ? undefined : 2).map((r) => (
+            <li key={r.title} className="flex gap-3 px-4 py-3">
+              <span className="grid size-[34px] shrink-0 place-items-center rounded-[9px] text-[18px]" style={{ background: r.tone === 'warn' ? '#ff3b3018' : r.tone === 'good' ? '#34c75922' : '#007aff14' }}>
+                <Glyph e={r.emoji} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] leading-snug font-semibold">{r.title}</span>
+                <span className="mt-0.5 block text-[14px] leading-snug text-[var(--label-2)]">{r.body}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        {recos(data).length > 2 && (
+          <button onClick={() => setShowTips((s) => !s)} className="w-full border-t border-black/[.06] px-4 py-2.5 text-left text-[15px] font-semibold text-[#007aff]">
+            {showTips ? 'Show fewer' : `Show all ${recos(data).length} tips`}
+          </button>
+        )}
+      </Section>
+
         </>
       )}
 
@@ -1241,6 +1248,7 @@ function ShareRow({ b, data, actions }: { b: Bill; data: MoneyData; actions: Mon
 }
 
 function AiCheck({ analysis: a, analyzing, onAnalyze, signedIn, canRun, onApply }: { analysis: MoneyAnalysis | null; analyzing: boolean; onAnalyze: () => void; signedIn: boolean; canRun: boolean; onApply: (b: MoneyAnalysis['budgets']) => void }) {
+  const [more, setMore] = useState(false)
   if (analyzing)
     return (
       <div className="flex items-center gap-3 p-4">
@@ -1256,7 +1264,7 @@ function AiCheck({ analysis: a, analyzing, onAnalyze, signedIn, canRun, onApply 
   if (!a)
     return (
       <div className="p-4">
-        <p className="text-[16px] leading-snug">Once your accounts, income, bills and some spending are in, AI can check your money health and give you a personal plan with budgets.</p>
+        <p className="text-[15px] leading-snug text-[var(--label-2)]">A money health score and a personal plan with budgets.</p>
         {button('Analyze my money')}
         {!signedIn && <p className="mt-2 text-[13px] text-[var(--label-2)]">Sign in (Settings) to use this.</p>}
       </div>
@@ -1274,20 +1282,27 @@ function AiCheck({ analysis: a, analyzing, onAnalyze, signedIn, canRun, onApply 
         </div>
         <p className="text-[16px] leading-snug font-semibold">{a.headline}</p>
       </div>
-      {a.wins.length > 0 && (
+      {!more && (
+        <button onClick={() => setMore(true)} className="mt-2.5 text-[15px] font-semibold text-[#007aff]">
+          See the full check and plan ↓
+        </button>
+      )}
+      {more && a.wins.length > 0 && (
         <ul className="mt-3 space-y-1">
           {a.wins.map((w) => (
             <li key={w} className="text-[14px] leading-snug"><Glyph e="✅" /> {w}</li>
           ))}
         </ul>
       )}
-      {a.concerns.length > 0 && (
+      {more && a.concerns.length > 0 && (
         <ul className="mt-2 space-y-1">
           {a.concerns.map((w) => (
             <li key={w} className="text-[14px] leading-snug"><Glyph e="⚠️" /> {w}</li>
           ))}
         </ul>
       )}
+      {more && (
+        <>
       <p className="mt-4 mb-1.5 text-[13px] font-semibold tracking-wide text-[var(--label-2)] uppercase">Your plan</p>
       <ol className="space-y-2.5">
         {a.actions.map((x, i) => (
@@ -1315,6 +1330,11 @@ function AiCheck({ analysis: a, analyzing, onAnalyze, signedIn, canRun, onApply 
       )}
       <p className="mt-3 text-[12px] text-[var(--label-2)]">Checked {a.at ? new Date(a.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}</p>
       {button('Check again')}
+          <button onClick={() => setMore(false)} className="mt-3 text-[15px] font-semibold text-[#007aff]">
+            Show less ↑
+          </button>
+        </>
+      )}
     </div>
   )
 }
