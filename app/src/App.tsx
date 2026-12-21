@@ -28,7 +28,7 @@ import type { FitnessProfile } from '@/lib/workouts'
 import { MoneyAutomateSheet, MoneyView, type MoneyActions } from '@/components/app/money-view'
 import { AchievementsCard, UnlockPopup } from '@/components/app/achievements'
 import { statementId, type StatementReading, MONEY_ANALYSIS, moneySummary, type MoneyAnalysis, MONEY_BUDGET, goalEntry, accountEntry, billEntry, findAccount, guessCategory, mainAccount, moneyOf, txEntry } from '@/lib/money'
-import { ACHIEVEMENTS, ACHIEVEMENTS_SEEN, levelName, pointsSummary, unlocked, type Achievement, type Ctx } from '@/lib/achievements'
+import { fineItem, ACHIEVEMENTS, ACHIEVEMENTS_SEEN, levelName, pointsSummary, unlocked, type Achievement, type Ctx } from '@/lib/achievements'
 
 type View = 'today' | 'journal' | 'habits' | 'skin' | 'money' | 'achievements'
 
@@ -579,7 +579,15 @@ export default function App() {
                 </button>
                 <h1 className="px-4 text-[34px] leading-tight font-bold tracking-[-0.02em]">Achievements</h1>
                 <Section>
-                  <AchievementsCard ctx={achCtx} />
+                  <AchievementsCard
+                    ctx={achCtx}
+                    onPayFine={(k, pesos, g) => {
+                      moneyActions.saveGoal({ ...g, saved: Math.round((g.saved + pesos) * 100) / 100 }, g.id)
+                      checks.toggle(k, fineItem(k))
+                      toast.success(`₱${pesos} added to ${g.emoji} ${g.name}`, { description: 'Penalty paid. That one turned into savings.' })
+                    }}
+                    onAddGoal={() => go('money')}
+                  />
                 </Section>
               </div>
             )}

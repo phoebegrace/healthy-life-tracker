@@ -1,14 +1,17 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useMemo } from 'react'
 
-import { ACHIEVEMENTS, levelName, pointsSummary, type Achievement, type Ctx } from '@/lib/achievements'
+import { ACHIEVEMENTS, PESO_PER_POINT, fineGoal, levelName, pointsSummary, unpaidFines, type Achievement, type Ctx } from '@/lib/achievements'
+import { peso, type Goal } from '@/lib/money'
 import { haptic } from './ios'
 
 const GOLD = '#ff9f0a'
 
 /** Level, points and the badge wall for the Habits tab. */
-export function AchievementsCard({ ctx }: { ctx: Ctx }) {
+export function AchievementsCard({ ctx, onPayFine, onAddGoal }: { ctx: Ctx; onPayFine?: (dateKey: string, pesos: number, goal: Goal) => void; onAddGoal?: () => void }) {
   const s = useMemo(() => pointsSummary(ctx), [ctx])
+  const fines = useMemo(() => unpaidFines(ctx), [ctx])
+  const goal = useMemo(() => fineGoal(ctx), [ctx])
   return (
     <div className="p-4">
       <div className="flex items-center gap-4">
@@ -39,6 +42,34 @@ export function AchievementsCard({ ctx }: { ctx: Ctx }) {
         <div className="mt-3 rounded-[12px] bg-[#ff3b30]/[.07] px-3 py-2.5 text-[14px] leading-snug">
           <span className="font-semibold">Penalties: </span>
           {[...s.yesterday.lost.map((l) => `${l.label} yesterday ${l.pts}`), ...(s.overdue ? [`${s.overdue} overdue bill${s.overdue > 1 ? 's' : ''} −${s.overdue * 10}`] : [])].join(' · ')}
+        </div>
+      )}
+      {fines.length > 0 && (
+        <div className="mt-3 rounded-[14px] border border-[#ff3b30]/20 bg-[#ff3b30]/[.05] p-3">
+          <p className="text-[15px] font-semibold">🐷 Penalty fines</p>
+          <p className="text-[13px] leading-snug text-[var(--label-2)]">Every penalty point is {peso(PESO_PER_POINT)} you pay into your savings. Pay it and the penalty turns into progress.</p>
+          <div className="mt-2 space-y-2">
+            {fines.map((f) => (
+              <div key={f.dateKey} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 text-[13px] leading-snug">
+                  <span className="font-semibold">{new Date(f.dateKey).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+                  <span className="text-[var(--label-2)]"> · {f.lost.map((l) => l.label.toLowerCase()).join(', ')}</span>
+                </span>
+                {goal && onPayFine ? (
+                  <motion.button whileTap={{ scale: 0.94 }} onClick={() => { haptic(); onPayFine(f.dateKey, f.pesos, goal) }} className="shrink-0 rounded-full bg-[#ff3b30] px-3 py-1.5 text-[13px] font-semibold text-white">
+                    Pay {peso(f.pesos)} → {goal.emoji} {goal.name.length > 12 ? goal.name.slice(0, 11) + '…' : goal.name}
+                  </motion.button>
+                ) : (
+                  <span className="shrink-0 text-[13px] font-semibold text-[#ff3b30]">{peso(f.pesos)}</span>
+                )}
+              </div>
+            ))}
+          </div>
+          {!goal && (
+            <button onClick={onAddGoal} className="mt-2 text-[14px] font-semibold text-[#007aff]">
+              Add a savings goal so your fines have somewhere to go →
+            </button>
+          )}
         </div>
       )}
       {s.today.earned.length > 0 && (

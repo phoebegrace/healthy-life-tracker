@@ -149,3 +149,27 @@ export function pointsSummary(c: Ctx) {
 
 export const LEVEL_NAMES = ['Seedling 🌱', 'Sprout 🌿', 'Bloom 🌸', 'Glow ✨', 'Radiant 🌟', 'Legend 👑']
 export const levelName = (l: number) => LEVEL_NAMES[Math.min(LEVEL_NAMES.length - 1, l - 1)]
+
+/* ───────── fines: penalties paid into savings ───────── */
+
+export const PESO_PER_POINT = 5
+export const fineItem = (dateKey: string) => `fine:${dateKey}`
+
+/** The goal to send fines to: the one due soonest, else the one furthest from done. */
+export function fineGoal(c: Ctx) {
+  const open = c.money.goals.filter((g) => g.saved < g.target)
+  if (!open.length) return null
+  const dated = open.filter((g) => g.by).sort((a, b) => (a.by! < b.by! ? -1 : 1))
+  return dated[0] ?? [...open].sort((a, b) => a.saved / a.target - b.saved / b.target)[0]
+}
+
+/** Unpaid fines from the last 7 finished days. */
+export function unpaidFines(c: Ctx) {
+  return daysBack(c.todayKey, 7, false)
+    .filter((k) => k >= c.start && !c.isDone(k, fineItem(k)))
+    .map((k) => {
+      const lost = dayPoints(c, k).lost
+      return { dateKey: k, lost, pesos: -lost.reduce((s, l) => s + l.pts, 0) * PESO_PER_POINT }
+    })
+    .filter((f) => f.pesos > 0)
+}
