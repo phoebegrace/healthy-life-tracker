@@ -21,10 +21,26 @@ export const dueFor = (x: { months?: Record<string, number> }, month: string, fa
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
 /** covered: paid by someone else (e.g. parents), so it never touches your balances or spending. */
 export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string; covered?: boolean; installments?: number; forWho?: string; memo?: string }
-export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean; parents?: boolean; card?: boolean; share?: SharePerson[]; repeat?: 'monthly' | 'yearly' | 'once'; dueMonth?: number; dueYear?: number; currency?: 'USD' }
+export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean; parents?: boolean; card?: boolean; stmtLeft?: number; stmtDue?: number; share?: SharePerson[]; repeat?: 'monthly' | 'yearly' | 'once'; dueMonth?: number; dueYear?: number; currency?: 'USD' }
 
 /** Today's USD→PHP rate, set by the app when it loads (see lib/fx). Income in USD counts in pesos at this rate. */
 let USD_RATE = 0
+/** Scanned card statements (by card id), so a card's bill is the statement amount, not purchases made after it. */
+let cardStatements: Record<string, { total_due: number; due_date: string; statement_date: string }> = {}
+export const setCardStatements = (m: typeof cardStatements) => {
+  cardStatements = m
+}
+/** What's due on a card's current statement (minus what you've paid since), or null if there's no current statement. */
+export function statementDue(a: Account, txs: Tx[], now = new Date()) {
+  const s = cardStatements[a.id]
+  if (!s || !s.due_date || !(s.total_due > 0)) return null
+  const due = new Date(s.due_date + 'T23:59')
+  if (due.getTime() < new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - 3 * 86400000) return null
+  const after = s.statement_date ? new Date(s.statement_date + 'T23:59').getTime() : 0
+  const paid = txs.filter((t) => t.kind === 'payment' && (t.to === a.id || t.bill === `cardbill-${a.id}`) && t.at > after).reduce((x, t) => x + t.amount, 0)
+  return { left: Math.max(0, Math.round((s.total_due - paid) * 100) / 100), total: s.total_due, paid, due }
+}
+
 export const setUsdRate = (r: number) => {
   USD_RATE = r
 }
@@ -338,7 +354,13 @@ export function billStatus(bills: Bill[], txs: Tx[], now = new Date(), accounts:
     const paidThisMonth = txs.some((t) => t.bill === `cardbill-${a.id}` && monthKey(t.at) === month)
     // With installment purchases, only this month's share is due, not the whole balance.
     const plan = installmentPlan(a, txs, now)
-    const toPay = plan.items.some((i) => i.n > 1) ? Math.min(owed, plan.thisMonth) : owed
+    const stmt = statementDue(a, txs, now)
+    // With a current statement, only its amount is due; newer purchases go on the next bill.
+    const toPay = stmt ? stmt.left : plan.items.some((i) => i.n > 1) ? Math.min(owed, plan.thisMonth) : owed
+    if (stmt) {
+      loanBills.push({ id: `cardbill-${a.id}`, name: `${a.name} · to pay`, amount: stmt.total, dueDay: stmt.due.getDate(), category: 'bills', loan: a.id, card: true, stmtLeft: toPay, stmtDue: stmt.due.getTime() } as Bill)
+      continue
+    }
     if (owed > 0 || paidThisMonth) loanBills.push({ id: `cardbill-${a.id}`, name: `${a.name} · to pay`, amount: Math.max(0, toPay), dueDay: a.dueDay!, category: 'bills', loan: a.id, card: true })
   }
   // Yearly bills only show in their month; one-time bills only in their month and year.
@@ -350,10 +372,13 @@ export function billStatus(bills: Bill[], txs: Tx[], now = new Date(), accounts:
       const at = (y: number, m: number) => new Date(y, m, Math.min(b.dueDay, new Date(y, m + 1, 0).getDate()))
       let next = at(now.getFullYear(), now.getMonth())
       if (next < today) next = at(now.getFullYear(), now.getMonth() + 1)
+      if (b.stmtDue) next = new Date(new Date(b.stmtDue).setHours(0, 0, 0, 0))
       const prev = at(next.getFullYear(), next.getMonth() - 1)
-      const paidCard = txs.some((t) => (t.bill === b.id || (t.to === b.loan && t.kind === 'payment')) && t.at > prev.getTime() + 86400000)
+      const paidCard = b.stmtDue ? (b.stmtLeft ?? 0) <= 0 : txs.some((t) => (t.bill === b.id || (t.to === b.loan && t.kind === 'payment')) && t.at > prev.getTime() + 86400000)
       const daysLeft = Math.round((next.getTime() - today.getTime()) / 86400000)
-      return { bill: b, paid: paidCard, daysLeft, overdue: false, soon: !paidCard && daysLeft <= 3, nextMonth: false, dueAt: next.getTime() }
+      // A statement bill shows what's still left to pay on it.
+      const bill = b.stmtDue ? { ...b, amount: paidCard ? b.amount : b.stmtLeft ?? b.amount } : b
+      return { bill, paid: paidCard, daysLeft, overdue: !paidCard && daysLeft < 0, soon: !paidCard && daysLeft >= 0 && daysLeft <= 3, nextMonth: false, dueAt: next.getTime() }
     }
     const paid = txs.some((t) => t.bill === b.id && monthKey(t.at) === month)
     const anytime = !b.dueDay

@@ -35,7 +35,7 @@ import { MeCard } from '@/components/app/me-card'
 import { clear as idbClear, del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval'
 import { nudgesFor } from '@/lib/nudges'
 import { useUsdRate } from '@/lib/fx'
-import { setUsdRate } from '@/lib/money'
+import { setCardStatements, setUsdRate } from '@/lib/money'
 import { WorkToday, WorkView, type WorkActions } from '@/components/app/work-view'
 import { clientEntry, folderEntry, logoEntry, newWorkId, projectEntry, taskEntry, workOf, type Client, type Project } from '@/lib/work'
 import { ME_PROFILE, WEIGHT, isWorkDay, meSummary, weightEntry, workHours, type Me } from '@/lib/me'
@@ -344,6 +344,7 @@ export default function App() {
         }
     return m
   }, [allEntries])
+  setCardStatements(statements)
   const [readingStatement, setReadingStatement] = useState<string | null>(null)
   const onReadStatement = async (file: File, a: { id: string; name: string }) => {
     if (!session) {
