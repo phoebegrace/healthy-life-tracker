@@ -18,7 +18,7 @@ import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { Toaster, toast } from '@/components/motion/animated-toast-stack'
 import { foodById } from '@/lib/foods'
 import { MEALS, MEAL_TIME, groupByMeal, mealOf, type MealId } from '@/lib/meals'
-import { analyzeMoney, readSkin, aiErrorMessage, canRead, readFood, type FoodReading } from '@/lib/ai'
+import { analyzeMoney, readStatement, readSkin, aiErrorMessage, canRead, readFood, type FoodReading } from '@/lib/ai'
 import { useReminders } from '@/lib/reminders'
 import { makeSticker, preloadCutout } from '@/lib/cutout'
 import { flySticker, revealOnScroll } from '@/lib/motion'
@@ -27,7 +27,7 @@ import { extrasOf, FITNESS_PROFILE, SKIN_PROFILE, SKIN_SCAN, JOURNAL_NOTE, STEPS
 import type { FitnessProfile } from '@/lib/workouts'
 import { MoneyAutomateSheet, MoneyView, type MoneyActions } from '@/components/app/money-view'
 import { AchievementsCard, UnlockPopup } from '@/components/app/achievements'
-import { MONEY_ANALYSIS, moneySummary, type MoneyAnalysis, MONEY_BUDGET, goalEntry, accountEntry, billEntry, findAccount, guessCategory, mainAccount, moneyOf, txEntry } from '@/lib/money'
+import { statementId, type StatementReading, MONEY_ANALYSIS, moneySummary, type MoneyAnalysis, MONEY_BUDGET, goalEntry, accountEntry, billEntry, findAccount, guessCategory, mainAccount, moneyOf, txEntry } from '@/lib/money'
 import { ACHIEVEMENTS, ACHIEVEMENTS_SEEN, levelName, pointsSummary, unlocked, type Achievement, type Ctx } from '@/lib/achievements'
 
 type View = 'today' | 'journal' | 'habits' | 'skin' | 'money' | 'achievements'
@@ -193,6 +193,49 @@ export default function App() {
       return null
     }
   }, [analysisEntry])
+  const statements = useMemo(() => {
+    const m: Record<string, StatementReading> = {}
+    for (const e of allEntries)
+      if (e.id.startsWith('stmt-'))
+        try {
+          m[e.id.slice(5)] = JSON.parse(e.note)
+        } catch {
+          /* skip */
+        }
+    return m
+  }, [allEntries])
+  const [readingStatement, setReadingStatement] = useState<string | null>(null)
+  const onReadStatement = async (file: File, a: { id: string; name: string }) => {
+    if (!session) {
+      toast.error('Sign in (Settings) to read statements')
+      return
+    }
+    setReadingStatement(a.id)
+    try {
+      const r = await readStatement(file, a.name)
+      saveMeta(statementId(a.id), '0000-01-01', 'money-statement', { note: JSON.stringify({ ...r, at: Date.now() }), name: `${a.name} statement` })
+      toast.success(r.readable ? 'Statement read' : 'Couldn’t read that PDF')
+    } catch (err) {
+      toast.error(aiErrorMessage(err))
+    } finally {
+      setReadingStatement(null)
+    }
+  }
+  const onImportStatement = (a: import('@/lib/money').Account, lines: import('@/lib/money').StatementTx[], updateCard: boolean, s: StatementReading) => {
+    const main = money.accounts.find((x) => x.main) ?? money.accounts.find((x) => x.kind !== 'credit' && x.kind !== 'loan')
+    lines.forEach((l, i) => {
+      const at = (new Date(l.date).getTime() || Date.now()) + 12 * 3600000
+      const id = `tx-stmt-${at.toString(36)}-${i}`
+      if (l.type === 'payment') void add(txEntry({ kind: 'payment', amount: l.amount, account: main?.id ?? '', to: a.id, category: 'other', note: `${a.name} payment`, at }, id), null)
+      else if (l.type === 'refund' || l.type === 'cashback') void add(txEntry({ kind: 'income', amount: l.amount, account: a.id, category: l.type === 'cashback' ? 'cashback' : 'other-income', note: l.description, at }, id), null)
+      else void add(txEntry({ kind: 'expense', amount: l.amount, account: a.id, category: l.category || 'other', note: l.description + (l.installment_total > 1 ? ` (${l.installment_current}/${l.installment_total})` : ''), at }, id), null)
+    })
+    if (updateCard) {
+      const due = s.due_date ? new Date(s.due_date).getDate() : undefined
+      moneyActions.saveAccount({ ...a, dueDay: due || a.dueDay, limit: s.credit_limit || a.limit }, a.id)
+    }
+    toast.success(lines.length ? `Added ${lines.length} from the statement` : 'Card updated')
+  }
   const runAnalysis = async () => {
     setAnalyzing(true)
     try {
@@ -527,7 +570,7 @@ export default function App() {
               <JournalView entries={entries} photos={photos} todayKey={todayKey} onOpen={setDetail} notes={notes} steps={steps} sleep={sleepByDay} water={water} checks={checks} onSaveNote={saveNote} onAchievements={() => go('achievements')} level={journalLevel} sleepSessions={sleep} onSetSleep={(s, e, replace) => { const ne = sessionEntry(s, e, false); if (replace) update(replace, { note: ne.note, portion: ne.portion, name: ne.name, dateKey: ne.dateKey, createdAt: ne.createdAt }); else void add(ne, null); toast.success('Sleep saved') }} />
             )}
             {view === 'habits' && <HabitsView checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} sleep={sleep} onAddSleep={addSleep} onRemoveSleep={remove} onLogSleep={() => setLogSleepOpen(true)} journalSleep={journalSleep} syncedAt={stepsSyncedAt} />}
-            {view === 'money' && <MoneyView data={money} actions={moneyActions} onAutomate={() => setAutomateOpen(true)} analysis={moneyAnalysis} analyzing={analyzing} onAnalyze={runAnalysis} signedIn={!!session} />}
+            {view === 'money' && <MoneyView data={money} actions={moneyActions} onAutomate={() => setAutomateOpen(true)} analysis={moneyAnalysis} analyzing={analyzing} onAnalyze={runAnalysis} signedIn={!!session} statements={statements} readingStatement={readingStatement} onReadStatement={onReadStatement} onImportStatement={onImportStatement} />}
             {view === 'skin' && <SkinView checks={checks} todayKey={todayKey} profile={skinProfile} onSurvey={() => setSkinSurveyOpen(true)} scan={skinScan} scanning={scanning} onScan={scanFace} signedIn={!!session} />}
             {view === 'achievements' && (
               <div className="space-y-4">

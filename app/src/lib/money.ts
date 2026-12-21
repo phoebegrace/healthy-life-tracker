@@ -14,7 +14,7 @@ export const isOwed = (k: AccountKind) => k === 'credit' || k === 'loan'
 export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number; term?: number; paidMonths?: number; since?: number; owner?: string; payer?: 'me' | 'owner' }
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
 /** covered: paid by someone else (e.g. parents), so it never touches your balances or spending. */
-export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string; covered?: boolean }
+export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string; covered?: boolean; installments?: number }
 export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean; parents?: boolean; share?: { name: string; amount: number }[]; repeat?: 'monthly' | 'yearly' | 'once'; dueMonth?: number; dueYear?: number }
 
 export const KIND_LOOK: Record<AccountKind, { label: string; emoji: string }> = {
@@ -191,13 +191,16 @@ export function billStatus(bills: Bill[], txs: Tx[], now = new Date(), accounts:
   const month = monthKey(now)
   // Loans with a monthly payment show up as bills too.
   const loanBills: Bill[] = accounts
-    .filter((a) => a.kind === 'loan' && a.monthly && a.dueDay && balanceOf(a, txs) > 0)
-    .map((a) => ({ id: `loanbill-${a.id}`, name: a.name, amount: a.monthly!, dueDay: a.dueDay!, category: 'loans', loan: a.id, since: a.since }))
+    .filter((a) => a.kind === 'loan' && (a.monthly || installmentPlan(a, txs, now).thisMonth) && a.dueDay && balanceOf(a, txs) > 0)
+    .map((a) => ({ id: `loanbill-${a.id}`, name: a.name, amount: installmentPlan(a, txs, now).thisMonth || a.monthly!, dueDay: a.dueDay!, category: 'loans', loan: a.id, since: a.since }))
   // Credit cards with a due day: the amount to pay is what you owe now.
   for (const a of accounts.filter((x) => x.kind === 'credit' && x.dueDay)) {
     const owed = balanceOf(a, txs)
     const paidThisMonth = txs.some((t) => t.bill === `cardbill-${a.id}` && monthKey(t.at) === month)
-    if (owed > 0 || paidThisMonth) loanBills.push({ id: `cardbill-${a.id}`, name: `${a.name} · to pay`, amount: Math.max(0, owed), dueDay: a.dueDay!, category: 'bills', loan: a.id, since: a.since })
+    // With installment purchases, only this month's share is due, not the whole balance.
+    const plan = installmentPlan(a, txs, now)
+    const toPay = plan.items.some((i) => i.n > 1) ? Math.min(owed, plan.thisMonth) : owed
+    if (owed > 0 || paidThisMonth) loanBills.push({ id: `cardbill-${a.id}`, name: `${a.name} · to pay`, amount: Math.max(0, toPay), dueDay: a.dueDay!, category: 'bills', loan: a.id, since: a.since })
   }
   // Yearly bills only show in their month; one-time bills only in their month and year.
   const showsNow = (b: Bill) => (b.repeat === 'yearly' ? b.dueMonth === now.getMonth() : b.repeat === 'once' ? b.dueMonth === now.getMonth() && b.dueYear === now.getFullYear() : true)
@@ -639,4 +642,61 @@ export function loanProgress(a: Account, txs: Tx[], now = new Date()) {
   }
   const paidThisMonth = paidMonthKeys.has(monthKey(now))
   return { paid, term, monthsLeft: Math.max(0, term - paid), unpaid, paidThisMonth, left }
+}
+
+/* ───────── installments (SPayLater and other pay-later lines) ───────── */
+
+/** Each purchase split into monthly payments: what's due per month, how many are done, when it ends. */
+export function installmentPlan(a: Account, txs: Tx[], now = new Date()) {
+  const due = a.dueDay || 1
+  const items = txs
+    .filter((t) => t.account === a.id && t.kind === 'expense' && !t.covered)
+    .map((t) => {
+      const n = Math.max(1, t.installments ?? 1)
+      const bought = new Date(t.at)
+      // First payment is due the month after the purchase.
+      const first = new Date(bought.getFullYear(), bought.getMonth() + 1, Math.min(due, 28))
+      let done = 0
+      for (let i = 0; i < n; i++) {
+        const d = new Date(first.getFullYear(), first.getMonth() + i, first.getDate())
+        if (d < now) done++
+      }
+      const end = new Date(first.getFullYear(), first.getMonth() + n - 1, first.getDate())
+      const monthly = Math.round((t.amount / n) * 100) / 100
+      return { tx: t, n, done, left: n - done, monthly, end, active: done < n }
+    })
+    .sort((x, y) => y.tx.at - x.tx.at)
+  const thisMonth = items.filter((i) => i.active).reduce((s, i) => s + i.monthly, 0)
+  const remaining = items.reduce((s, i) => s + i.monthly * i.left, 0)
+  return { items, thisMonth: Math.round(thisMonth * 100) / 100, remaining: Math.round(remaining * 100) / 100 }
+}
+
+/* ───────── statements ───────── */
+
+export type StatementTx = { date: string; description: string; amount: number; type: 'purchase' | 'payment' | 'fee' | 'interest' | 'cashback' | 'refund' | 'installment'; category: string; installment_current: number; installment_total: number }
+export type StatementReading = {
+  readable: boolean
+  issuer: string
+  statement_date: string
+  due_date: string
+  total_due: number
+  minimum_due: number
+  credit_limit: number
+  previous_balance: number
+  payments_credits: number
+  new_charges: number
+  cashback: number
+  fees_interest: number
+  transactions: StatementTx[]
+  summary: string
+  insights: string[]
+  tips: string[]
+  at?: number
+}
+export const statementId = (accountId: string) => `stmt-${accountId}`
+
+/** Whether a statement line is already logged in the app (same account, amount and within 3 days). */
+export function alreadyLogged(line: StatementTx, accountId: string, txs: Tx[]) {
+  const t = new Date(line.date).getTime()
+  return txs.some((x) => (x.account === accountId || x.to === accountId) && Math.abs(x.amount - line.amount) < 0.01 && Math.abs(x.at - t) < 3 * 86_400_000)
 }

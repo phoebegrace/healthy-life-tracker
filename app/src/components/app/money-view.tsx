@@ -1,6 +1,6 @@
-import { Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, Plus, Trash2 } from 'lucide-react'
 import { motion } from 'motion/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import {
@@ -19,6 +19,10 @@ import {
   REPEAT_LABEL,
   upcomingOccasional,
   loanProgress,
+  installmentPlan,
+  alreadyLogged,
+  type StatementReading,
+  type StatementTx,
   shareKey,
   type Goal,
   mainAccount,
@@ -61,7 +65,18 @@ export type MoneyActions = {
   deleteGoal: (id: string) => void
 }
 
-export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAnalyze, signedIn }: { data: MoneyData; actions: MoneyActions; onAutomate: () => void; analysis: MoneyAnalysis | null; analyzing: boolean; onAnalyze: () => void; signedIn: boolean }) {
+export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAnalyze, signedIn, statements, readingStatement, onReadStatement, onImportStatement }: { data: MoneyData; actions: MoneyActions; onAutomate: () => void; analysis: MoneyAnalysis | null; analyzing: boolean; onAnalyze: () => void; signedIn: boolean; statements: Record<string, StatementReading>; readingStatement: string | null; onReadStatement: (file: File, a: Account) => void; onImportStatement: (a: Account, lines: StatementTx[], updateCard: boolean, s: StatementReading) => void }) {
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [pickFor, setPickFor] = useState<Account | null>(null)
+  const [stmtFor, setStmtFor] = useState<Account | null>(null)
+  const onStatement = (a: Account) => {
+    if (statements[a.id] || readingStatement === a.id) {
+      setStmtFor(a)
+      return
+    }
+    setPickFor(a)
+    fileRef.current?.click()
+  }
   const [txOpen, setTxOpen] = useState<null | { kind: TxKind; bill?: Bill; billKey?: string; amount?: number; account?: string; to?: string; note?: string; category?: string }>(null)
   const [acct, setAcct] = useState<null | { a?: Account; kind?: AccountKind }>(null)
   const loans = data.accounts.filter((a) => a.kind === 'loan')
@@ -78,8 +93,14 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
   const month = monthKey(new Date())
   const sum = monthSummary(data.txs, month, data.accounts)
   const bills = billStatus(data.bills, data.txs, new Date(), data.accounts).filter((s) => !s.bill.id.startsWith('loanbill-'))
-  const subsOnly = bills.filter((s) => s.bill.category === 'subscriptions')
-  const billsOnly = bills.filter((s) => s.bill.category !== 'subscriptions')
+  // Bills that are really loans (added from Bills) show under Loans instead.
+  const isLoanLike = (b: Bill) => b.category === 'loans' || /loan|paylater|spaylater|gloan|maya credit|ggives/i.test(b.name)
+  const loanBills = bills.filter((s) => isLoanLike(s.bill) && !s.bill.loan)
+  const subsOnly = bills.filter((s) => s.bill.category === 'subscriptions' && !isLoanLike(s.bill))
+  const billsOnly = bills.filter((s) => s.bill.category !== 'subscriptions' && !isLoanLike(s.bill))
+  const [tab, setTab] = useState<(typeof MONEY_TABS)[number]['id']>('overview')
+  const [duesTab, setDuesTab] = useState<'bills' | 'subs' | 'loans'>('bills')
+  const duesAlert = bills.filter((s) => (s.overdue || s.soon) && s.bill.amount > 0 && !s.bill.parents).length + loans.filter((a) => loanProgress(a, data.txs).unpaid > 0).length
   const billRow = ({ bill: b, paid, daysLeft, overdue, soon, nextMonth }: (typeof bills)[number]) => (
               <div key={b.id} className="px-4 py-3">
               <div className="flex items-center gap-3">
@@ -238,6 +259,29 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
         ))}
       </div>
 
+      <div className="sticky top-[calc(env(safe-area-inset-top)+44px)] z-20 bg-[var(--page,#f2f2f7)] px-4 py-2 lg:top-0">
+        <div className="flex gap-0.5 rounded-full bg-black/[.06] p-1">
+          {MONEY_TABS.map((x) => (
+            <button
+              key={x.id}
+              onClick={() => {
+                haptic(5)
+                setTab(x.id)
+              }}
+              className={`relative flex-1 rounded-full px-1 py-1.5 text-[13px] font-semibold whitespace-nowrap ${tab === x.id ? 'text-[var(--label)]' : 'text-[var(--label-2)]'}`}
+            >
+              {tab === x.id && <motion.span layoutId="money-tab" className="absolute inset-0 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,.12)]" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+              <span className="relative">
+                {x.label}
+                {x.id === 'dues' && duesAlert > 0 && <span className="ml-1 inline-grid size-[18px] place-items-center rounded-full bg-[#ff3b30] text-[11px] text-white">{duesAlert}</span>}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === 'overview' && (
+        <>
       <Section title="Claude’s money check" footer="Claude reads names and amounts only, never account numbers. General budgeting guidance, not professional financial advice.">
         <AiCheck analysis={analysis} analyzing={analyzing} onAnalyze={onAnalyze} signedIn={signedIn} canRun={data.accounts.length > 0} onApply={(b) => actions.saveBudgets(Object.fromEntries(b.filter((x) => x.amount > 0).map((x) => [x.category, Math.round(x.amount)])))} />
       </Section>
@@ -304,6 +348,14 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                 </button>
               )
             })}
+            {data.accounts.filter((a) => a.kind === 'credit').map((a) => (
+              <div key={`bd-${a.id}`} className="px-4 pb-3">
+                <InstallmentBreakdown a={a} data={data} onAdd={() => setTxOpen({ kind: 'expense', account: a.id, category: 'shopping', note: '' })} />
+                <button onClick={() => onStatement(a)} className="mt-2 w-full rounded-[12px] bg-black/[.035] px-3 py-2.5 text-left text-[14px]">
+                  📄 <span className="font-semibold">{statements[a.id] ? `${a.name} statement` : `Upload ${a.name} statement (PDF)`}</span> <span className="text-[var(--label-2)]">· {readingStatement === a.id ? 'reading…' : statements[a.id] ? `due ${statements[a.id].due_date ? new Date(statements[a.id].due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—'} · ${peso(statements[a.id].total_due)}` : 'Claude breaks it down'}</span>
+                </button>
+              </div>
+            ))}
           </div>
         ) : (
           <div className="p-4">
@@ -317,58 +369,158 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
           </div>
         )}
       </Section>
+        </>
+      )}
 
+      {tab === 'dues' && (
+        <>
+      <Section title="Dues summary" footer="Bills, subscriptions and loans you pay yourself this month. Parents’ and others’ payments aren’t counted.">
+        <DuesSummary data={data} />
+      </Section>
+          <div className="mx-4 flex gap-1.5">
+            {([['bills', '🧾 Bills', billsOnly.length], ['subs', '🔁 Subs', subsOnly.length], ['loans', '🏷️ Loans', loans.length + loanBills.length]] as const).map(([id, label, n]) => (
+              <button key={id} onClick={() => setDuesTab(id)} className={`flex-1 rounded-[12px] px-2 py-2 text-[14px] font-semibold ${duesTab === id ? 'bg-[var(--label)] text-white' : 'bg-black/[.05]'}`}>
+                {label}
+                <span className="ml-1 opacity-60">{n}</span>
+              </button>
+            ))}
+          </div>
+
+          {duesTab === 'bills' && (
       <Section
-        title="Saving for"
+        title="Bills"
         action={
-          <button onClick={() => setGoalSheet({})} className="text-[17px] text-[#007aff]">
+          <button onClick={() => setBill({})} className="text-[17px] text-[#007aff]">
             Add
           </button>
         }
-        footer={data.goals.length ? 'Tap a goal to edit it. “+ Add” records money you set aside.' : undefined}
+        footer={billsOnly.length ? 'Tap a bill to set its amount, due day or how often it repeats.' : undefined}
       >
-        {data.goals.length ? (
+        {billsOnly.length || subsOnly.length ? (
           <div className="divide-y divide-black/[.06]">
-            {data.goals.map((g) => {
-              const pct = g.target ? Math.min(1, g.saved / g.target) : 0
-              const pace = goalPace(g)
-              const done = g.saved >= g.target
+            {billsOnly.map(billRow)}
+            {upcomingOccasional(data.bills).filter((x) => x.bill.category !== 'subscriptions').map(occRow)}
+            {!billsOnly.length && <p className="px-4 py-3 text-[15px] text-[var(--label-2)]">No bills this month.</p>}
+          </div>
+        ) : (
+          <div className="p-4">
+            <p className="text-[16px]">Add your bills in one tap: ANTECO (parents pay), PLDT + Netflix, Grocery, Spotify, YouTube Premium, Lysn Bubble and iCloud. Then just tap each one to put in the amount.</p>
+            <motion.button whileTap={{ scale: 0.97 }} onClick={() => actions.addManyBills(MY_BILLS)} className="mt-3 w-full rounded-[12px] py-3 text-[17px] font-semibold text-white" style={{ background: GREEN }}>
+              Add my bills & subscriptions
+            </motion.button>
+          </div>
+        )}
+      </Section>
+          )}
+          {duesTab === 'subs' && (
+      <Section
+        title="Subscriptions"
+        action={
+          <button onClick={() => setBill({ cat: 'subscriptions' })} className="text-[17px] text-[#007aff]">
+            Add
+          </button>
+        }
+        footer={subsOnly.length ? 'Tap a name under a shared subscription when they pay you.' : undefined}
+      >
+        {subsOnly.length || upcomingOccasional(data.bills).some((x) => x.bill.category === 'subscriptions') ? (
+          <div className="divide-y divide-black/[.06]">
+            {subsOnly.map(billRow)}
+            {upcomingOccasional(data.bills).filter((x) => x.bill.category === 'subscriptions').map(occRow)}
+          </div>
+        ) : (
+          <button onClick={() => setBill({ cat: 'subscriptions' })} className="w-full p-4 text-left text-[16px] text-[#007aff]">
+            + Add a subscription
+          </button>
+        )}
+      </Section>
+          )}
+          {duesTab === 'loans' && (
+      <Section
+        title="Loans"
+        action={
+          <button onClick={() => setAcct({ kind: 'loan' })} className="text-[17px] text-[#007aff]">
+            Add
+          </button>
+        }
+        footer={loans.length ? 'Tap a loan to edit it. “Pay” records this month’s payment from your main account.' : undefined}
+      >
+        {loanBills.length > 0 && (
+          <div className="divide-y divide-black/[.06] border-b border-black/[.06]">
+            {loanBills.map(billRow)}
+            <p className="px-4 py-2 text-[12px] text-[var(--label-2)]">Tap a loan above and choose “Move to Loans” to track months paid and what’s left.</p>
+          </div>
+        )}
+        {loans.length ? (
+          <div className="divide-y divide-black/[.06]">
+            {loans.map((a) => {
+              const lp = loanProgress(a, data.txs)
+              const done = lp.left <= 0
+              const pct = lp.term ? Math.min(1, lp.paid / lp.term) : 0
               return (
-                <div key={g.id} className="px-4 py-3.5">
+                <div key={a.id} className="px-4 py-3.5">
                   <div className="flex items-center gap-3">
-                    <button onClick={() => setGoalSheet({ g })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                      <span className="text-[26px]">{g.emoji}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[17px] leading-tight">{g.name}</span>
-                        <span className="text-[13px] text-[var(--label-2)] tabular-nums">
-                          {peso(g.saved)} of {peso(g.target)}
-                          {g.by ? ` · by ${new Date(g.by).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
-                        </span>
+                    <button onClick={() => setAcct({ a })} className="min-w-0 flex-1 text-left">
+                      <span className="block text-[17px] leading-tight">
+                        🏷️ {a.name}
+                        {a.owner && (
+                          <span className="ml-1.5 rounded-full bg-[#af52de]/12 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-[#8944ab]">
+                            {a.owner.toUpperCase()}’S · {a.payer === 'owner' ? `${a.owner.toUpperCase()} PAYS` : 'YOU PAY'}
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-[13px] text-[var(--label-2)] tabular-nums">
+                        {a.limit ? `${peso(Math.max(0, a.limit - Math.max(0, lp.left)))} available of ${peso(a.limit)} · ` : ''}
+                        {done ? (a.limit ? 'nothing owed' : 'Paid off 🎉') : `${peso(lp.left)} ${a.limit ? 'owed' : 'left'}${a.monthly ? ` · ${peso(a.monthly)}/mo` : ''}${a.dueDay ? ` · due ${dueLabel(a.dueDay, lp.paidThisMonth || (a.dueDay < new Date().getDate() && lp.unpaid === 0) ? 1 : 0)}` : ''}`}
                       </span>
                     </button>
-                    {!done && (
-                      <motion.button whileTap={{ scale: 0.94 }} onClick={() => setAddTo(g)} className="rounded-full px-3.5 py-1.5 text-[15px] font-semibold text-white" style={{ background: GREEN }}>
-                        + Add
+                    {!done && !lp.paidThisMonth && (
+                      <motion.button
+                        whileTap={{ scale: 0.94 }}
+                        onClick={() =>
+                          a.owner && a.payer === 'owner'
+                            ? actions.addTx({ kind: 'payment', amount: a.monthly ?? 0, account: '', to: a.id, category: 'loans', note: `${a.name} (paid by ${a.owner})`, at: Date.now(), covered: true })
+                            : data.accounts.some((x) => !isOwed(x.kind)) ? setTxOpen({ kind: 'payment', bill: { id: `loanbill-${a.id}`, name: a.name, amount: a.monthly ?? 0, dueDay: a.dueDay ?? 0, category: 'loans', loan: a.id }, amount: a.monthly, to: a.id, note: `${a.name} payment` }) : setAcct({})}
+                        className="rounded-full px-3.5 py-1.5 text-[15px] font-semibold text-white"
+                        style={{ background: a.owner && a.payer === 'owner' ? '#af52de' : BLUE }}
+                      >
+                        {a.owner && a.payer === 'owner' ? 'Paid' : 'Pay'}
                       </motion.button>
                     )}
+                    {!done && lp.paidThisMonth && <span className="text-[14px] font-semibold text-[#248a3d]">Paid ✓</span>}
                   </div>
-                  <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-black/[.06]">
-                    <motion.div className="h-full rounded-full" style={{ background: done ? '#ff9f0a' : GREEN }} initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} />
-                  </div>
-                  <p className="mt-1.5 text-[13px] text-[var(--label-2)]">
-                    {done ? 'Goal reached! 🎉' : pace.perWeek ? `${Math.round(pct * 100)}% · save about ${peso(pace.perWeek)} a week (each payday) to make it` : `${Math.round(pct * 100)}% · ${peso(pace.left)} to go`}
-                  </p>
+                  {lp.term > 0 && (
+                    <>
+                      <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-black/[.06]">
+                        <motion.div className="h-full rounded-full" style={{ background: done ? '#ff9f0a' : GREEN }} initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} />
+                      </div>
+                      <p className="mt-1.5 flex justify-between text-[13px]">
+                        <span className="text-[var(--label-2)] tabular-nums">
+                          {lp.paid}/{lp.term} months paid{lp.monthsLeft ? ` · ${lp.monthsLeft} to go` : ''}
+                        </span>
+                        {lp.unpaid > 0 && (
+                          <span className="font-semibold text-[#ff3b30]">
+                            {lp.unpaid} month{lp.unpaid > 1 ? 's' : ''} unpaid
+                          </span>
+                        )}
+                      </p>
+                    </>
+                  )}
+                  <InstallmentBreakdown a={a} data={data} onAdd={() => setTxOpen({ kind: 'expense', account: a.id, category: 'shopping', note: '' })} />
                 </div>
               )
             })}
           </div>
-        ) : (
-          <button onClick={() => setGoalSheet({})} className="w-full p-4 text-left text-[16px] text-[#007aff]">
-            + Add something you’re saving for
+        ) : loanBills.length ? null : (
+          <button onClick={() => setAcct({ kind: 'loan' })} className="w-full p-4 text-left text-[16px] text-[#007aff]">
+            + Add a loan
           </button>
         )}
       </Section>
+          )}
+        </>
+      )}
 
+      {tab === 'income' && (
       <Section
         title="Income this month"
         action={
@@ -426,133 +578,63 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
           </button>
         )}
       </Section>
+      )}
 
-      <Section title="Monthly dues" footer="Bills, subscriptions and loans you pay yourself this month. Parents’ and others’ payments aren’t counted.">
-        <DuesSummary data={data} />
-      </Section>
-
+      {tab === 'goals' && (
       <Section
-        title="Bills"
+        title="Saving for"
         action={
-          <button onClick={() => setBill({})} className="text-[17px] text-[#007aff]">
+          <button onClick={() => setGoalSheet({})} className="text-[17px] text-[#007aff]">
             Add
           </button>
         }
-        footer={billsOnly.length ? 'Tap a bill to set its amount, due day or how often it repeats.' : undefined}
+        footer={data.goals.length ? 'Tap a goal to edit it. “+ Add” records money you set aside.' : undefined}
       >
-        {billsOnly.length || subsOnly.length ? (
+        {data.goals.length ? (
           <div className="divide-y divide-black/[.06]">
-            {billsOnly.map(billRow)}
-            {upcomingOccasional(data.bills).filter((x) => x.bill.category !== 'subscriptions').map(occRow)}
-            {!billsOnly.length && <p className="px-4 py-3 text-[15px] text-[var(--label-2)]">No bills this month.</p>}
-          </div>
-        ) : (
-          <div className="p-4">
-            <p className="text-[16px]">Add your bills in one tap: ANTECO (parents pay), PLDT + Netflix, Grocery, Spotify, YouTube Premium, Lysn Bubble and iCloud. Then just tap each one to put in the amount.</p>
-            <motion.button whileTap={{ scale: 0.97 }} onClick={() => actions.addManyBills(MY_BILLS)} className="mt-3 w-full rounded-[12px] py-3 text-[17px] font-semibold text-white" style={{ background: GREEN }}>
-              Add my bills & subscriptions
-            </motion.button>
-          </div>
-        )}
-      </Section>
-
-      <Section
-        title="Subscriptions"
-        action={
-          <button onClick={() => setBill({ cat: 'subscriptions' })} className="text-[17px] text-[#007aff]">
-            Add
-          </button>
-        }
-        footer={subsOnly.length ? 'Tap a name under a shared subscription when they pay you.' : undefined}
-      >
-        {subsOnly.length || upcomingOccasional(data.bills).some((x) => x.bill.category === 'subscriptions') ? (
-          <div className="divide-y divide-black/[.06]">
-            {subsOnly.map(billRow)}
-            {upcomingOccasional(data.bills).filter((x) => x.bill.category === 'subscriptions').map(occRow)}
-          </div>
-        ) : (
-          <button onClick={() => setBill({ cat: 'subscriptions' })} className="w-full p-4 text-left text-[16px] text-[#007aff]">
-            + Add a subscription
-          </button>
-        )}
-      </Section>
-
-      <Section
-        title="Loans"
-        action={
-          <button onClick={() => setAcct({ kind: 'loan' })} className="text-[17px] text-[#007aff]">
-            Add
-          </button>
-        }
-        footer={loans.length ? 'Tap a loan to edit it. “Pay” records this month’s payment from your main account.' : undefined}
-      >
-        {loans.length ? (
-          <div className="divide-y divide-black/[.06]">
-            {loans.map((a) => {
-              const lp = loanProgress(a, data.txs)
-              const done = lp.left <= 0
-              const pct = lp.term ? Math.min(1, lp.paid / lp.term) : 0
+            {data.goals.map((g) => {
+              const pct = g.target ? Math.min(1, g.saved / g.target) : 0
+              const pace = goalPace(g)
+              const done = g.saved >= g.target
               return (
-                <div key={a.id} className="px-4 py-3.5">
+                <div key={g.id} className="px-4 py-3.5">
                   <div className="flex items-center gap-3">
-                    <button onClick={() => setAcct({ a })} className="min-w-0 flex-1 text-left">
-                      <span className="block text-[17px] leading-tight">
-                        🏷️ {a.name}
-                        {a.owner && (
-                          <span className="ml-1.5 rounded-full bg-[#af52de]/12 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-[#8944ab]">
-                            {a.owner.toUpperCase()}’S · {a.payer === 'owner' ? `${a.owner.toUpperCase()} PAYS` : 'YOU PAY'}
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-[13px] text-[var(--label-2)] tabular-nums">
-                        {a.limit ? `${peso(Math.max(0, a.limit - Math.max(0, lp.left)))} available of ${peso(a.limit)} · ` : ''}
-                        {done ? (a.limit ? 'nothing owed' : 'Paid off 🎉') : `${peso(lp.left)} ${a.limit ? 'owed' : 'left'}${a.monthly ? ` · ${peso(a.monthly)}/mo` : ''}${a.dueDay ? ` · due ${dueLabel(a.dueDay, lp.paidThisMonth || (a.dueDay < new Date().getDate() && lp.unpaid === 0) ? 1 : 0)}` : ''}`}
+                    <button onClick={() => setGoalSheet({ g })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                      <span className="text-[26px]">{g.emoji}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[17px] leading-tight">{g.name}</span>
+                        <span className="text-[13px] text-[var(--label-2)] tabular-nums">
+                          {peso(g.saved)} of {peso(g.target)}
+                          {g.by ? ` · by ${new Date(g.by).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
+                        </span>
                       </span>
                     </button>
-                    {!done && !lp.paidThisMonth && (
-                      <motion.button
-                        whileTap={{ scale: 0.94 }}
-                        onClick={() =>
-                          a.owner && a.payer === 'owner'
-                            ? actions.addTx({ kind: 'payment', amount: a.monthly ?? 0, account: '', to: a.id, category: 'loans', note: `${a.name} (paid by ${a.owner})`, at: Date.now(), covered: true })
-                            : data.accounts.some((x) => !isOwed(x.kind)) ? setTxOpen({ kind: 'payment', bill: { id: `loanbill-${a.id}`, name: a.name, amount: a.monthly ?? 0, dueDay: a.dueDay ?? 0, category: 'loans', loan: a.id }, amount: a.monthly, to: a.id, note: `${a.name} payment` }) : setAcct({})}
-                        className="rounded-full px-3.5 py-1.5 text-[15px] font-semibold text-white"
-                        style={{ background: a.owner && a.payer === 'owner' ? '#af52de' : BLUE }}
-                      >
-                        {a.owner && a.payer === 'owner' ? 'Paid' : 'Pay'}
+                    {!done && (
+                      <motion.button whileTap={{ scale: 0.94 }} onClick={() => setAddTo(g)} className="rounded-full px-3.5 py-1.5 text-[15px] font-semibold text-white" style={{ background: GREEN }}>
+                        + Add
                       </motion.button>
                     )}
-                    {!done && lp.paidThisMonth && <span className="text-[14px] font-semibold text-[#248a3d]">Paid ✓</span>}
                   </div>
-                  {lp.term > 0 && (
-                    <>
-                      <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-black/[.06]">
-                        <motion.div className="h-full rounded-full" style={{ background: done ? '#ff9f0a' : GREEN }} initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} />
-                      </div>
-                      <p className="mt-1.5 flex justify-between text-[13px]">
-                        <span className="text-[var(--label-2)] tabular-nums">
-                          {lp.paid}/{lp.term} months paid{lp.monthsLeft ? ` · ${lp.monthsLeft} to go` : ''}
-                        </span>
-                        {lp.unpaid > 0 && (
-                          <span className="font-semibold text-[#ff3b30]">
-                            {lp.unpaid} month{lp.unpaid > 1 ? 's' : ''} unpaid
-                          </span>
-                        )}
-                      </p>
-                    </>
-                  )}
+                  <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-black/[.06]">
+                    <motion.div className="h-full rounded-full" style={{ background: done ? '#ff9f0a' : GREEN }} initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} />
+                  </div>
+                  <p className="mt-1.5 text-[13px] text-[var(--label-2)]">
+                    {done ? 'Goal reached! 🎉' : pace.perWeek ? `${Math.round(pct * 100)}% · save about ${peso(pace.perWeek)} a week (each payday) to make it` : `${Math.round(pct * 100)}% · ${peso(pace.left)} to go`}
+                  </p>
                 </div>
               )
             })}
           </div>
         ) : (
-          <button onClick={() => setAcct({ kind: 'loan' })} className="w-full p-4 text-left text-[16px] text-[#007aff]">
-            + Add a loan
+          <button onClick={() => setGoalSheet({})} className="w-full p-4 text-left text-[16px] text-[#007aff]">
+            + Add something you’re saving for
           </button>
         )}
       </Section>
+      )}
 
-
+      {tab === 'spending' && (
+        <>
       <Section
         title={`${monthName} spending`}
         action={
@@ -633,10 +715,41 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
           <span className="text-[14px] text-[var(--label-2)]">How to set it up</span>
         </button>
       </Section>
+        </>
+      )}
 
+      <input
+        ref={fileRef}
+        type="file"
+        accept="application/pdf"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          if (f && pickFor) {
+            onReadStatement(f, pickFor)
+            setStmtFor(pickFor)
+          }
+          e.target.value = ''
+        }}
+      />
+      <StatementSheet
+        a={stmtFor}
+        s={stmtFor ? statements[stmtFor.id] : undefined}
+        reading={!!stmtFor && readingStatement === stmtFor.id}
+        data={data}
+        onClose={() => setStmtFor(null)}
+        onNew={() => {
+          if (!stmtFor) return
+          setPickFor(stmtFor)
+          fileRef.current?.click()
+        }}
+        onImport={(lines, upd) => {
+          if (stmtFor && statements[stmtFor.id]) onImportStatement(stmtFor, lines, upd, statements[stmtFor.id])
+        }}
+      />
       <TxSheet open={!!txOpen} init={txOpen} data={data} onClose={() => setTxOpen(null)} onSave={(t) => { actions.addTx(t); setTxOpen(null) }} />
       <AccountSheet open={!!acct} a={acct?.a} presetKind={acct?.kind} onClose={() => setAcct(null)} onSave={(a) => { actions.saveAccount(a, acct?.a?.id); setAcct(null) }} onDelete={acct?.a ? () => { actions.deleteAccount(acct.a!.id); setAcct(null) } : undefined} />
-      <BillSheet open={!!bill} b={bill?.b} presetCat={bill?.cat} onClose={() => setBill(null)} onSave={(b) => { actions.saveBill(b, bill?.b?.id); setBill(null) }} onDelete={bill?.b ? () => { actions.deleteBill(bill.b!.id); setBill(null) } : undefined} />
+      <BillSheet onConvert={bill?.b && isLoanLike(bill.b) ? () => { const b = bill.b!; actions.saveAccount({ name: b.name, kind: 'loan', color: '#ee4d2d', opening: 0, monthly: b.amount || undefined, dueDay: b.dueDay || undefined }); actions.deleteBill(b.id); setBill(null); setTab('dues'); setDuesTab('loans') } : undefined} open={!!bill} b={bill?.b} presetCat={bill?.cat} onClose={() => setBill(null)} onSave={(b) => { actions.saveBill(b, bill?.b?.id); setBill(null) }} onDelete={bill?.b ? () => { actions.deleteBill(bill.b!.id); setBill(null) } : undefined} />
       <IncomeSheet open={!!incomeSheet} b={incomeSheet?.b} accounts={data.accounts} onClose={() => setIncomeSheet(null)} onSave={(b) => { actions.saveBill(b, incomeSheet?.b?.id); setIncomeSheet(null) }} onDelete={incomeSheet?.b ? () => { actions.deleteBill(incomeSheet.b!.id); setIncomeSheet(null) } : undefined} />
       <GoalSheet open={!!goalSheet} g={goalSheet?.g} onClose={() => setGoalSheet(null)} onSave={(g) => { actions.saveGoal(g, goalSheet?.g?.id); setGoalSheet(null) }} onDelete={goalSheet?.g ? () => { actions.deleteGoal(goalSheet.g!.id); setGoalSheet(null) } : undefined} />
       <AddToGoalSheet g={addTo} onClose={() => setAddTo(null)} onSave={(amt) => { if (addTo) actions.saveGoal({ ...addTo, saved: Math.round((addTo.saved + amt) * 100) / 100 }, addTo.id); setAddTo(null) }} />
@@ -645,48 +758,239 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
   )
 }
 
+function StatementSheet({ a, s, reading, data, onClose, onNew, onImport }: { a: Account | null; s?: StatementReading; reading: boolean; data: MoneyData; onClose: () => void; onNew: () => void; onImport: (lines: StatementTx[], updateCard: boolean) => void }) {
+  const [pick, setPick] = useState<Record<number, boolean>>({})
+  const [upd, setUpd] = useState(true)
+  useEffect(() => {
+    if (s && a) setPick(Object.fromEntries(s.transactions.map((l, i) => [i, !alreadyLogged(l, a.id, data.txs)])))
+  }, [s, a]) // eslint-disable-line react-hooks/exhaustive-deps
+  const fmtD = (d: string) => (d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—')
+  const byCat: Record<string, number> = {}
+  for (const l of s?.transactions ?? []) if (l.type === 'purchase' || l.type === 'installment') byCat[l.category] = (byCat[l.category] ?? 0) + l.amount
+  const catTotal = Object.values(byCat).reduce((x, y) => x + y, 0)
+  const chosen = s ? s.transactions.filter((_, i) => pick[i]) : []
+  return (
+    <BottomSheet open={!!a} onOpenChange={(o) => !o && onClose()} snapPoints={[0.94]} className="ios-sheet lg:max-w-[560px]" title={a ? `${a.name} statement` : ''} description="Read by Claude. The PDF isn’t saved, only the breakdown.">
+      <div className="space-y-4 pb-10">
+        {reading ? (
+          <div className="flex items-center gap-3 py-8">
+            <span className="size-6 animate-spin rounded-full border-2 border-[#34c759] border-t-transparent" />
+            <span className="text-[16px]">Claude is reading your statement… this takes about 30 seconds.</span>
+          </div>
+        ) : !s ? (
+          <p className="py-6 text-[15px] text-[var(--label-2)]">No statement yet.</p>
+        ) : !s.readable ? (
+          <div className="space-y-3 py-4">
+            <p className="text-[16px]">That didn’t look like a statement Claude could read.</p>
+            <button onClick={onNew} className="text-[16px] font-semibold text-[#007aff]">Try another PDF</button>
+          </div>
+        ) : (
+          <>
+            <div className="rounded-[18px] p-4 text-white" style={{ background: 'linear-gradient(135deg,#ff6a00,#c2410c)' }}>
+              <p className="text-[13px] opacity-85">Total due {s.due_date ? `by ${fmtD(s.due_date)}` : ''}</p>
+              <p className="text-[32px] leading-tight font-bold tabular-nums">{peso(s.total_due)}</p>
+              <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[13px]">
+                <span><span className="opacity-80">Minimum due</span><br /><b className="tabular-nums">{peso(s.minimum_due)}</b></span>
+                <span><span className="opacity-80">New charges</span><br /><b className="tabular-nums">{peso(s.new_charges)}</b></span>
+                {s.credit_limit > 0 && <span><span className="opacity-80">Credit limit</span><br /><b className="tabular-nums">{peso(s.credit_limit)}</b></span>}
+                {s.cashback > 0 && <span><span className="opacity-80">Cashback</span><br /><b className="tabular-nums">{peso(s.cashback)}</b></span>}
+                {s.fees_interest > 0 && <span><span className="opacity-80">Fees & interest</span><br /><b className="tabular-nums">{peso(s.fees_interest)}</b></span>}
+                <span><span className="opacity-80">Statement date</span><br /><b>{fmtD(s.statement_date)}</b></span>
+              </div>
+            </div>
+            <p className="text-[15px] leading-snug">{s.summary}</p>
+            {catTotal > 0 && (
+              <div className="rounded-[14px] bg-black/[.035] p-3.5">
+                <p className="mb-2 text-[13px] font-semibold text-[var(--label-2)] uppercase">Where it went</p>
+                <div className="space-y-2">
+                  {Object.entries(byCat).sort((x, y) => y[1] - x[1]).map(([c, v]) => (
+                    <div key={c}>
+                      <div className="flex justify-between text-[14px]">
+                        <span>{catOf(c).emoji} {catOf(c).label}</span>
+                        <span className="tabular-nums">{peso(v)} <span className="text-[var(--label-2)]">· {Math.round((v / catTotal) * 100)}%</span></span>
+                      </div>
+                      <div className="mt-1 h-2 overflow-hidden rounded-full bg-black/[.06]">
+                        <div className="h-full rounded-full bg-[#ff6a00]" style={{ width: `${(v / catTotal) * 100}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {(s.insights.length > 0 || s.tips.length > 0) && (
+              <ul className="space-y-1.5">
+                {s.insights.map((x) => <li key={x} className="text-[14px] leading-snug">💡 {x}</li>)}
+                {s.tips.map((x) => <li key={x} className="text-[14px] leading-snug">✅ {x}</li>)}
+              </ul>
+            )}
+            <div>
+              <p className="mb-1 text-[13px] font-semibold text-[var(--label-2)] uppercase">Transactions · tick the ones to add</p>
+              <div className="divide-y divide-black/[.06] rounded-[14px] bg-black/[.03]">
+                {s.transactions.map((l, i) => {
+                  const logged = a ? alreadyLogged(l, a.id, data.txs) : false
+                  const credit = l.type === 'payment' || l.type === 'refund' || l.type === 'cashback'
+                  return (
+                    <label key={i} className="flex items-center gap-2.5 px-3 py-2">
+                      <input type="checkbox" checked={!!pick[i]} onChange={(e) => setPick({ ...pick, [i]: e.target.checked })} className="size-5 accent-[#34c759]" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[14px]">{l.description}</span>
+                        <span className="text-[12px] text-[var(--label-2)]">
+                          {fmtD(l.date)} · {credit ? l.type : catOf(l.category).label}
+                          {l.installment_total > 1 ? ` · ${l.installment_current}/${l.installment_total}` : ''}
+                          {logged ? ' · already in app' : ''}
+                        </span>
+                      </span>
+                      <span className="text-[14px] font-semibold tabular-nums" style={{ color: credit ? GREEN : 'var(--label)' }}>{credit ? '+' : ''}{peso(l.amount)}</span>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+            <label className="flex items-center justify-between rounded-[12px] bg-black/[.04] px-3.5 py-3">
+              <span className="text-[15px]">Update card’s due day{s.credit_limit ? ' and limit' : ''} from this statement</span>
+              <input type="checkbox" checked={upd} onChange={(e) => setUpd(e.target.checked)} className="size-6 accent-[#34c759]" />
+            </label>
+            <motion.button whileTap={{ scale: 0.97 }} onClick={() => { onImport(chosen, upd); onClose() }} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white" style={{ background: GREEN }}>
+              {chosen.length ? `Add ${chosen.length} to the app` : upd ? 'Update card' : 'Done'}
+            </motion.button>
+            <button onClick={onNew} className="w-full py-1 text-[15px] text-[#007aff]">Upload a newer statement</button>
+          </>
+        )}
+      </div>
+    </BottomSheet>
+  )
+}
+
+function InstallmentBreakdown({ a, data, onAdd }: { a: Account; data: MoneyData; onAdd: () => void }) {
+  const [open, setOpen] = useState(false)
+  const plan = installmentPlan(a, data.txs)
+  const payLater = a.kind === 'credit' || !!a.limit || /paylater/i.test(a.name)
+  if (!payLater) return null
+  const active = plan.items.filter((i) => i.active)
+  const fmtM = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', year: d.getFullYear() !== new Date().getFullYear() ? '2-digit' : undefined })
+  return (
+    <div className="mt-2.5 rounded-[12px] bg-black/[.035]">
+      <button onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between px-3 py-2.5 text-left">
+        <span className="text-[14px]">
+          <span className="font-semibold">Breakdown</span>{' '}
+          <span className="text-[var(--label-2)]">
+            · {active.length} active · {peso(plan.thisMonth)}/mo · {peso(plan.remaining)} to go
+          </span>
+        </span>
+        <ChevronDown className={`size-4 text-[var(--label-2)] transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="border-t border-black/[.06] px-3 pt-1 pb-2.5">
+          {plan.items.length === 0 && <p className="py-2 text-[13px] text-[var(--label-2)]">No purchases yet. Log each purchase on it with how many months you’re paying it over (straight or installment).</p>}
+          {plan.items.map((i) => (
+            <div key={i.tx.id} className={`flex items-center gap-2 py-2 ${i.active ? '' : 'opacity-50'}`}>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px]">{i.tx.note || catOf(i.tx.category).label}</span>
+                <span className="text-[12px] text-[var(--label-2)] tabular-nums">
+                  {peso(i.tx.amount)} · {i.n > 1 ? `${i.done}/${i.n} paid · ends ${fmtM(i.end)}` : i.active ? `due ${fmtM(i.end)}` : 'paid'}
+                </span>
+              </span>
+              <span className="text-[14px] font-semibold tabular-nums">{i.active ? `${peso(i.monthly)}/mo` : 'Done ✓'}</span>
+            </div>
+          ))}
+          <button onClick={onAdd} className="mt-1 text-[14px] font-semibold text-[#007aff]">
+            + Add a purchase
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function DuesSummary({ data }: { data: MoneyData }) {
+  const [period, setPeriod] = useState<'month' | 'year'>('month')
   const now = new Date()
-  const items = billStatus(data.bills, data.txs, now, data.accounts).filter((s) => !s.nextMonth && !s.bill.parents && s.bill.amount > 0)
   const ownerPays = new Set(data.accounts.filter((a) => a.owner && a.payer === 'owner').map((a) => a.id))
-  const mine = items.filter((s) => !(s.bill.loan && ownerPays.has(s.bill.loan)))
-  const group = (f: (s: (typeof mine)[number]) => boolean) => mine.filter(f).reduce((x, s) => x + s.bill.amount, 0)
-  const subs = group((s) => s.bill.category === 'subscriptions')
-  const loans = group((s) => s.bill.id.startsWith('loanbill-'))
-  const billsT = group((s) => s.bill.category !== 'subscriptions' && !s.bill.id.startsWith('loanbill-'))
-  const total = subs + loans + billsT
-  const paid = mine.filter((s) => s.paid).reduce((x, s) => x + s.bill.amount, 0)
-  const shares = data.bills.reduce((x, b) => x + (b.share ?? []).reduce((y, p) => y + p.amount, 0), 0)
-  const next = mine.filter((s) => !s.paid && s.bill.dueDay).sort((a, b) => a.daysLeft - b.daysLeft)[0]
-  if (!total) return <p className="p-4 text-[15px] text-[var(--label-2)]">Put amounts on your bills, subscriptions and loans to see your monthly total here.</p>
+  const items = billStatus(data.bills, data.txs, now, data.accounts).filter((s) => !s.nextMonth && !s.bill.parents && s.bill.amount > 0 && !(s.bill.loan && ownerPays.has(s.bill.loan)))
+  const isLoan = (b: Bill) => b.id.startsWith('loanbill-') || b.category === 'loans' || /loan|paylater/i.test(b.name)
+  const isSub = (b: Bill) => b.category === 'subscriptions' && !isLoan(b)
+
+  // This year: every own bill, subscription and loan payment from January to December.
+  const y = now.getFullYear()
+  const yearItems: { b: Bill; amount: number }[] = []
+  for (const b of data.bills) {
+    if (b.kind === 'income' || b.parents || !b.amount) continue
+    const n = b.repeat === 'yearly' ? 1 : b.repeat === 'once' ? (b.dueYear === y ? 1 : 0) : 12
+    if (n) yearItems.push({ b, amount: b.amount * n })
+  }
+  for (const a of data.accounts) {
+    if (a.kind !== 'loan' || !a.monthly || ownerPays.has(a.id)) continue
+    const lp = loanProgress(a, data.txs, now)
+    const paidThisYear = data.txs.filter((t) => t.to === a.id && t.kind === 'payment' && new Date(t.at).getFullYear() === y).length
+    const monthsLeftInYear = 12 - now.getMonth() - (lp.paidThisMonth ? 1 : 0)
+    const n = paidThisYear + Math.min(lp.monthsLeft || monthsLeftInYear, monthsLeftInYear)
+    yearItems.push({ b: { id: `loanbill-${a.id}`, name: a.name, amount: a.monthly, dueDay: a.dueDay ?? 0, category: 'loans', loan: a.id }, amount: a.monthly * n })
+  }
+  const yearPaid = data.txs
+    .filter((t) => new Date(t.at).getFullYear() === y && !t.covered && t.bill && (t.bill.startsWith('loanbill-') || data.bills.some((b) => b.id === t.bill && !b.parents && b.kind !== 'income')))
+    .reduce((s, t) => s + t.amount, 0)
+
+  const month = {
+    bills: items.filter((s) => !isLoan(s.bill) && !isSub(s.bill)).reduce((x, s) => x + s.bill.amount, 0),
+    subs: items.filter((s) => isSub(s.bill)).reduce((x, s) => x + s.bill.amount, 0),
+    loans: items.filter((s) => isLoan(s.bill)).reduce((x, s) => x + s.bill.amount, 0),
+    paid: items.filter((s) => s.paid).reduce((x, s) => x + s.bill.amount, 0),
+  }
+  const year = {
+    bills: yearItems.filter((x) => !isLoan(x.b) && !isSub(x.b)).reduce((s, x) => s + x.amount, 0),
+    subs: yearItems.filter((x) => isSub(x.b)).reduce((s, x) => s + x.amount, 0),
+    loans: yearItems.filter((x) => isLoan(x.b)).reduce((s, x) => s + x.amount, 0),
+    paid: yearPaid,
+  }
+  const v = period === 'month' ? month : year
+  const total = v.bills + v.subs + v.loans
+  const shares = data.bills.reduce((x, b) => x + (b.share ?? []).reduce((yy, p) => yy + p.amount, 0), 0) * (period === 'year' ? 12 : 1)
+  const next = items.filter((s) => !s.paid && s.bill.dueDay).sort((a, b) => a.daysLeft - b.daysLeft)[0]
+  const switcher = (
+    <div className="flex rounded-full bg-black/[.05] p-0.5 text-[13px] font-semibold">
+      {(['month', 'year'] as const).map((p) => (
+        <button key={p} onClick={() => setPeriod(p)} className={`rounded-full px-3 py-1 ${period === p ? 'bg-white shadow-[0_1px_2px_rgba(0,0,0,.12)]' : 'text-[var(--label-2)]'}`}>
+          {p === 'month' ? 'This month' : 'This year'}
+        </button>
+      ))}
+    </div>
+  )
+  if (!total)
+    return (
+      <div className="p-4">
+        {switcher}
+        <p className="mt-3 text-[15px] text-[var(--label-2)]">Put amounts on your bills, subscriptions and loans to see your total here.</p>
+      </div>
+    )
   return (
     <div className="p-4">
-      <div className="flex items-baseline justify-between">
-        <span className="text-[15px] text-[var(--label-2)]">This month</span>
+      <div className="flex items-center justify-between gap-2">
+        {switcher}
         <span className="text-[24px] font-bold tabular-nums">{peso(total)}</span>
       </div>
-      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-black/[.06]">
-        <motion.div className="h-full rounded-full" style={{ background: GREEN }} initial={{ width: 0 }} animate={{ width: `${Math.min(1, paid / total) * 100}%` }} />
+      <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-black/[.06]">
+        <motion.div className="h-full rounded-full" style={{ background: GREEN }} initial={{ width: 0 }} animate={{ width: `${Math.min(1, v.paid / total) * 100}%` }} />
       </div>
       <p className="mt-1 text-[13px] text-[var(--label-2)] tabular-nums">
-        {peso(paid)} paid · {peso(total - paid)} left
+        {peso(Math.min(v.paid, total))} paid · {peso(Math.max(0, total - v.paid))} left {period === 'year' ? `in ${y}` : `in ${now.toLocaleDateString('en-US', { month: 'long' })}`}
       </p>
       <div className="mt-3 grid grid-cols-3 gap-2 text-center">
         {[
-          ['🧾', 'Bills', billsT],
-          ['🔁', 'Subscriptions', subs],
-          ['🏷️', 'Loans', loans],
-        ].map(([e, l, v]) => (
+          ['🧾', 'Bills', v.bills],
+          ['🔁', 'Subscriptions', v.subs],
+          ['🏷️', 'Loans', v.loans],
+        ].map(([e, l, val]) => (
           <div key={l as string} className="rounded-[12px] bg-black/[.04] px-1 py-2">
             <p className="text-[12px] text-[var(--label-2)]">
               {e} {l}
             </p>
-            <p className="text-[16px] font-semibold tabular-nums">{peso(v as number)}</p>
+            <p className="text-[16px] font-semibold tabular-nums">{peso(val as number)}</p>
           </div>
         ))}
       </div>
-      {shares > 0 && <p className="mt-2 text-[13px] text-[var(--label-2)]">🤝 Friends chip in {peso(shares)} for shared subscriptions.</p>}
-      {next && (
+      {shares > 0 && <p className="mt-2 text-[13px] text-[var(--label-2)]">🤝 Friends chip in {peso(shares)} {period === 'year' ? 'a year' : 'a month'} for shared subscriptions.</p>}
+      {period === 'year' && <p className="mt-2 text-[13px] text-[var(--label-2)]">Monthly bills ×12, yearly bills once, and loan payments for the months left this year.</p>}
+      {period === 'month' && next && (
         <p className="mt-2 text-[14px]">
           Next up: <span className="font-semibold">{next.bill.name.replace(' · to pay', '')}</span> · {peso(next.bill.amount)} · {next.daysLeft <= 0 ? (next.daysLeft === 0 ? 'today' : 'overdue') : `in ${next.daysLeft} day${next.daysLeft === 1 ? '' : 's'}`}
         </p>
@@ -805,6 +1109,14 @@ function AiCheck({ analysis: a, analyzing, onAnalyze, signedIn, canRun, onApply 
 }
 
 /** "Dec 28" for this month's due day (or a later month), clamped to the month's last day. */
+const MONEY_TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'dues', label: 'Dues' },
+  { id: 'income', label: 'Income' },
+  { id: 'goals', label: 'Goals' },
+  { id: 'spending', label: 'Spending' },
+] as const
+
 const dueLabel = (day: number, monthsAhead = 0) => {
   const now = new Date()
   const last = new Date(now.getFullYear(), now.getMonth() + monthsAhead + 1, 0).getDate()
@@ -846,6 +1158,7 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
   const [category, setCategory] = useState('food')
   const [note, setNote] = useState('')
   const [when, setWhen] = useState(toLocalInput(Date.now()))
+  const [months, setMonths] = useState(1)
   useEffect(() => {
     if (!open || !init) return
     const k = init.kind
@@ -856,6 +1169,7 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
     setCategory(init.category ?? init.bill?.category ?? (k === 'income' ? 'salary' : 'food'))
     setNote(init.note ?? init.bill?.name ?? '')
     setWhen(toLocalInput(Date.now()))
+    setMonths(1)
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const n = parseFloat(amount.replace(/,/g, ''))
   const valid = n > 0 && account && ((kind !== 'transfer' && kind !== 'payment') || (to && to !== account))
@@ -893,6 +1207,12 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
             <Chips value={to} onChange={setTo} options={opts.filter((o) => o.v !== account && (kind !== 'payment' || isOwed(data.accounts.find((a) => a.id === o.v)?.kind ?? 'cash')))} />
           </Field>
         )}
+        {kind === 'expense' && ['loan', 'credit'].includes(data.accounts.find((a) => a.id === account)?.kind ?? '') && (
+          <Field label="Pay in">
+            <Chips value={String(months)} onChange={(v) => setMonths(Number(v))} options={[1, 2, 3, 6, 12].map((m) => ({ v: String(m), label: m === 1 ? 'Straight (full)' : `${m} months` }))} />
+            {months > 1 && n > 0 && <p className="mt-1.5 text-[14px] font-semibold text-[#c45f00]">{peso(Math.round((n / months) * 100) / 100)} a month for {months} months (fees not included)</p>}
+          </Field>
+        )}
         {(kind === 'expense' || kind === 'income') && (
           <Field label="Category">
             <Chips value={category} onChange={setCategory} options={cats.map((c) => ({ v: c.id, label: `${c.emoji} ${c.label}` }))} />
@@ -909,7 +1229,7 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
           disabled={!valid}
           onClick={() => {
             haptic()
-            onSave({ kind, amount: Math.round(n * 100) / 100, account, to: kind === 'transfer' || kind === 'payment' ? to : undefined, category: kind === 'transfer' || kind === 'payment' ? 'other' : category, note: note.trim(), at: new Date(when).getTime() || Date.now(), bill: init?.billKey ?? init?.bill?.id })
+            onSave({ kind, amount: Math.round(n * 100) / 100, account, to: kind === 'transfer' || kind === 'payment' ? to : undefined, category: kind === 'transfer' || kind === 'payment' ? 'other' : category, note: note.trim(), at: new Date(when).getTime() || Date.now(), bill: init?.billKey ?? init?.bill?.id, installments: kind === 'expense' && months > 1 ? months : undefined })
           }}
           className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40"
           style={{ background: GREEN }}
@@ -1108,7 +1428,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
   )
 }
 
-function BillSheet({ open, b, presetCat, onClose, onSave, onDelete }: { open: boolean; b?: Bill; presetCat?: string; onClose: () => void; onSave: (b: Omit<Bill, 'id'>) => void; onDelete?: () => void }) {
+function BillSheet({ open, b, presetCat, onClose, onSave, onDelete, onConvert }: { onConvert?: () => void; open: boolean; b?: Bill; presetCat?: string; onClose: () => void; onSave: (b: Omit<Bill, 'id'>) => void; onDelete?: () => void }) {
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
   const [due, setDue] = useState('15')
@@ -1209,6 +1529,11 @@ function BillSheet({ open, b, presetCat, onClose, onSave, onDelete }: { open: bo
         <motion.button whileTap={{ scale: 0.97 }} disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), amount: parseFloat(amount) || 0, ...(repeat === 'once' && onceDate ? { dueDay: Number(onceDate.slice(8)), dueMonth: Number(onceDate.slice(5, 7)) - 1, dueYear: Number(onceDate.slice(0, 4)) } : { dueDay: dueN, dueMonth: repeat === 'yearly' ? dueMonth : undefined }), repeat, category, parents, share: share.filter((p) => p.name.trim() && parseFloat(p.amount) > 0).map((p) => ({ name: p.name.trim(), amount: parseFloat(p.amount) })) })} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
           Save bill
         </motion.button>
+        {onConvert && (
+          <button onClick={onConvert} className="w-full rounded-[12px] bg-black/[.05] py-3 text-[16px] font-semibold text-[#007aff]">
+            🏷️ Move to Loans
+          </button>
+        )}
         {onDelete && (
           <button onClick={onDelete} className="w-full py-2 text-[16px] text-[#ff3b30]">
             Delete bill

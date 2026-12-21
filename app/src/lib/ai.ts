@@ -118,6 +118,7 @@ export function aiErrorMessage(err: unknown): string {
       case 'no-key': case 'bad-key': return 'Claude isn’t set up on the server yet.'
       case 'not-deployed': return 'Face scan isn’t switched on on the server yet.'
       case 'refused': return 'Claude couldn’t read this one. Try another photo.'
+      case 'pdf': return 'Couldn’t open that PDF. If it has a password, open it and save a copy without one, then upload that.'
       default: return 'Claude could not read this photo right now.'
     }
   }
@@ -167,4 +168,20 @@ export async function analyzeMoney(summary: string): Promise<import('./money').M
     throw new ReadError(code)
   }
   return out as import('./money').MoneyAnalysis
+}
+
+/** Sends a statement PDF to be read and broken down (signed in only). The PDF isn't stored. */
+export async function readStatement(pdf: Blob, card: string): Promise<import('./money').StatementReading> {
+  if (!supabase) throw new ReadError('signed-out')
+  const data = await blobToBase64(pdf)
+  const { data: out, error } = await supabase.functions.invoke('read-statement', { body: { pdf: data, card } })
+  if (error) {
+    let code = 'claude'
+    const res = (error as { context?: Response }).context
+    if (res && typeof res.json === 'function') code = (await res.json().catch(() => ({})))?.error ?? code
+    else if (error.name === 'FunctionsFetchError') code = 'offline'
+    if (res && res.status === 404) code = 'not-deployed'
+    throw new ReadError(code)
+  }
+  return out as import('./money').StatementReading
 }
