@@ -27,6 +27,7 @@ import {
   dueFor,
   type LoanPart,
   installmentPlan,
+  firstUnpaidMonth,
   alreadyLogged,
   type StatementReading,
   type StatementTx,
@@ -549,7 +550,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                   {a.parts?.length ? (
                     <LoanParts a={a} txs={data.txs} onPay={(pt) => { const bill = { id: partBillId(a, pt), name: `${a.name} · ${pt.name}`, amount: dueFor(pt, monthKey(new Date()), pt.monthly), dueDay: pt.dueDay, category: 'loans', loan: a.id }; if (a.owner && a.payer === 'owner') actions.addTx({ kind: 'payment', amount: bill.amount, account: '', to: a.id, category: 'loans', note: `${bill.name} (paid by ${a.owner})`, at: Date.now(), covered: true, bill: bill.id }); else setTxOpen({ kind: 'payment', bill, amount: bill.amount, to: a.id, note: `${bill.name} payment` }) }} onLogMonth={(pt, m, amt) => actions.saveAccount({ ...a, parts: a.parts!.map((x) => (x.id === pt.id ? { ...x, months: setMonth(x.months, m, amt) } : x)) }, a.id)} />
                   ) : (
-                    !done && <MonthAmount label="This month" months={a.months} until={a.endMonth} usual={installmentPlan(a, data.txs).thisMonth || a.monthly || 0} onLog={(m, amt) => actions.saveAccount({ ...a, months: setMonth(a.months, m, amt) }, a.id)} />
+                    !done && <MonthAmount from={firstUnpaidMonth(a, data.txs)} months={a.months} until={a.endMonth} usual={installmentPlan(a, data.txs).thisMonth || a.monthly || 0} onLog={(m, amt) => actions.saveAccount({ ...a, months: setMonth(a.months, m, amt) }, a.id)} />
                   )}
                   {!a.parts?.length && lp.term > 0 && (
                     <>
@@ -933,6 +934,8 @@ function InstallmentBreakdown({ a, data, onAdd }: { a: Account; data: MoneyData;
   const plan = installmentPlan(a, data.txs)
   const payLater = a.kind === 'credit' || !!a.limit || /paylater/i.test(a.name)
   if (!payLater) return null
+  // Loans set up month by month (start month, months to pay or monthly amounts) don't use the purchase breakdown.
+  if (!plan.items.length && (a.term || a.endMonth || a.startMonth || Object.keys(a.months ?? {}).length)) return null
   const active = plan.items.filter((i) => i.active)
   const fmtM = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', year: d.getFullYear() !== new Date().getFullYear() ? '2-digit' : undefined })
   return (
@@ -2086,17 +2089,19 @@ function setMonth(months: Record<string, number> | undefined, m: string, amt: nu
 }
 
 /** This month's amount, plus a month-by-month schedule for loans like SPayLater where each month is different. */
-function MonthAmount({ label, months, usual, until, onLog }: { label: string; months?: Record<string, number>; usual: number; until?: string; onLog: (month: string, amount: number | null) => void }) {
+function MonthAmount({ from, months, usual, until, onLog }: { from: string; months?: Record<string, number>; usual: number; until?: string; onLog: (month: string, amount: number | null) => void }) {
   const now = monthKey(new Date())
   const [open, setOpen] = useState(false)
-  const cur = months?.[now] ?? usual
+  const short = (k: string) => monthName(k).split(' ')[0].slice(0, 3)
+  const label = from === now ? 'This month' : from > now ? `Next · ${short(from)}` : `Overdue since ${short(from)}`
+  const cur = months?.[from] ?? usual
   // Months to show: this month to the last payment (or 12 months), plus any month you logged further ahead.
   const lastLogged = Object.keys(months ?? {}).filter((k) => k >= now).sort().pop()
-  let end = until && until >= now ? until : addMonths(now, 11)
+  let end = until && until >= from ? until : addMonths(from, 11)
   if (lastLogged && lastLogged > end) end = lastLogged
   const list: string[] = []
-  for (let k = now; k <= end && list.length < 36; k = addMonths(k, 1)) list.push(k)
-  const ahead = list.filter((k) => months?.[k] != null)
+  for (let k = from; k <= end && list.length < 36; k = addMonths(k, 1)) list.push(k)
+  const ahead = list.filter((k) => k !== from && months?.[k] != null)
   const total = list.reduce((s, k) => s + (months?.[k] ?? usual), 0)
   return (
     <div className="mt-2 rounded-[12px] bg-black/[.035] px-3 py-2">
@@ -2104,7 +2109,7 @@ function MonthAmount({ label, months, usual, until, onLog }: { label: string; mo
         <span className="min-w-0">
           <span className="text-[var(--label-2)]">{label}: </span>
           <span className="font-semibold tabular-nums">{cur ? peso(cur) : 'not set'}</span>
-          {months?.[now] != null && <span className="text-[12px] text-[var(--label-2)]"> · logged</span>}
+
         </span>
         <button onClick={() => setOpen((o) => !o)} className="shrink-0 text-[14px] font-semibold text-[#007aff]">
           {open ? 'Done' : 'Monthly amounts'}
@@ -2192,7 +2197,7 @@ function LoanParts({ a, txs, onPay, onLogMonth }: { a: Account; txs: Tx[]; onPay
                 </p>
               </>
             )}
-            {pp.active && <MonthAmount label="This month" months={p.months} until={p.endMonth} usual={p.monthly} onLog={(m, v) => onLogMonth(p, m, v)} />}
+            {pp.active && <MonthAmount from={firstUnpaidMonth(a, txs, p)} months={p.months} until={p.endMonth} usual={p.monthly} onLog={(m, v) => onLogMonth(p, m, v)} />}
           </div>
         )
       })}

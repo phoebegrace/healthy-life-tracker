@@ -213,6 +213,18 @@ export function scheduleLeft(a: Account, txs: Tx[], now = new Date()): number | 
   return Math.round(one(a, paidNow, new Set(mine.map((t) => monthKey(t.at))).size) * 100) / 100
 }
 
+/** The first month that still needs paying: after the months already paid when there's a start month, otherwise this month (or next, once paid). */
+export function firstUnpaidMonth(a: Account, txs: Tx[], part?: LoanPart, now = new Date()) {
+  const cm = monthKey(now)
+  const x = part ?? a
+  const keys = new Set(txs.filter((t) => t.kind === 'payment' && (part ? t.bill === partBillId(a, part) : t.to === a.id)).map((t) => monthKey(t.at)))
+  if (x.startMonth) {
+    const [y, m] = x.startMonth.split('-').map(Number)
+    return monthKey(new Date(y, m - 1 + (x.paidMonths ?? 0) + keys.size, 1))
+  }
+  return keys.has(cm) ? monthKey(new Date(now.getFullYear(), now.getMonth() + 1, 1)) : cm
+}
+
 export function balanceOf(a: Account, txs: Tx[]): number {
   const s = scheduleLeft(a, txs)
   if (s != null) return s
