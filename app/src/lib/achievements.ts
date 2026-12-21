@@ -75,7 +75,10 @@ export const ACHIEVEMENTS: Achievement[] = [
     desc: 'Paid every bill for the month.',
     progress: (c) => {
       const s = billStatus(c.money.bills, c.money.txs, dateOf(c.todayKey), c.money.accounts)
-      return s.length ? [s.filter((b) => b.paid).length, s.length] : [0, 1]
+      // Only once you've actually paid something this month, so an empty or brand-new list can't unlock it.
+      const today = dateOf(c.todayKey)
+      const paidSomething = c.money.txs.some((t) => !!t.bill && new Date(t.at).getMonth() === today.getMonth() && new Date(t.at).getFullYear() === today.getFullYear())
+      return s.length && paidSomething ? [s.filter((b) => b.paid).length, s.length] : [0, Math.max(1, s.length)]
     },
   },
 ]

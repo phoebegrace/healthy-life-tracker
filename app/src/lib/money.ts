@@ -753,7 +753,8 @@ export function loanProgress(a: Account, txs: Tx[], now = new Date()) {
     const [ey, em] = a.endMonth.split('-').map(Number)
     fromEnd = Math.max(0, (ey - now.getFullYear()) * 12 + (em - 1 - now.getMonth()) - nextOffset + 1)
   }
-  const term = fromEnd != null ? paid + fromEnd : a.term ?? (a.monthly ? paid + Math.ceil(Math.max(0, left) / a.monthly) : 0)
+  // The months to pay you entered is the total; the end month only sets the date.
+  const term = a.term ?? (fromEnd != null ? paid + fromEnd : a.monthly ? paid + Math.ceil(Math.max(0, left) / a.monthly) : 0)
   // Missed months: from the month it was added up to now (this month only once its due day has passed).
   let unpaid = 0
   if (a.dueDay && left > 0) {
@@ -795,7 +796,8 @@ export function partProgress(a: Account, p: LoanPart, txs: Tx[], now = new Date(
     monthsLeft = Math.max(0, (ey - now.getFullYear()) * 12 + (em - 1 - now.getMonth()) - nextOffset + 1)
     endDate = new Date(ey, em - 1, Math.min(p.dueDay, 28))
   }
-  const term = p.endMonth ? paid + monthsLeft : 0
+  if (p.term) monthsLeft = Math.max(0, p.term - paid)
+  const term = p.term ?? (p.endMonth ? paid + monthsLeft : 0)
   let unpaid = 0
   const start = new Date(p.since ?? a.since ?? now.getTime())
   const cur = new Date(start.getFullYear(), start.getMonth() + (start.getDate() > p.dueDay ? 1 : 0), 1)
