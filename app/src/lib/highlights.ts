@@ -24,12 +24,14 @@ type In = {
   money: MoneyData
   stepGoal: number
   level: string
+  me?: string
 }
 
 export function daySummary(x: In): string {
   const L: string[] = []
   const now = new Date()
   L.push(`Now: ${now.toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`)
+  if (x.me) L.push(`About me: ${x.me}`)
   const days = [0, 1, 2].map((i) => {
     const d = dateOf(x.todayKey)
     d.setDate(d.getDate() - i)

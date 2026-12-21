@@ -30,6 +30,8 @@ import { AchievementsCard, UnlockPopup } from '@/components/app/achievements'
 import { statementId, type StatementReading, MONEY_ANALYSIS, moneySummary, type MoneyAnalysis, MONEY_BUDGET, goalEntry, accountEntry, billEntry, findAccount, guessCategory, mainAccount, moneyOf, txEntry } from '@/lib/money'
 import { HomeView, type HomeStats } from '@/components/app/home-view'
 import { ReceiptSheet, type ReceiptSave } from '@/components/app/receipt-sheet'
+import { MeCard } from '@/components/app/me-card'
+import { ME_PROFILE, WEIGHT, isWorkDay, meSummary, weightEntry, workHours, type Me } from '@/lib/me'
 import { catOf, type ReceiptReading } from '@/lib/money'
 import { WeeklyRecap } from '@/components/app/weekly-recap'
 import { ChecklistCard } from '@/components/app/checklist-card'
@@ -129,6 +131,31 @@ export default function App() {
       day.setHours(23, 0, 0, 0)
       void add({ id, dateKey, createdAt: day.getTime(), name: '', note: '', foodId, portion: 0, kcal: 0, hasPhoto: false, ...patch }, null)
     }
+  }
+  const { me, weights } = useMemo(() => {
+    let meEntry: Entry | undefined
+    const w: { dateKey: string; kg: number }[] = []
+    for (const e of allEntries) {
+      if (e.foodId === ME_PROFILE && (!meEntry || (e.updatedAt ?? 0) > (meEntry.updatedAt ?? 0))) meEntry = e
+      else if (e.foodId === WEIGHT && e.portion > 0) w.push({ dateKey: e.dateKey, kg: e.portion })
+    }
+    let me: Me | null = null
+    try {
+      me = meEntry ? (JSON.parse(meEntry.note) as Me) : null
+    } catch {
+      me = null
+    }
+    return { me, weights: w.sort((a, b) => a.dateKey.localeCompare(b.dateKey)) }
+  }, [allEntries])
+  const latestKg = weights.length ? weights[weights.length - 1].kg : null
+  const saveMe = (m: Me) => {
+    saveMeta(ME_PROFILE, '0000-01-01', ME_PROFILE, { note: JSON.stringify(m), name: 'Me' })
+    toast.success('Saved', { description: 'AI will use your details for tips.' })
+  }
+  const logWeight = (kg: number) => {
+    const e = weightEntry(kg)
+    if (allEntries.some((x) => x.id === e.id)) update(e.id, { portion: kg })
+    else void add(e, null)
   }
   const saveNote = (dateKey: string, text: string, mood: string, extras: JournalExtras) => {
     saveMeta(noteId(dateKey), dateKey, JOURNAL_NOTE, { note: text, name: mood, ai: { journal: extras } as unknown as Entry['ai'] })
@@ -390,7 +417,7 @@ export default function App() {
     if (!session || hlLoading) return
     setHlLoading(true)
     try {
-      const r = await dailyHighlights(daySummary({ todayKey, entries, water, isDone: checks.isDone, steps, sleep: sleepByDay, notes, money, stepGoal: profile?.stepGoal ?? 8000, level: `${journalLevel.level} (${journalLevel.name})` }))
+      const r = await dailyHighlights(daySummary({ todayKey, entries, water, isDone: checks.isDone, steps, sleep: sleepByDay, notes, money, stepGoal: profile?.stepGoal ?? 8000, level: `${journalLevel.level} (${journalLevel.name})`, me: meSummary(me, latestKg) }))
       saveMeta(`${HIGHLIGHTS}-${todayKey}`, todayKey, HIGHLIGHTS, { note: JSON.stringify({ ...r, at: Date.now(), dateKey: todayKey }), name: 'Highlights' })
     } catch (err) {
       toast.error(aiErrorMessage(err))
@@ -674,6 +701,7 @@ export default function App() {
           >
             {view === 'home' && (
               <HomeView
+                work={isWorkDay(me?.work) && me?.work ? `Work ${workHours(me.work)}` : undefined}
                 stats={homeStats}
                 highlights={highlights}
                 loading={hlLoading}
@@ -778,6 +806,7 @@ export default function App() {
       />
       <SettingsSheet
         open={settingsOpen}
+        meCard={<MeCard me={me} weights={weights} onSave={saveMe} onLogWeight={logWeight} />}
         onOpenChange={setSettingsOpen}
         account={{
           available: cloudAvailable,

@@ -557,15 +557,18 @@ export function SettingsSheet({
   onOpenChange,
   account,
   reminders,
+  meCard,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
   account: AccountProps
   reminders: RemindersProps
+  meCard?: import('react').ReactNode
 }) {
   return (
-    <BottomSheet open={open} onOpenChange={onOpenChange} snapPoints={[0.9]} className="ios-sheet lg:max-w-[540px]" title="Settings" description="Your account and sync">
+    <BottomSheet open={open} onOpenChange={onOpenChange} snapPoints={[0.9]} className="ios-sheet lg:max-w-[540px]" title="Settings" description="You, your account and sync">
       <div className="space-y-6 pb-10">
+        {meCard}
         <AccountSection {...account} />
         <RemindersSection {...reminders} signedIn={!!account.email} />
         <p className="px-1 text-[13px] leading-snug text-[var(--label-2)]">

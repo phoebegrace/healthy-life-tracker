@@ -36,7 +36,7 @@ const AREA: Record<Highlights['areas'][number]['area'], { emoji: string; label: 
 }
 const STATUS = { good: '#34c759', okay: '#ff9f0a', watch: '#ff3b30' }
 
-export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, recap, checklist, skin, onSettings }: { stats: HomeStats; highlights: Highlights | null; loading: boolean; onRefresh: () => void; signedIn: boolean; go: Go; recap: ReactNode; checklist: ReactNode; skin: ReactNode; onSettings: () => void }) {
+export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, recap, checklist, skin, onSettings, work }: { work?: string; stats: HomeStats; highlights: Highlights | null; loading: boolean; onRefresh: () => void; signedIn: boolean; go: Go; recap: ReactNode; checklist: ReactNode; skin: ReactNode; onSettings: () => void }) {
   const h = new Date().getHours()
   const hello = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
   const tiles: { emoji: string; label: string; value: string; sub: string; go: Parameters<Go>[0]; pct?: number; color: string }[] = [
@@ -50,7 +50,7 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
   return (
     <div className="space-y-6">
       <LargeTitle
-        eyebrow={new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+        eyebrow={`${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${work ? ` · 💼 ${work}` : ''}`}
         title={hello}
         trailing={
           <motion.button whileTap={{ scale: 0.9 }} onClick={onSettings} className="ios-icon-btn" aria-label="Settings">
