@@ -617,7 +617,7 @@ export function sharePersonStatus(b: Bill, p: SharePerson, txs: Tx[], now = new 
   const gap = monthDiff(through, month) // > 0 → months behind, < 0 → months ahead
   const owe = gap > 0 ? Math.max(0, gap * p.amount - extra) : 0
   const last = mine[mine.length - 1]
-  return { ...p, through, ahead: Math.max(0, -gap), behind: Math.max(0, gap), owe, paid: gap <= 0, lastTx: last, lastAmount: last?.amount }
+  return { ...p, through, owesSince: gap > 0 ? shiftMonth(through, 1) : null, ahead: Math.max(0, -gap), behind: Math.max(0, gap), owe, paid: gap <= 0, lastTx: last, lastAmount: last?.amount }
 }
 
 export const shareKey = (billId: string, name: string) => `share:${billId}:${name.toLowerCase()}`

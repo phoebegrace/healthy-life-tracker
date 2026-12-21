@@ -426,6 +426,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
       <Section title="Dues summary" footer="Bills, subscriptions and loans you pay yourself this month. Parents’ and others’ payments aren’t counted.">
         <DuesSummary data={data} />
       </Section>
+      <OwedToYou data={data} onOpen={(b) => setDuesTab(b.category === 'subscriptions' ? 'subs' : 'bills')} />
           <div className="mx-4 flex gap-1.5">
             {([['bills', 'Bills', billsOnly.length], ['subs', 'Subs', subsOnly.length], ['loans', 'Loans', loans.length + loanBills.length]] as const).map(([id, label, n]) => (
               <button key={id} onClick={() => setDuesTab(id)} className={`flex-1 rounded-[12px] px-2 py-2 text-[14px] font-semibold ${duesTab === id ? 'bg-[var(--label)] text-white' : 'bg-black/[.05]'}`}>
@@ -1747,7 +1748,7 @@ function BillSheet({ open, b, presetCat, onClose, onSave, onDelete, onConvert }:
                   <Trash2 className="size-4" />
                 </button>
               </div>
-              <SharePaidPick value={p.paidUntil} onChange={(v) => setShare(share.map((x, j) => (j === i ? { ...x, paidUntil: v, since: Date.now() } : x)))} />
+              <SharePaidPick amount={parseFloat(p.amount) || 0} value={p.paidUntil} onChange={(v) => setShare(share.map((x, j) => (j === i ? { ...x, paidUntil: v, since: Date.now() } : x)))} />
               </div>
             ))}
             <button onClick={() => setShare([...share, { name: '', amount: '' }])} className="text-[15px] font-semibold text-[#007aff]">
@@ -2173,26 +2174,64 @@ function AskPaid({ onYes, small }: { onYes: () => void; small?: boolean }) {
   )
 }
 
-/** In the bill form: has this person already paid you, and for how far ahead? */
-function SharePaidPick({ value, onChange }: { value?: string; onChange: (v: string | undefined) => void }) {
+const monthLong = (k: string) => new Date(k + '-01T00:00').toLocaleDateString('en-US', { month: 'short', year: k.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric' })
+
+/** Everyone who's behind on their share, across all shared bills. */
+function OwedToYou({ data, onOpen }: { data: MoneyData; onOpen: (b: Bill) => void }) {
+  const rows = data.bills.flatMap((b) => (b.share?.length ? shareStatus(b, data.txs).people.filter((p) => p.owe > 0).map((p) => ({ b, p })) : [])).sort((x, y) => y.p.owe - x.p.owe)
+  if (!rows.length) return null
+  const total = rows.reduce((s, r) => s + r.p.owe, 0)
+  return (
+    <Section title="Friends owe you" action={<span className="text-[17px] font-semibold text-[#ff9500] tabular-nums">{peso(total)}</span>} footer="Tap one to log a payment under its bill.">
+      <div className="divide-y divide-black/[.06]">
+        {rows.map(({ b, p }) => (
+          <button key={b.id + p.name} onClick={() => onOpen(b)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[16px] font-semibold">{p.name}</span>
+              <span className="block truncate text-[13px] text-[var(--label-2)]">
+                {b.name} · {p.behind} month{p.behind === 1 ? '' : 's'} unpaid{p.owesSince ? ` since ${monthLong(p.owesSince)}` : ''}
+              </span>
+            </span>
+            <span className="shrink-0 text-[16px] font-semibold text-[#ff9500] tabular-nums">{peso(p.owe)}</span>
+          </button>
+        ))}
+      </div>
+    </Section>
+  )
+}
+
+/** In the bill form: has this person already paid you, how far ahead, or since when they haven't. */
+function SharePaidPick({ value, onChange, amount }: { value?: string; onChange: (v: string | undefined) => void; amount: number }) {
   const now = monthKey(new Date())
   const prev = (() => { const d = new Date(); return monthKey(new Date(d.getFullYear(), d.getMonth() - 1, 1)) })()
-  const opts = [
-    { v: undefined, l: 'Owes this month' },
-    { v: now, l: 'Paid this month' },
-  ]
-  const ahead = value && value > now
+  const custom = !!value && value !== now && value !== prev
+  const gap = value ? (() => { const [vy, vm] = value.split('-').map(Number); const [ny, nm] = now.split('-').map(Number); return (ny - vy) * 12 + (nm - vm) })() : 1
   return (
-    <div className="flex flex-wrap items-center gap-1.5 pl-1">
-      {opts.map((o) => (
-        <button key={o.l} type="button" onClick={() => onChange(o.v)} className={`rounded-full px-2.5 py-1 text-[13px] ${(value ?? undefined) === o.v || (!o.v && value === prev) ? 'bg-[#34c759] font-semibold text-white' : 'bg-black/[.05]'}`}>
-          {o.l}
-        </button>
-      ))}
-      <label className={`flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-[13px] ${ahead ? 'bg-[#34c759] font-semibold text-white' : 'bg-black/[.05]'}`}>
-        Paid ahead to
-        <input type="month" value={ahead ? value : ''} min={now} onChange={(e) => onChange(e.target.value || undefined)} aria-label="Paid ahead through month" className="w-[118px] bg-transparent text-[13px]" />
-      </label>
+    <div className="space-y-1 pl-1">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {[
+          { v: now, l: 'Paid this month' },
+          { v: undefined as string | undefined, l: 'Owes this month' },
+        ].map((o) => (
+          <button key={o.l} type="button" onClick={() => onChange(o.v)} className={`rounded-full px-2.5 py-1 text-[13px] ${(o.v === now ? value === now : !value || value === prev) ? 'bg-[#34c759] font-semibold text-white' : 'bg-black/[.05]'}`}>
+            {o.l}
+          </button>
+        ))}
+        <label className={`flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-[13px] ${custom ? 'bg-[#34c759] font-semibold text-white' : 'bg-black/[.05]'}`}>
+          Last paid for
+          <input type="month" value={custom ? value : ''} onChange={(e) => onChange(e.target.value || undefined)} aria-label="Last month they paid for" className="w-[136px] bg-transparent text-[13px]" />
+        </label>
+      </div>
+      {custom && (
+        <p className={`text-[12px] ${gap > 0 ? 'text-[#ff9500]' : 'text-[#248a3d]'}`}>
+          {gap > 0 ? `Owes ${gap} month${gap === 1 ? '' : 's'}${amount ? ` · ${peso(gap * amount)}` : ''} (${monthLong(addMonthKey(value!, 1))}–${monthLong(now)})` : `Paid ${-gap} month${gap === -1 ? '' : 's'} ahead`}
+        </p>
+      )}
     </div>
   )
+}
+
+const addMonthKey = (k: string, n: number) => {
+  const [y, m] = k.split('-').map(Number)
+  return monthKey(new Date(y, m - 1 + n, 1))
 }
