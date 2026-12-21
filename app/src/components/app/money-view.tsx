@@ -1153,7 +1153,7 @@ function DuesSummary({ data }: { data: MoneyData }) {
             <motion.div className="h-full rounded-full" style={{ background: GREEN }} initial={{ width: 0 }} animate={{ width: `${Math.min(1, v.paid / total) * 100}%` }} />
           </div>
           <p className="mt-1 text-[13px] text-[var(--label-2)] tabular-nums">
-            {peso(Math.min(v.paid, total))} paid · {peso(Math.max(0, total - v.paid))} left in {now.toLocaleDateString('en-US', { month: 'long' })}
+            <span className="font-semibold text-[var(--label)]">{peso(Math.min(v.paid, total))}/{peso(total)} paid</span> · {peso(Math.max(0, total - v.paid))} left in {now.toLocaleDateString('en-US', { month: 'long' })}
           </p>
           {(() => {
             const ms = monthSummary(data.txs, monthKey(now), data.accounts)
