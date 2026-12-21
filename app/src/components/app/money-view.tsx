@@ -139,6 +139,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
   const billsOnly = bills.filter((s) => s.bill.category !== 'subscriptions' && !isLoanLike(s.bill))
   const [tab, setTab] = useState<(typeof MONEY_TABS)[number]['id']>('overview')
   const [duesTab, setDuesTab] = useState<'bills' | 'subs' | 'loans'>('bills')
+  const [openLoan, setOpenLoan] = useState<string | null>(null)
   const duesAlert = bills.filter((s) => (s.overdue || s.soon) && s.bill.amount > 0 && !s.bill.parents).length + loans.filter((a) => (a.parts?.length ? a.parts.some((p) => partProgress(a, p, data.txs).unpaid > 0) : loanProgress(a, data.txs).unpaid > 0)).length
   const billRow = ({ bill: b, paid, daysLeft, overdue, soon, nextMonth }: (typeof bills)[number]) => (
               <div key={b.id} className="px-4 py-3">
@@ -498,8 +499,9 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
             Add
           </button>
         }
-        footer={loans.length ? 'Tap a loan to edit it. “Pay” records this month’s payment from your main account.' : undefined}
+        footer={loans.length ? 'Tap a loan to see its months, who shares it and to edit it.' : undefined}
       >
+        {loans.length > 0 && <LoansSummary data={data} loans={loans} />}
         {loanBills.length > 0 && (
           <div className="divide-y divide-black/[.06] border-b border-black/[.06]">
             {loanBills.map(billRow)}
@@ -513,68 +515,93 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
               const activeParts = (a.parts ?? []).filter((pt) => partProgress(a, pt, data.txs).active)
               const done = a.parts?.length ? activeParts.length === 0 : !a.ongoing && lp.left <= 0 && !!(a.endMonth || a.term || a.opening > 0)
               const pct = lp.term ? Math.min(1, lp.paid / lp.term) : 0
+              const isOpen = openLoan === a.id
+              const theirs = !!a.owner && a.payer === 'owner'
+              const nextAmt = a.parts?.length ? activeParts.reduce((s, pt) => s + dueFor(pt, monthKey(new Date()), pt.monthly), 0) : a.ongoing ? (ongoingSchedule(a, firstUnpaidMonth(a, data.txs))[0]?.[1] ?? 0) : dueFor(a, firstUnpaidMonth(a, data.txs), installmentPlan(a, data.txs).thisMonth || a.monthly || 0)
               return (
                 <div key={a.id} className="px-4 py-3.5">
-                  <div className="flex items-center gap-3">
-                    <button onClick={() => setAcct({ a })} className="min-w-0 flex-1 text-left">
-                      <span className="block text-[17px] leading-tight">
-                        <span className="whitespace-nowrap"><Glyph e="🏷️" /> </span>{a.name}
+                  <div className="flex items-start gap-3">
+                    <button onClick={() => setOpenLoan(isOpen ? null : a.id)} aria-expanded={isOpen} className="min-w-0 flex-1 text-left">
+                      <span className="flex items-center gap-1.5 text-[17px] leading-tight font-semibold">
+                        <span className="min-w-0 truncate">{a.name}</span>
+                        <ChevronDown className={`size-4 shrink-0 text-[var(--label-3,#c7c7cc)] transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                       </span>
-                      {a.owner && (
-                        <span className="mt-1 mb-0.5 block">
-                          <span className="inline-block rounded-full bg-[#af52de]/12 px-1.5 py-0.5 text-[11px] leading-none font-semibold whitespace-nowrap text-[#8944ab]">
-                            {a.owner.toUpperCase()}’S · {a.payer === 'owner' ? `${a.owner.toUpperCase()} PAYS` : 'YOU PAY'}
-                          </span>
+                      {(a.owner || a.ongoing || a.share?.length || a.parts?.length) && (
+                        <span className="mt-1 flex flex-wrap gap-1">
+                          {a.owner && <span className="rounded-full bg-[#af52de]/12 px-1.5 py-0.5 text-[11px] leading-none font-semibold whitespace-nowrap text-[#8944ab]">{a.owner.toUpperCase()}’S · {theirs ? `${a.owner.toUpperCase()} PAYS` : 'YOU PAY'}</span>}
+                          {a.ongoing && <span className="rounded-full bg-[#ee4d2d]/10 px-1.5 py-0.5 text-[11px] leading-none font-semibold whitespace-nowrap text-[#c63d22]">ONGOING</span>}
+                          {a.parts?.length ? <span className="rounded-full bg-black/[.06] px-1.5 py-0.5 text-[11px] leading-none font-semibold whitespace-nowrap text-[var(--label-2)]">{activeParts.length} LOAN{activeParts.length === 1 ? '' : 'S'}</span> : null}
+                          {a.share?.length ? <span className="rounded-full bg-[#34c759]/12 px-1.5 py-0.5 text-[11px] leading-none font-semibold whitespace-nowrap text-[#248a3d]">SHARED</span> : null}
                         </span>
                       )}
-                      <span className="text-[13px] text-[var(--label-2)] tabular-nums">
-                        {a.limit ? `${peso(Math.max(0, a.limit - Math.max(0, lp.left)))} available of ${peso(a.limit)} · ` : ''}
-                        {a.parts?.length ? `${activeParts.length} active loan${activeParts.length === 1 ? '' : 's'} · ${peso(activeParts.reduce((s, pt) => s + dueFor(pt, monthKey(new Date()), pt.monthly), 0))} this month` : done ? (a.limit ? 'nothing owed' : 'Paid off ') : `${a.ongoing ? `Ongoing · ${peso(lp.left)} coming up` : `${peso(lp.left)} ${a.limit ? 'owed' : 'left'}`}${a.monthly ? ` · ${peso(a.monthly)}/mo` : ''}${a.dueDay ? ` · due ${dueLabel(a.dueDay, lp.paidThisMonth || (a.dueDay < new Date().getDate() && lp.unpaid === 0) ? 1 : 0)}` : ''}`}
+                      <span className="mt-1 block text-[14px] tabular-nums">
+                        {done ? (
+                          <span className="font-semibold text-[#248a3d]">Paid off</span>
+                        ) : lp.paidThisMonth && !a.parts?.length ? (
+                          <span className="text-[#248a3d]">Paid this month{a.dueDay ? <span className="text-[var(--label-2)]"> · next due {dueLabel(a.dueDay, 1)}</span> : null}</span>
+                        ) : (
+                          <>
+                            <span className="text-[var(--label-2)]">{a.parts?.length ? 'This month ' : 'Next '}</span>
+                            <span className="font-semibold">{peso(nextAmt)}</span>
+                            {!a.parts?.length && a.dueDay ? <span className="text-[var(--label-2)]"> · due {dueLabel(a.dueDay, a.dueDay < new Date().getDate() && lp.unpaid === 0 ? 1 : 0)}</span> : null}
+                          </>
+                        )}
                       </span>
+                      {!a.parts?.length && lp.unpaid > 0 && !done && <span className="block text-[13px] font-semibold text-[#ff3b30]">{lp.unpaid} month{lp.unpaid > 1 ? 's' : ''} unpaid</span>}
                     </button>
-                    {!a.parts?.length && !done && !lp.paidThisMonth && a.owner && a.payer === 'owner' && (
-                      <AskPaid onYes={() => actions.addTx({ kind: 'payment', amount: a.monthly ?? 0, account: '', to: a.id, category: 'loans', note: `${a.name} (paid by ${a.owner})`, at: Date.now(), covered: true })} />
+                    {!done && (
+                      <span className="shrink-0 text-right">
+                        <span className="block text-[17px] font-semibold tabular-nums">{peso(Math.max(0, lp.left))}</span>
+                        <span className="block text-[12px] text-[var(--label-2)]">{a.ongoing ? 'coming up' : a.limit ? 'owed' : 'left'}</span>
+                      </span>
                     )}
-                    {!a.parts?.length && !done && !lp.paidThisMonth && !(a.owner && a.payer === 'owner') && (
+                  </div>
+                  {!a.parts?.length && !a.ongoing && lp.term > 0 && (
+                    <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-black/[.06]">
+                      <motion.div className="h-full rounded-full" style={{ background: done ? '#ff9f0a' : GREEN }} initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} />
+                    </div>
+                  )}
+                  <div className="mt-2 flex min-h-[32px] items-center justify-between gap-2">
+                    <span className="min-w-0 text-[13px] text-[var(--label-2)] tabular-nums">
+                      {!a.parts?.length && !a.ongoing && lp.term > 0
+                        ? `${lp.paid}/${lp.term} paid${lp.endDate ? ` · ends ${lp.endDate.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}` : ''}`
+                        : a.limit
+                          ? `${peso(Math.max(0, a.limit - Math.max(0, lp.left)))} available of ${peso(a.limit)}`
+                          : ''}
+                    </span>
+                    {!a.parts?.length && !done && !lp.paidThisMonth && theirs && (
+                      <AskPaid onYes={() => actions.addTx({ kind: 'payment', amount: thisDue(a) || a.monthly || 0, account: '', to: a.id, category: 'loans', note: `${a.name} (paid by ${a.owner})`, at: Date.now(), covered: true })} />
+                    )}
+                    {!a.parts?.length && !done && !lp.paidThisMonth && !theirs && (
                       <motion.button
                         whileTap={{ scale: 0.94 }}
-                        onClick={() =>
-                          a.owner && a.payer === 'owner'
-                            ? actions.addTx({ kind: 'payment', amount: a.monthly ?? 0, account: '', to: a.id, category: 'loans', note: `${a.name} (paid by ${a.owner})`, at: Date.now(), covered: true })
-                            : data.accounts.some((x) => !isOwed(x.kind)) ? setTxOpen({ kind: 'payment', bill: { id: `loanbill-${a.id}`, name: a.name, amount: thisDue(a), dueDay: a.dueDay ?? 0, category: 'loans', loan: a.id }, amount: thisDue(a) || undefined, to: a.id, note: `${a.name} payment` }) : setAcct({})}
-                        className="rounded-full px-3.5 py-1.5 text-[15px] font-semibold text-white"
-                        style={{ background: a.owner && a.payer === 'owner' ? '#af52de' : BLUE }}
+                        onClick={() => (data.accounts.some((x) => !isOwed(x.kind)) ? setTxOpen({ kind: 'payment', bill: { id: `loanbill-${a.id}`, name: a.name, amount: thisDue(a), dueDay: a.dueDay ?? 0, category: 'loans', loan: a.id }, amount: thisDue(a) || undefined, to: a.id, note: `${a.name} payment` }) : setAcct({}))}
+                        className="shrink-0 rounded-full px-3.5 py-1.5 text-[15px] font-semibold text-white"
+                        style={{ background: BLUE }}
                       >
-                        {a.owner && a.payer === 'owner' ? 'Paid' : 'Pay'}
+                        Pay
                       </motion.button>
                     )}
-                    {!a.parts?.length && !done && lp.paidThisMonth && <span className="text-[14px] font-semibold text-[#248a3d]">Paid <Glyph e="✓" /></span>}
+                    {!a.parts?.length && !done && lp.paidThisMonth && <span className="shrink-0 text-[14px] font-semibold text-[#248a3d]">Paid <Glyph e="✓" /></span>}
                   </div>
-                  {a.parts?.length ? (
-                    <LoanParts a={a} txs={data.txs} onPay={(pt) => { const bill = { id: partBillId(a, pt), name: `${a.name} · ${pt.name}`, amount: dueFor(pt, monthKey(new Date()), pt.monthly), dueDay: pt.dueDay, category: 'loans', loan: a.id }; if (a.owner && a.payer === 'owner') actions.addTx({ kind: 'payment', amount: bill.amount, account: '', to: a.id, category: 'loans', note: `${bill.name} (paid by ${a.owner})`, at: Date.now(), covered: true, bill: bill.id }); else setTxOpen({ kind: 'payment', bill, amount: bill.amount, to: a.id, note: `${bill.name} payment` }) }} onLogMonth={(pt, m, amt) => actions.saveAccount({ ...a, parts: a.parts!.map((x) => (x.id === pt.id ? { ...x, months: setMonth(x.months, m, amt) } : x)) }, a.id)} />
-                  ) : (
-                    !done && <MonthAmount ongoing={!!a.ongoing} from={firstUnpaidMonth(a, data.txs)} months={a.months} until={a.ongoing ? a.billsUntil : a.endMonth} onUntil={(u) => actions.saveAccount({ ...a, billsUntil: u }, a.id)} usual={installmentPlan(a, data.txs).thisMonth || a.monthly || 0} onLog={(m, amt) => actions.saveAccount({ ...a, months: setMonth(a.months, m, amt) }, a.id)} />
+                  {(isOpen || !!a.parts?.length) && (
+                    <div className={isOpen ? 'mt-1' : ''}>
+                      {a.parts?.length ? (
+                        <LoanParts a={a} txs={data.txs} onPay={(pt) => { const bill = { id: partBillId(a, pt), name: `${a.name} · ${pt.name}`, amount: dueFor(pt, monthKey(new Date()), pt.monthly), dueDay: pt.dueDay, category: 'loans', loan: a.id }; if (a.owner && a.payer === 'owner') actions.addTx({ kind: 'payment', amount: bill.amount, account: '', to: a.id, category: 'loans', note: `${bill.name} (paid by ${a.owner})`, at: Date.now(), covered: true, bill: bill.id }); else setTxOpen({ kind: 'payment', bill, amount: bill.amount, to: a.id, note: `${bill.name} payment` }) }} onLogMonth={(pt, m, amt) => actions.saveAccount({ ...a, parts: a.parts!.map((x) => (x.id === pt.id ? { ...x, months: setMonth(x.months, m, amt) } : x)) }, a.id)} />
+                      ) : (
+                        !done && <MonthAmount ongoing={!!a.ongoing} from={firstUnpaidMonth(a, data.txs)} months={a.months} until={a.ongoing ? a.billsUntil : a.endMonth} onUntil={(u) => actions.saveAccount({ ...a, billsUntil: u }, a.id)} usual={installmentPlan(a, data.txs).thisMonth || a.monthly || 0} onLog={(m, amt) => actions.saveAccount({ ...a, months: setMonth(a.months, m, amt) }, a.id)} />
+                      )}
+                      {isOpen && (
+                        <>
+                          {!a.parts?.length && a.share?.length ? <ShareRow b={loanShareBill(a)} data={data} actions={actions} /> : null}
+                          <InstallmentBreakdown a={a} data={data} onAdd={() => setTxOpen({ kind: 'expense', account: a.id, category: 'shopping', note: '' })} />
+                          <button onClick={() => setAcct({ a })} className="mt-2.5 text-[15px] font-semibold text-[#007aff]">
+                            Edit loan
+                          </button>
+                        </>
+                      )}
+                    </div>
                   )}
-                  {!a.parts?.length && !a.ongoing && lp.term > 0 && (
-                    <>
-                      <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-black/[.06]">
-                        <motion.div className="h-full rounded-full" style={{ background: done ? '#ff9f0a' : GREEN }} initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} />
-                      </div>
-                      <p className="mt-1.5 flex justify-between text-[13px]">
-                        <span className="text-[var(--label-2)] tabular-nums">
-                          {lp.paid}/{lp.term} months paid{lp.monthsLeft ? ` · ${lp.monthsLeft} to go` : ''}
-                          {lp.endDate ? ` · ends ${lp.endDate.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}` : ''}
-                        </span>
-                        {lp.unpaid > 0 && (
-                          <span className="font-semibold text-[#ff3b30]">
-                            {lp.unpaid} month{lp.unpaid > 1 ? 's' : ''} unpaid
-                          </span>
-                        )}
-                      </p>
-                    </>
-                  )}
-                  {!a.parts?.length && a.share?.length ? <ShareRow b={loanShareBill(a)} data={data} actions={actions} /> : null}
-                  <InstallmentBreakdown a={a} data={data} onAdd={() => setTxOpen({ kind: 'expense', account: a.id, category: 'shopping', note: '' })} />
                 </div>
               )
             })}
@@ -2476,4 +2503,47 @@ function incomeLine(bills: Bill[]) {
   const other = inc.some((b) => b.weekday == null)
   if (!weekly) return `About ${peso(month)} a month on average. Tap “Received” when it lands.`
   return `${peso(Math.round(weekly))} a week. That’s about ${peso(month)} a month${other ? ' with your other income' : ''} (52 weeks ÷ 12). Tap “Received” when it lands.`
+}
+
+/** Top of the Loans list: what's due this month and what's left on the loans you pay. */
+function LoansSummary({ data, loans }: { data: MoneyData; loans: Account[] }) {
+  const cm = monthKey(new Date())
+  const mine = loans.filter((a) => !(a.owner && a.payer === 'owner'))
+  let due = 0
+  let paid = 0
+  let left = 0
+  for (const a of mine) {
+    const lp = loanProgress(a, data.txs)
+    left += Math.max(0, lp.left)
+    if (a.parts?.length) {
+      for (const pt of a.parts) {
+        const pp = partProgress(a, pt, data.txs)
+        if (!pp.active) continue
+        const amt = dueFor(pt, cm, pt.monthly)
+        if (pp.paidThisMonth) paid += amt
+        else due += amt
+      }
+    } else {
+      const amt = a.ongoing ? (ongoingSchedule(a, cm)[0]?.[1] ?? 0) : dueFor(a, cm, installmentPlan(a, data.txs).thisMonth || a.monthly || 0)
+      if (lp.paidThisMonth) paid += amt
+      else if (lp.left > 0) due += amt
+    }
+  }
+  const family = loans.length - mine.length
+  return (
+    <div className="border-b border-black/[.06] px-4 py-3">
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-[12px] bg-black/[.04] px-3 py-2">
+          <p className="text-[12px] text-[var(--label-2)]">Still to pay this month</p>
+          <p className="text-[clamp(15px,4.6vw,19px)] font-semibold whitespace-nowrap tabular-nums">{peso(due)}</p>
+          {paid > 0 && <p className="text-[12px] text-[#248a3d] tabular-nums">{peso(paid)} paid</p>}
+        </div>
+        <div className="rounded-[12px] bg-black/[.04] px-3 py-2">
+          <p className="text-[12px] text-[var(--label-2)]">Left on your loans</p>
+          <p className="text-[clamp(15px,4.6vw,19px)] font-semibold whitespace-nowrap tabular-nums">{peso(left)}</p>
+          <p className="text-[12px] text-[var(--label-2)]">{mine.length} loan{mine.length === 1 ? '' : 's'}{family ? ` · ${family} family-paid not counted` : ''}</p>
+        </div>
+      </div>
+    </div>
+  )
 }
