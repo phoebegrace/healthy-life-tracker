@@ -11,7 +11,7 @@ export const isMoney = (e: Entry) => e.foodId === MONEY_ACCOUNT || e.foodId === 
 export type AccountKind = 'cash' | 'bank' | 'ewallet' | 'credit' | 'loan'
 /** Credit cards and loans hold what you owe, not money you have. */
 export const isOwed = (k: AccountKind) => k === 'credit' || k === 'loan'
-export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number }
+export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number; term?: number; paidMonths?: number; since?: number; owner?: string; payer?: 'me' | 'owner' }
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
 /** covered: paid by someone else (e.g. parents), so it never touches your balances or spending. */
 export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string; covered?: boolean }
@@ -108,7 +108,7 @@ export function moneyOf(entries: Entry[]): MoneyData {
     if (e.foodId === MONEY_ACCOUNT) {
       const a = parse<Account>(e)
       // MariBank savings earns 3.25% p.a. unless she set her own rate.
-      if (a) accounts.push({ ...a, id: e.id, interest: a.interest ?? (a.kind === 'bank' && a.name.toLowerCase() === 'maribank' ? 3.25 : undefined) })
+      if (a) accounts.push({ ...a, id: e.id, since: e.createdAt, interest: a.interest ?? (a.kind === 'bank' && a.name.toLowerCase() === 'maribank' ? 3.25 : undefined) })
     } else if (e.foodId === MONEY_TX) {
       const t = parse<Tx>(e)
       if (t) txs.push({ ...t, id: e.id })
@@ -134,7 +134,11 @@ export function balanceOf(a: Account, txs: Tx[]): number {
   let b = a.opening
   const credit = isOwed(a.kind)
   for (const t of txs) {
-    if (t.covered) continue
+    if (t.covered) {
+      // Paid by someone else: only the loan or card it went to changes.
+      if (t.to === a.id && t.kind === 'payment') b += credit ? -t.amount : t.amount
+      continue
+    }
     if (t.account === a.id) {
       if (t.kind === 'expense') b += credit ? t.amount : -t.amount
       else if (t.kind === 'income') b += credit ? -t.amount : t.amount
@@ -150,7 +154,9 @@ export function totals(d: MoneyData) {
   let owe = 0
   for (const a of d.accounts) {
     const b = balanceOf(a, d.txs)
-    if (isOwed(a.kind)) owe += b
+    if (isOwed(a.kind)) {
+      if (!a.owner) owe += b // someone else's loan isn't your debt
+    }
     else have += b
   }
   return { have, owe, net: have - owe }
@@ -158,13 +164,20 @@ export function totals(d: MoneyData) {
 
 export const monthKey = (t: number | Date) => keyOf(new Date(t)).slice(0, 7)
 
-export function monthSummary(txs: Tx[], month: string) {
+export function monthSummary(txs: Tx[], month: string, accounts: Account[] = []) {
+  const forOthers = new Set(accounts.filter((a) => a.owner).map((a) => a.id))
   const inMonth = txs.filter((t) => monthKey(t.at) === month)
   const byCat: Record<string, number> = {}
   let spent = 0
   let earned = 0
   for (const t of inMonth) {
     if (t.covered) continue
+    // Paying someone else's loan is money you spend on family.
+    if (t.kind === 'payment' && t.to && forOthers.has(t.to)) {
+      spent += t.amount
+      byCat.family = (byCat.family ?? 0) + t.amount
+      continue
+    }
     if (t.kind === 'expense') {
       spent += t.amount
       byCat[t.category] = (byCat[t.category] ?? 0) + t.amount
@@ -179,12 +192,12 @@ export function billStatus(bills: Bill[], txs: Tx[], now = new Date(), accounts:
   // Loans with a monthly payment show up as bills too.
   const loanBills: Bill[] = accounts
     .filter((a) => a.kind === 'loan' && a.monthly && a.dueDay && balanceOf(a, txs) > 0)
-    .map((a) => ({ id: `loanbill-${a.id}`, name: a.name, amount: a.monthly!, dueDay: a.dueDay!, category: 'loans', loan: a.id }))
+    .map((a) => ({ id: `loanbill-${a.id}`, name: a.name, amount: a.monthly!, dueDay: a.dueDay!, category: 'loans', loan: a.id, since: a.since }))
   // Credit cards with a due day: the amount to pay is what you owe now.
   for (const a of accounts.filter((x) => x.kind === 'credit' && x.dueDay)) {
     const owed = balanceOf(a, txs)
     const paidThisMonth = txs.some((t) => t.bill === `cardbill-${a.id}` && monthKey(t.at) === month)
-    if (owed > 0 || paidThisMonth) loanBills.push({ id: `cardbill-${a.id}`, name: `${a.name} · to pay`, amount: Math.max(0, owed), dueDay: a.dueDay!, category: 'bills', loan: a.id })
+    if (owed > 0 || paidThisMonth) loanBills.push({ id: `cardbill-${a.id}`, name: `${a.name} · to pay`, amount: Math.max(0, owed), dueDay: a.dueDay!, category: 'bills', loan: a.id, since: a.since })
   }
   // Yearly bills only show in their month; one-time bills only in their month and year.
   const showsNow = (b: Bill) => (b.repeat === 'yearly' ? b.dueMonth === now.getMonth() : b.repeat === 'once' ? b.dueMonth === now.getMonth() && b.dueYear === now.getFullYear() : true)
@@ -287,8 +300,8 @@ export function recos(d: MoneyData, now = new Date()): Reco[] {
   const t = totals(d)
   const month = monthKey(now)
   const prev = new Date(now.getFullYear(), now.getMonth() - 1, 15)
-  const cur = monthSummary(d.txs, month)
-  const last = monthSummary(d.txs, monthKey(prev))
+  const cur = monthSummary(d.txs, month, d.accounts)
+  const last = monthSummary(d.txs, monthKey(prev), d.accounts)
   const day = now.getDate()
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
   const firstTx = d.txs.length ? d.txs[d.txs.length - 1].at : now.getTime()
@@ -318,6 +331,12 @@ export function recos(d: MoneyData, now = new Date()): Reco[] {
     out.push({ emoji: '💸', title: cb.thisMonth ? `About ${peso(cb.thisMonth)} cashback this month` : `${c.name} gives ${c.cashback}% back`, body: `Charge planned spending you'd pay anyway (groceries, bills, subscriptions) to ${c.name}, then pay the full balance before the due date. Cashback is only worth it if you never pay interest.`, tone: 'tip' })
   }
 
+  // Pay-later credit lines
+  for (const a of d.accounts.filter((x) => x.kind === 'loan' && x.limit && !x.owner)) {
+    const owed = balanceOf(a, d.txs)
+    if (a.limit && owed / a.limit > 0.5) out.push({ emoji: '🛒', title: `${a.name} is ${Math.round((owed / a.limit) * 100)}% used`, body: `You owe ${peso(owed)} of ${peso(a.limit)}. Pay-later fees add up quickly, so pause new pay-later buys until this is lower.`, tone: 'warn' })
+  }
+
   // Credit cards
   for (const a of d.accounts.filter((x) => x.kind === 'credit')) {
     const owed = balanceOf(a, d.txs)
@@ -329,7 +348,7 @@ export function recos(d: MoneyData, now = new Date()): Reco[] {
   }
 
   // Loans vs income
-  const loanMonthly = d.accounts.filter((a) => a.kind === 'loan' && balanceOf(a, d.txs) > 0).reduce((s, a) => s + (a.monthly ?? 0), 0)
+  const loanMonthly = d.accounts.filter((a) => a.kind === 'loan' && balanceOf(a, d.txs) > 0 && (!a.owner || a.payer !== 'owner')).reduce((s, a) => s + (a.monthly ?? 0), 0)
   const income = expectedMonthlyIncome(d.bills) || cur.earned
   if (loanMonthly > 0 && income > 0) {
     const r = (loanMonthly + d.accounts.filter((a) => a.kind === 'credit').reduce((s, a) => s + Math.max(0, balanceOf(a, d.txs)) * 0.05, 0)) / income
@@ -435,7 +454,7 @@ export function moneySummary(d: MoneyData, now = new Date()): string {
     if (pc?.pending) lines.push(`${a.name} cashback pending: ₱${pc.pending}${pc.next ? `, credited ${pc.next.toDateString()}` : ''}`)
   }
   lines.push('\nAccounts:')
-  for (const a of d.accounts) lines.push(`- ${a.name} (${KIND_LOOK[a.kind].label}${a.main ? ', main' : ''}): ${isOwed(a.kind) ? 'owed' : 'balance'} ₱${balanceOf(a, d.txs)}${a.limit ? `, limit ₱${a.limit}` : ''}${a.monthly ? `, pays ₱${a.monthly}/month on day ${a.dueDay}` : ''}${a.cashback ? `, ${a.cashback}% cashback` : ''}${a.interest ? `, earns ${a.interest}% p.a. savings interest credited daily (20% tax withheld)` : ''}`)
+  for (const a of d.accounts) lines.push(`- ${a.name} (${KIND_LOOK[a.kind].label}${a.main ? ', main' : ''}): ${isOwed(a.kind) ? 'owed' : 'balance'} ₱${balanceOf(a, d.txs)}${a.limit ? `, limit ₱${a.limit}` : ''}${a.monthly ? `, pays ₱${a.monthly}/month on day ${a.dueDay}` : ''}${a.kind === 'loan' && a.limit ? ` (credit line, limit ₱${a.limit})` : ''}${a.owner ? ` (this is ${a.owner}'s loan, ${a.payer === 'owner' ? `${a.owner} pays it` : 'but she pays it'})` : ''}${a.cashback ? `, ${a.cashback}% cashback` : ''}${a.interest ? `, earns ${a.interest}% p.a. savings interest credited daily (20% tax withheld)` : ''}`)
   const inc = d.bills.filter((b) => b.kind === 'income')
   lines.push('\nRegular income:')
   for (const b of inc) lines.push(`- ${b.name}: ₱${b.amount} ${b.weekday != null ? `every week on ${WEEKDAYS[b.weekday]}${b.orNextDay ? ' or the day after' : ''} (about ₱${Math.round((b.amount * 52) / 12)}/month)` : `on day ${(b.days ?? [b.dueDay]).join(' & ')}`} into ${d.accounts.find((a) => a.id === b.account)?.name ?? 'main'}`)
@@ -448,7 +467,7 @@ export function moneySummary(d: MoneyData, now = new Date()): string {
   lines.push(`\nBudgets: ${Object.entries(d.budgets).map(([c, v]) => `${catOf(c).label} ₱${v}`).join(', ') || 'none'}`)
   for (let i = 0; i < 3; i++) {
     const m = monthKey(new Date(now.getFullYear(), now.getMonth() - i, 15))
-    const s = monthSummary(d.txs, m)
+    const s = monthSummary(d.txs, m, d.accounts)
     if (!s.count) continue
     lines.push(`\nMonth ${m}${i === 0 ? ` (day ${now.getDate()} so far)` : ''}: spent ₱${s.spent}, income ₱${s.earned}. By category: ${Object.entries(s.byCat).map(([c, v]) => `${catOf(c).label} ₱${v}`).join(', ')}`)
   }
@@ -560,7 +579,8 @@ export function monthForecast(d: MoneyData, now = new Date()) {
     if (i && daysLeft > 0) incoming.push({ label: `${a.name} interest (est.)`, amount: Math.round(i.day * daysLeft * 100) / 100 })
   }
   const dues: { label: string; amount: number }[] = []
-  for (const s of billStatus(d.bills, d.txs, now, d.accounts)) if (!s.paid && !s.nextMonth && !s.bill.parents && s.bill.amount > 0) dues.push({ label: s.bill.name.replace(' · to pay', ''), amount: s.bill.amount })
+  const ownerPays = new Set(d.accounts.filter((a) => a.owner && a.payer === 'owner').map((a) => a.id))
+  for (const s of billStatus(d.bills, d.txs, now, d.accounts)) if (!s.paid && !s.nextMonth && !s.bill.parents && s.bill.amount > 0 && !(s.bill.loan && ownerPays.has(s.bill.loan))) dues.push({ label: s.bill.name.replace(' · to pay', ''), amount: s.bill.amount })
   const sum = (l: { amount: number }[]) => Math.round(l.reduce((s, x) => s + x.amount, 0) * 100) / 100
   const inSum = sum(incoming)
   const dueSum = sum(dues)
@@ -593,4 +613,30 @@ export function upcomingOccasional(bills: Bill[], now = new Date()) {
     .filter((x) => x.date.getMonth() !== now.getMonth() || x.date.getFullYear() !== now.getFullYear())
     .filter((x) => x.date > now && x.date.getTime() - now.getTime() < 120 * 86_400_000)
     .sort((a, b) => a.date.getTime() - b.date.getTime())
+}
+
+/* ───────── loans ───────── */
+
+/** Months paid, months left and months missed for a loan. */
+export function loanProgress(a: Account, txs: Tx[], now = new Date()) {
+  const pays = txs.filter((t) => t.to === a.id && t.kind === 'payment')
+  const paidMonthKeys = new Set(pays.map((t) => monthKey(t.at)))
+  const paid = (a.paidMonths ?? 0) + paidMonthKeys.size
+  const left = balanceOf(a, txs)
+  const term = a.term ?? (a.monthly ? paid + Math.ceil(Math.max(0, left) / a.monthly) : 0)
+  // Missed months: from the month it was added up to now (this month only once its due day has passed).
+  let unpaid = 0
+  if (a.dueDay && left > 0) {
+    const start = new Date(a.since ?? now.getTime())
+    const cur = new Date(start.getFullYear(), start.getMonth(), 1)
+    const addedLate = start.getDate() > a.dueDay
+    if (addedLate) cur.setMonth(cur.getMonth() + 1)
+    while (cur <= now) {
+      const due = new Date(cur.getFullYear(), cur.getMonth(), Math.min(a.dueDay, new Date(cur.getFullYear(), cur.getMonth() + 1, 0).getDate()))
+      if (due < new Date(now.getFullYear(), now.getMonth(), now.getDate()) && !paidMonthKeys.has(monthKey(cur))) unpaid++
+      cur.setMonth(cur.getMonth() + 1)
+    }
+  }
+  const paidThisMonth = paidMonthKeys.has(monthKey(now))
+  return { paid, term, monthsLeft: Math.max(0, term - paid), unpaid, paidThisMonth, left }
 }
