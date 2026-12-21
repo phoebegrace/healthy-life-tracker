@@ -1,4 +1,4 @@
-import { Briefcase, ChevronLeft, UtensilsCrossed, Wallet, Home, NotebookPen, Plus, Settings, Flower2 } from 'lucide-react'
+import { X, Briefcase, ChevronLeft, UtensilsCrossed, Wallet, Home, NotebookPen, Plus, Settings, Flower2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -31,11 +31,11 @@ import { statementId, type StatementReading, MONEY_ANALYSIS, moneySummary, type 
 import { HomeView, type HomeStats } from '@/components/app/home-view'
 import { ReceiptSheet, type ReceiptSave } from '@/components/app/receipt-sheet'
 import { MeCard } from '@/components/app/me-card'
-import { clear as idbClear, get as idbGet, set as idbSet } from 'idb-keyval'
+import { clear as idbClear, del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval'
 import { nudgesFor } from '@/lib/nudges'
 import { useUsdRate } from '@/lib/fx'
 import { setUsdRate } from '@/lib/money'
-import { WorkView, type WorkActions } from '@/components/app/work-view'
+import { WorkToday, WorkView, type WorkActions } from '@/components/app/work-view'
 import { clientEntry, folderEntry, logoEntry, newWorkId, projectEntry, taskEntry, workOf, type Client, type Project } from '@/lib/work'
 import { ME_PROFILE, WEIGHT, isWorkDay, meSummary, weightEntry, workHours, type Me } from '@/lib/me'
 import { catOf, type ReceiptReading } from '@/lib/money'
@@ -697,6 +697,49 @@ export default function App() {
     setAi({ status: 'off' })
   }
 
+  // A snapped photo that was closed without Keep stays as a draft (also after the app closes),
+  // so an accidental swipe-down doesn't lose it.
+  type FoodDraft = { blob: Blob; sticker: Blob | null; reading: FoodReading | null; at: number; meal: MealId }
+  const [foodDraft, setFoodDraft] = useState<(FoodDraft & { url: string }) | null>(null)
+  const DRAFT_KEY = 'food-draft'
+  useEffect(() => {
+    void idbGet<FoodDraft>(DRAFT_KEY).then((d) => {
+      if (d?.blob && Date.now() - d.at < 3 * 86_400_000) setFoodDraft({ ...d, url: URL.createObjectURL(d.sticker ?? d.blob) })
+      else if (d) void idbDel(DRAFT_KEY)
+    })
+  }, [])
+  const saveDraft = (d: FoodDraft) => {
+    void idbSet(DRAFT_KEY, d)
+    setFoodDraft({ ...d, url: URL.createObjectURL(d.sticker ?? d.blob) })
+  }
+  const dropDraft = () => {
+    void idbDel(DRAFT_KEY)
+    setFoodDraft(null)
+  }
+  const stashDraft = () => {
+    const j = job.current
+    if (!j) return
+    const base: FoodDraft = { blob: j.blob, sticker: null, reading: ai.status === 'done' ? ai.reading : null, at: Date.now(), meal: addMeal }
+    saveDraft(base)
+    // Fill in the cut-out and AI reading when they finish.
+    void Promise.all([j.sticker, j.reading]).then(([s, rd]) => {
+      void idbGet<FoodDraft>(DRAFT_KEY).then((cur) => {
+        if (!cur || cur.at !== base.at) return
+        saveDraft({ ...cur, sticker: s ?? cur.sticker, reading: rd ?? cur.reading })
+      })
+    })
+  }
+  const resumeDraft = () => {
+    if (!foodDraft) return
+    const d = foodDraft
+    const id = ++jobId.current
+    job.current = { id, blob: d.blob, sticker: Promise.resolve(d.sticker), reading: Promise.resolve(d.reading) }
+    setPhoto({ url: URL.createObjectURL(d.blob), sticker: d.sticker ? URL.createObjectURL(d.sticker) : null })
+    setAi(d.reading ? { status: 'done', reading: d.reading } : { status: canRead(!!session) ? 'error' : 'nokey', message: 'AI didn’t finish reading this one. You can still keep it.' } as AiState)
+    setAddMeal(d.meal)
+    setSheetOpen(true)
+  }
+
   const journalTabs = (
     <div className="mt-3 flex rounded-[10px] bg-black/[.06] p-[3px]" role="tablist">
       {(
@@ -753,6 +796,7 @@ export default function App() {
 
   const keep = async (d: Draft) => {
     const current = job.current
+    if (current && foodDraft && current.blob === foodDraft.blob) dropDraft()
     const now = new Date()
     const day = dateOf(selectedKey)
     day.setHours(now.getHours(), now.getMinutes(), now.getSeconds())
@@ -854,6 +898,23 @@ export default function App() {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
           >
+            {foodDraft && (view === 'home' || view === 'today') && !sheetOpen && (
+              <div className="mx-4 mb-4 flex items-center gap-3 rounded-[16px] bg-[var(--card)] p-2.5 pr-3 shadow-[0_2px_10px_rgba(0,0,0,.06)]">
+                <img src={foodDraft.url} alt="" className="size-12 shrink-0 rounded-[10px] object-cover" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold">Unsaved photo</span>
+                  <span className="block truncate text-[13px] text-[var(--label-2)]">
+                    {foodDraft.reading?.is_food ? foodDraft.reading.name : 'Snapped'} · {new Date(foodDraft.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                  </span>
+                </span>
+                <button onClick={dropDraft} aria-label="Discard draft" className="grid size-8 shrink-0 place-items-center rounded-full text-[var(--label-2)] active:bg-black/[.05]">
+                  <X className="size-4" />
+                </button>
+                <button onClick={resumeDraft} className="shrink-0 rounded-full bg-[#007aff] px-3.5 py-1.5 text-[14px] font-semibold text-white">
+                  Continue
+                </button>
+              </div>
+            )}
             {view === 'home' && (
               <HomeView
                 work={isWorkDay(me?.work) && me?.work ? `Work ${workHours(me.work)}` : undefined}
@@ -862,6 +923,7 @@ export default function App() {
                 loading={hlLoading}
                 onRefresh={() => void runHighlights()}
                 updating={hlUpdating}
+                workTasks={<WorkToday data={work} onToggle={(t) => workActions.saveTask({ ...t, done: !t.done, doneAt: t.done ? undefined : Date.now() })} onOpen={() => go('work')} />}
                 nudges={nudges}
                 signedIn={!!session}
                 go={go}
@@ -952,7 +1014,10 @@ export default function App() {
         open={sheetOpen}
         onOpenChange={(o) => {
           setSheetOpen(o)
-          if (!o) clearPhoto()
+          if (!o) {
+            stashDraft()
+            clearPhoto()
+          }
         }}
         dayLabel={selLabel.toLowerCase() === 'today' ? 'today' : selLabel}
         meal={addMeal}

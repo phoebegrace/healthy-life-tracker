@@ -38,7 +38,7 @@ const AREA: Record<Highlights['areas'][number]['area'], { emoji: string; label: 
 }
 const STATUS = { good: '#34c759', okay: '#ff9f0a', watch: '#ff3b30' }
 
-export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, recap, checklist, skin, onSettings, work, updating = [], nudges = [] }: { nudges?: Nudge[]; work?: string; updating?: Area[]; stats: HomeStats; highlights: Highlights | null; loading: boolean; onRefresh: () => void; signedIn: boolean; go: Go; recap: ReactNode; checklist: ReactNode; skin: ReactNode; onSettings: () => void }) {
+export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, recap, checklist, skin, onSettings, work, updating = [], nudges = [], workTasks }: { workTasks?: ReactNode; nudges?: Nudge[]; work?: string; updating?: Area[]; stats: HomeStats; highlights: Highlights | null; loading: boolean; onRefresh: () => void; signedIn: boolean; go: Go; recap: ReactNode; checklist: ReactNode; skin: ReactNode; onSettings: () => void }) {
   const h = new Date().getHours()
   const hello = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
   const [range, setRange] = useState<'day' | 'week'>('day')
@@ -185,6 +185,8 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
       <Section title="Checklist">{checklist}</Section>
 
       {skin}
+
+      {workTasks}
 
       <Section
         title="Highlights"

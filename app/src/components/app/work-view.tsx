@@ -1171,3 +1171,50 @@ function SubLine({ p, late, today }: { p: Project; late: number; today: string }
     </span>
   )
 }
+
+/** Home: work tasks that are due or late, plus what's coming up next. Tick them off right here. */
+export function WorkToday({ data, onToggle, onOpen }: { data: WorkData; onToggle: (t: Task) => void; onOpen: () => void }) {
+  const today = todayISO()
+  const where = (t: Task) => {
+    const p = data.projects.find((x) => x.id === t.project)
+    const c = p && data.clients.find((x) => x.id === p.client)
+    return { p, c }
+  }
+  const open = data.tasks.filter((t) => !t.done && where(t).p)
+  const now = open.filter((t) => isOverdue(t, today) || isDueToday(t, today) || (t.priority === 'high' && !t.due))
+  const doneToday = data.tasks.filter((t) => t.done && t.doneAt && new Date(t.doneAt).toDateString() === new Date().toDateString())
+  const next = open
+    .filter((t) => !now.includes(t))
+    .sort((a, b) => (a.due ?? '9').localeCompare(b.due ?? '9') || a.order - b.order)
+    .slice(0, Math.max(0, 4 - now.length))
+  if (!open.length && !doneToday.length) return null
+  const row = (t: Task) => {
+    const { p, c } = where(t)
+    return <TaskRow key={t.id} t={t} sub={[c?.name, p?.name].filter(Boolean).join(' · ')} color={c?.color ?? '#007aff'} onToggle={() => onToggle(t)} onOpen={onOpen} />
+  }
+  return (
+    <Section
+      title="Work"
+      action={
+        <button onClick={onOpen} className="text-[15px] text-[#007aff]">
+          Open →
+        </button>
+      }
+      footer={doneToday.length ? `${doneToday.length} task${doneToday.length === 1 ? '' : 's'} done today.` : undefined}
+    >
+      {now.length > 0 && (
+        <>
+          <p className="px-4 pt-3 text-[12px] font-semibold tracking-wide text-[var(--label-2)] uppercase">Due now</p>
+          <div className="divide-y divide-black/[.06]">{now.map(row)}</div>
+        </>
+      )}
+      {next.length > 0 && (
+        <>
+          <p className="px-4 pt-3 text-[12px] font-semibold tracking-wide text-[var(--label-2)] uppercase">Up next</p>
+          <div className="divide-y divide-black/[.06]">{next.map(row)}</div>
+        </>
+      )}
+      {!now.length && !next.length && <p className="px-4 py-3 text-[15px] text-[var(--label-2)]">All caught up.</p>}
+    </Section>
+  )
+}

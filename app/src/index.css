@@ -511,3 +511,8 @@ input::-webkit-date-and-time-value {
   text-align: left;
   min-height: 1.4em;
 }
+
+/* Tilt cards must still let your finger scroll the row they sit in (Today's plates). */
+.t-tilt {
+  touch-action: pan-x pan-y !important;
+}
