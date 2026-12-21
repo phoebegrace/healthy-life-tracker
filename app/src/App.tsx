@@ -405,6 +405,14 @@ export default function App() {
       toast.success(tx.category === 'shares' ? `${tx.note.split(' · ')[0]} paid you ₱${tx.amount.toLocaleString('en-PH')}` : tx.covered ? 'Marked paid (by parents)' : tx.kind === 'expense' ? 'Expense saved' : tx.kind === 'income' ? 'Income saved' : 'Saved')
     },
     deleteTx: (id) => remove(id),
+    updateTx: (id, patch) => {
+      const cur = money.txs.find((x) => x.id === id)
+      if (!cur) return
+      const { id: _drop, ...rest } = { ...cur, ...patch }
+      void _drop
+      update(id, { note: JSON.stringify(rest), portion: rest.amount })
+      toast.success('Saved')
+    },
     saveAccount: (a, id) => {
       // Only one main account at a time.
       if (a.main) for (const o of money.accounts) if (o.main && o.id !== id) update(o.id, { note: JSON.stringify({ ...o, main: false }) })

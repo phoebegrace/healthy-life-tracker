@@ -70,6 +70,7 @@ const BLUE = '#007aff'
 export type MoneyActions = {
   addTx: (t: Omit<Tx, 'id'>) => void
   deleteTx: (id: string) => void
+  updateTx: (id: string, patch: Partial<Tx>) => void
   saveAccount: (a: Omit<Account, 'id'>, id?: string) => void
   deleteAccount: (id: string) => void
   saveBill: (b: Omit<Bill, 'id'>, id?: string) => void
@@ -141,6 +142,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
   const [duesTab, setDuesTab] = useState<'bills' | 'subs' | 'loans'>('bills')
   const [openLoan, setOpenLoan] = useState<string | null>(null)
   const [showTips, setShowTips] = useState(false)
+  const [editTx, setEditTx] = useState<Tx | null>(null)
   const duesAlert = bills.filter((s) => (s.overdue || s.soon) && s.bill.amount > 0 && !s.bill.parents).length + loans.filter((a) => (a.parts?.length ? a.parts.some((p) => partProgress(a, p, data.txs).unpaid > 0) : loanProgress(a, data.txs).unpaid > 0)).length
   const billRow = ({ bill: b, paid, daysLeft, overdue, soon, nextMonth }: (typeof bills)[number]) => (
               <div key={b.id} className="px-4 py-3">
@@ -748,7 +750,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
             Budgets
           </button>
         }
-        footer={sum.earned ? `Income this month: ${peso(sum.earned)}` : undefined}
+        footer={[sum.earned ? `Income this month: ${peso(sum.earned)}` : '', sum.others ? `${peso(sum.others)} spent for others isn’t counted here.` : ''].filter(Boolean).join(' ') || undefined}
       >
         {sum.spent === 0 && !budgetCats.length ? (
           <p className="p-4 text-[15px] text-[var(--label-2)]">No spending logged this month yet. Set monthly budgets per category with “Budgets”.</p>
@@ -783,7 +785,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
         )}
       </Section>
 
-      <Section title="Recent" footer="Swipe-free: tap the trash to delete a wrong entry.">
+      <Section title="Recent" footer="Tap one to add a note or mark it as not yours. Tap the trash to delete a wrong entry.">
         {byDay.length ? (
           <div>
             {byDay.map((g) => (
@@ -794,11 +796,12 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                   return (
                     <div key={x.id} className="flex items-center gap-3 border-b border-black/[.05] px-4 py-2.5">
                       <span className="text-[20px]"><Glyph e={x.kind === 'transfer' ? '🔁' : x.kind === 'payment' ? '💳' : catOf(x.category).emoji} /></span>
-                      <span className="min-w-0 flex-1">
+                      <button onClick={() => setEditTx(x)} className="min-w-0 flex-1 text-left">
                         <span className="block truncate text-[16px]">{x.note || (x.kind === 'transfer' ? 'Transfer' : x.kind === 'payment' ? 'Card payment' : catOf(x.category).label)}</span>
-                        <span className="text-[13px] text-[var(--label-2)]">{x.covered ? 'Paid by parents · not counted' : x.kind === 'transfer' || x.kind === 'payment' ? `${name(x.account)} → ${name(x.to)}` : name(x.account)}</span>
-                      </span>
-                      <span className="tabular-nums text-[16px] font-semibold" style={{ color: x.covered ? 'var(--label-2)' : sign > 0 ? GREEN : 'var(--label)' }}>
+                        {x.memo && <span className="block truncate text-[13px] text-[var(--label)]">{x.memo}</span>}
+                        <span className="block text-[13px] text-[var(--label-2)]">{x.forWho ? `For ${x.forWho} · not your spending` : x.covered ? 'Paid by parents · not counted' : x.kind === 'transfer' || x.kind === 'payment' ? `${name(x.account)} → ${name(x.to)}` : name(x.account)}</span>
+                      </button>
+                      <span className="tabular-nums text-[16px] font-semibold" style={{ color: x.covered || x.forWho ? 'var(--label-2)' : sign > 0 ? GREEN : 'var(--label)' }}>
                         {sign ? peso(sign * x.amount, true) : peso(x.amount)}
                       </span>
                       <button aria-label="Delete" onClick={() => actions.deleteTx(x.id)} className="grid size-8 place-items-center rounded-full text-[var(--label-2)] active:bg-black/[.06]">
@@ -854,6 +857,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
         }}
       />
       <TxSheet fx={fx} open={!!txOpen} init={txOpen} data={data} onClose={() => setTxOpen(null)} onSave={(t) => { actions.addTx(t); setTxOpen(null) }} />
+      <TxNoteSheet tx={editTx} onClose={() => setEditTx(null)} onSave={(patch) => { if (editTx) actions.updateTx(editTx.id, patch); setEditTx(null) }} />
       <AccountSheet txs={data.txs} open={!!acct} a={acct?.a} presetKind={acct?.kind} onClose={() => setAcct(null)} onSave={(a) => { actions.saveAccount(a, acct?.a?.id); setAcct(null) }} onDelete={acct?.a ? () => { actions.deleteAccount(acct.a!.id); setAcct(null) } : undefined} />
       <BillSheet onConvert={bill?.b && isLoanLike(bill.b) ? () => { const b = bill.b!; actions.saveAccount({ name: b.name, kind: 'loan', color: '#ee4d2d', opening: 0, monthly: b.amount || undefined, dueDay: b.dueDay || undefined }); actions.deleteBill(b.id); setBill(null); setTab('dues'); setDuesTab('loans') } : undefined} open={!!bill} b={bill?.b} presetCat={bill?.cat} onClose={() => setBill(null)} onSave={(b) => { actions.saveBill(b, bill?.b?.id); setBill(null) }} onDelete={bill?.b ? () => { actions.deleteBill(bill.b!.id); setBill(null) } : undefined} />
       <IncomeSheet fx={fx} open={!!incomeSheet} b={incomeSheet?.b} accounts={data.accounts} onClose={() => setIncomeSheet(null)} onSave={(b) => { actions.saveBill(b, incomeSheet?.b?.id); setIncomeSheet(null) }} onDelete={incomeSheet?.b ? () => { actions.deleteBill(incomeSheet.b!.id); setIncomeSheet(null) } : undefined} />
@@ -2551,5 +2555,55 @@ function LoansSummary({ data, loans }: { data: MoneyData; loans: Account[] }) {
         </div>
       </div>
     </div>
+  )
+}
+
+const WHO = ['Mom', 'Dad', 'Sister', 'Boyfriend']
+/** Add a note to an entry, or mark an expense as someone else's. */
+function TxNoteSheet({ tx, onClose, onSave }: { tx: Tx | null; onClose: () => void; onSave: (patch: Partial<Tx>) => void }) {
+  const [memo, setMemo] = useState('')
+  const [notMine, setNotMine] = useState(false)
+  const [who, setWho] = useState('')
+  useEffect(() => {
+    if (!tx) return
+    setMemo(tx.memo ?? '')
+    setNotMine(!!tx.forWho)
+    setWho(tx.forWho ?? '')
+  }, [tx])
+  const isExpense = tx?.kind === 'expense'
+  return (
+    <BottomSheet open={!!tx} onOpenChange={(o) => !o && onClose()} snapPoints={[0.7]} className="ios-sheet lg:max-w-[520px]" title={tx?.note || 'Entry'} description={tx ? `${peso(tx.amount)} · ${new Date(tx.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : undefined}>
+      <div className="space-y-4 pb-8">
+        <Field label="Note">
+          <textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} placeholder="e.g. Mom’s groceries, will pay back on the 30th" className={`${inputCls} resize-none`} />
+        </Field>
+        {isExpense && (
+          <>
+            <label className="flex items-center justify-between gap-3 rounded-[12px] bg-black/[.04] px-3.5 py-3">
+              <span>
+                <span className="block text-[16px]">Not mine</span>
+                <span className="text-[13px] leading-snug text-[var(--label-2)]">Bought for someone else. Still comes out of the account, but isn’t counted in your spending or budgets.</span>
+              </span>
+              <input type="checkbox" checked={notMine} onChange={(e) => setNotMine(e.target.checked)} className="size-6 shrink-0 accent-[#af52de]" />
+            </label>
+            {notMine && (
+              <Field label="Whose is it?">
+                <div className="flex flex-wrap gap-2">
+                  {WHO.map((w) => (
+                    <button key={w} type="button" onClick={() => setWho(w)} className={`rounded-full px-3.5 py-2 text-[15px] ${who === w ? 'bg-[#af52de] font-semibold text-white' : 'bg-black/[.05]'}`}>
+                      {w}
+                    </button>
+                  ))}
+                  <input value={WHO.includes(who) ? "" : who} onChange={(e) => setWho(e.target.value)} placeholder="Someone else…" className="min-w-[140px] flex-1 rounded-full bg-black/[.05] px-3.5 py-2 text-[15px] outline-none" />
+                </div>
+              </Field>
+            )}
+          </>
+        )}
+        <motion.button whileTap={{ scale: 0.97 }} onClick={() => onSave({ memo: memo.trim() || undefined, forWho: isExpense && notMine ? who.trim() || 'someone else' : undefined })} className="w-full rounded-[14px] py-3.5 text-[17px] font-semibold text-white" style={{ background: GREEN }}>
+          Save
+        </motion.button>
+      </div>
+    </BottomSheet>
   )
 }

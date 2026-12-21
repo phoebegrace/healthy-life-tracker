@@ -20,7 +20,7 @@ export const partBillId = (a: { id: string }, p: { id: string }) => `loanbill-${
 export const dueFor = (x: { months?: Record<string, number> }, month: string, fallback: number) => x.months?.[month] ?? fallback
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
 /** covered: paid by someone else (e.g. parents), so it never touches your balances or spending. */
-export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string; covered?: boolean; installments?: number }
+export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string; covered?: boolean; installments?: number; forWho?: string; memo?: string }
 export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean; parents?: boolean; share?: SharePerson[]; repeat?: 'monthly' | 'yearly' | 'once'; dueMonth?: number; dueYear?: number; currency?: 'USD' }
 
 /** Today's USD→PHP rate, set by the app when it loads (see lib/fx). Income in USD counts in pesos at this rate. */
@@ -295,8 +295,14 @@ export function monthSummary(txs: Tx[], month: string, accounts: Account[] = [])
   const byCat: Record<string, number> = {}
   let spent = 0
   let earned = 0
+  let others = 0
   for (const t of inMonth) {
     if (t.covered) continue
+    // Not yours (bought for someone else): money still left your account, but it isn't your spending.
+    if (t.kind === 'expense' && t.forWho) {
+      others += t.amount
+      continue
+    }
     // Paying someone else's loan is money you spend on family.
     if (t.kind === 'payment' && t.to && forOthers.has(t.to)) {
       spent += t.amount
@@ -308,7 +314,7 @@ export function monthSummary(txs: Tx[], month: string, accounts: Account[] = [])
       byCat[t.category] = (byCat[t.category] ?? 0) + t.amount
     } else if (t.kind === 'income') earned += t.amount
   }
-  return { spent, earned, byCat, count: inMonth.length }
+  return { spent, earned, byCat, count: inMonth.length, others }
 }
 
 /** This month's bills with whether they've been paid. */
@@ -919,8 +925,10 @@ export function installmentPlan(a: Account, txs: Tx[], now = new Date()) {
     .map((t) => {
       const n = Math.max(1, t.installments ?? 1)
       const bought = new Date(t.at)
-      // First payment is due the month after the purchase.
-      const first = new Date(bought.getFullYear(), bought.getMonth() + 1, Math.min(due, 28))
+      // Cards bill a purchase on the next statement, so the first payment is the first due date at least ~20 days after buying
+      // (e.g. bought Nov 14 with a due day of 2 → due Jan 2, not Dec 2).
+      let first = new Date(bought.getFullYear(), bought.getMonth(), Math.min(due, 28))
+      while (first.getTime() < bought.getTime() + 20 * 86400000) first = new Date(first.getFullYear(), first.getMonth() + 1, Math.min(due, 28))
       let done = 0
       for (let i = 0; i < n; i++) {
         const d = new Date(first.getFullYear(), first.getMonth() + i, first.getDate())
