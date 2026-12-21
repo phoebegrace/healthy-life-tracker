@@ -11,7 +11,7 @@ export const isMoney = (e: Entry) => e.foodId === MONEY_ACCOUNT || e.foodId === 
 export type AccountKind = 'cash' | 'bank' | 'ewallet' | 'credit' | 'loan'
 /** Credit cards and loans hold what you owe, not money you have. */
 export const isOwed = (k: AccountKind) => k === 'credit' || k === 'loan'
-export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number; term?: number; paidMonths?: number; since?: number; owner?: string; payer?: 'me' | 'owner'; endMonth?: string; startMonth?: string; ongoing?: boolean; parts?: LoanPart[]; months?: Record<string, number> }
+export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number; term?: number; paidMonths?: number; since?: number; owner?: string; payer?: 'me' | 'owner'; endMonth?: string; startMonth?: string; ongoing?: boolean; billsUntil?: string; parts?: LoanPart[]; months?: Record<string, number> }
 
 /** One loan inside a lending account (e.g. several SLoan loans, each with its own due date). `months` holds amounts you logged for specific months (YYYY-MM). */
 export type LoanPart = { id: string; name: string; monthly: number; dueDay: number; startMonth?: string; term?: number; endMonth?: string; paidMonths?: number; since?: number; months?: Record<string, number> }
@@ -181,6 +181,24 @@ export function moneyOf(entries: Entry[]): MoneyData {
 }
 
 /** Balance for normal accounts; for a credit card, the amount owed (positive = you owe). */
+/** Ongoing loans: each month from `from` to the last month set, with its bill. A month you didn't type uses the month before's bill. */
+export function ongoingSchedule(a: { months?: Record<string, number>; billsUntil?: string }, from: string): [string, number][] {
+  const m = a.months ?? {}
+  const keys = Object.keys(m).sort()
+  const lastLogged = keys[keys.length - 1]
+  const end = a.billsUntil ?? lastLogged ?? from
+  const before = keys.filter((k) => k < from)
+  let carry = before.length ? m[before[before.length - 1]] : 0
+  const out: [string, number][] = []
+  for (let k = from, i = 0; k <= end && i < 60; i++) {
+    if (m[k] != null) carry = m[k]
+    out.push([k, carry])
+    const [y, mo] = k.split('-').map(Number)
+    k = monthKey(new Date(y, mo, 1))
+  }
+  return out
+}
+
 /** Loans that follow a schedule (months to pay, an end month, separate loans or monthly amounts): what's left is the sum of the payments still to make. */
 export function scheduleLeft(a: Account, txs: Tx[], now = new Date()): number | null {
   if (a.kind !== 'loan') return null
@@ -201,9 +219,10 @@ export function scheduleLeft(a: Account, txs: Tx[], now = new Date()): number | 
   }
   // Old loans saved with only an amount left keep using it.
   if (a.ongoing && !a.parts?.length) {
-    // Ongoing (like SPayLater): no end, just the months you've put amounts in, from the next unpaid one.
+    // Ongoing (like SPayLater): the bills from the next unpaid month to the last month you set.
     const mine = txs.filter((t) => t.to === a.id && t.kind === 'payment')
-    return Math.round(one({ monthly: a.monthly, months: a.months }, mine.some((t) => monthKey(t.at) === cm), 0) * 100) / 100
+    const from = mine.some((t) => monthKey(t.at) === cm) ? shift(cm, 1) : cm
+    return Math.round(ongoingSchedule(a, from).reduce((s, [, v]) => s + v, 0) * 100) / 100
   }
   const scheduled = !!(a.parts?.length || a.endMonth || a.term || Object.keys(a.months ?? {}).length || !(a.opening > 0))
   if (!scheduled) return null
