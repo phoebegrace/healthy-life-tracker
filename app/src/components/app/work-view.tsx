@@ -26,7 +26,7 @@ export const FolderIcon = ({ name, className = 'size-4' }: { name: string; class
 
 const field = 'w-full rounded-[10px] bg-black/[.05] px-3 py-2.5 text-[16px] outline-none focus:ring-2 focus:ring-[#007aff]/40'
 
-/** Light logos (e.g. white on transparent) get a dark tile so they don't vanish on white. */
+/** Light logos (e.g. white on transparent) get an outline so they don't vanish on white. */
 const lightCache = new Map<string, boolean>()
 function useIsLight(src?: string) {
   const [light, setLight] = useState<boolean | null>(() => (src ? lightCache.get(src) ?? null : null))
@@ -70,8 +70,9 @@ function useIsLight(src?: string) {
 function Logo({ src, name, color, size = 44 }: { src?: string; name: string; color: string; size?: number }) {
   const light = useIsLight(src)
   return src ? (
-    <span className="grid shrink-0 place-items-center rounded-[12px] ring-1 ring-black/15 ring-inset" style={{ width: size, height: size, padding: Math.round(size * 0.1), background: light ? '#1c1c1e' : '#fff' }}>
-      <img src={src} alt="" className="max-h-full max-w-full object-contain" />
+    <span className="grid shrink-0 place-items-center rounded-[12px] ring-1 ring-black/15 ring-inset" style={{ width: size, height: size, padding: Math.round(size * 0.1), background: '#fff' }}>
+      {/* Light logos get a thin dark outline traced around their shape, so white-on-white still shows. */}
+      <img src={src} alt="" className="max-h-full max-w-full object-contain" style={light ? { filter: 'drop-shadow(0 0 0.6px rgba(0,0,0,.85)) drop-shadow(0 0 0.6px rgba(0,0,0,.85))' } : undefined} />
     </span>
   ) : (
     <span className="grid shrink-0 place-items-center rounded-[12px] font-bold text-white" style={{ width: size, height: size, background: color, fontSize: size * 0.42 }}>
