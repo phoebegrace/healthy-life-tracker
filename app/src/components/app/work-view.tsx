@@ -247,11 +247,11 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
                     const late = tasksOf(p.id).filter((t) => isOverdue(t, today)).length
                     return (
                       <button key={p.id} onClick={() => go({ folder: client.folder, client: client.id, project: p.id })} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
-                        {p.logo && photos[p.logo] ? <Logo src={photos[p.logo]} name={p.name} color={client.color} size={36} /> : <span className="size-2.5 shrink-0 rounded-full" style={{ background: p.status === 'done' ? '#34c759' : p.status === 'paused' ? '#8e8e93' : client.color }} />}
+                        {p.logo && photos[p.logo] ? <Logo src={photos[p.logo]} name={p.name} color={client.color} size={36} /> : <span className="size-2.5 shrink-0 rounded-full" style={{ background: p.status === 'active' ? client.color : STATUS[p.status]?.color ?? client.color }} />}
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center gap-2">
-                            <span className={`truncate text-[16px] font-semibold ${p.status === 'done' ? 'text-[var(--label-2)] line-through' : ''}`}>{p.name}</span>
-                            {p.status !== 'active' && p.status !== 'done' && (
+                            <span className="truncate text-[16px] font-semibold">{p.name}</span>
+                            {p.status !== 'active' && (
                               <span className="shrink-0 rounded-full px-1.5 text-[11px] font-semibold uppercase" style={{ background: `${STATUS[p.status]?.color ?? '#8e8e93'}1f`, color: STATUS[p.status]?.color ?? '#8e8e93' }}>
                                 {STATUS[p.status]?.label ?? p.status}
                               </span>
@@ -350,7 +350,14 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
                       <button key={p.id} onClick={() => go({ project: p.id })} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
                         <Logo src={p.logo ? photos[p.logo] : undefined} name={p.name} color="#007aff" size={44} />
                         <span className="min-w-0 flex-1">
-                          <span className={`block truncate text-[17px] font-semibold ${p.status === 'done' ? 'text-[var(--label-2)] line-through' : ''}`}>{p.name}</span>
+                          <span className="flex items-center gap-2">
+                            <span className="truncate text-[17px] font-semibold">{p.name}</span>
+                            {p.status !== 'active' && (
+                              <span className="shrink-0 rounded-full px-1.5 text-[11px] font-semibold uppercase" style={{ background: `${STATUS[p.status]?.color ?? '#8e8e93'}1f`, color: STATUS[p.status]?.color ?? '#8e8e93' }}>
+                                {STATUS[p.status]?.label ?? p.status}
+                              </span>
+                            )}
+                          </span>
                           <span className="block text-[13px] text-[var(--label-2)]">
                             {pr.total ? `${pr.done}/${pr.total} done` : 'No tasks yet'}
                             {late ? <span className="text-[#ff3b30]"> · {late} late</span> : null}
