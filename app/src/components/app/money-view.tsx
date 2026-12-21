@@ -144,6 +144,24 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
   const [showTips, setShowTips] = useState(false)
   const [editTx, setEditTx] = useState<Tx | null>(null)
   const duesAlert = bills.filter((s) => (s.overdue || s.soon) && s.bill.amount > 0 && !s.bill.parents).length + loans.filter((a) => (a.parts?.length ? a.parts.some((p) => partProgress(a, p, data.txs).unpaid > 0) : loanProgress(a, data.txs).unpaid > 0)).length
+  // Bills due next month (a card statement due Jan 4, or a bill added after its due day) go in their own group.
+  const isThisMonth = (s: (typeof bills)[number]) => !s.nextMonth && (!s.dueAt || monthKey(s.dueAt) === monthKey(new Date()))
+  const nextMonthName = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).toLocaleDateString('en-US', { month: 'long' })
+  const rowsByMonth = (list: typeof bills) => {
+    const now = list.filter(isThisMonth)
+    const later = list.filter((s) => !isThisMonth(s))
+    return (
+      <>
+        {now.map(billRow)}
+        {later.length > 0 && (
+          <>
+            <p className="bg-black/[.03] px-4 py-1.5 text-[13px] font-semibold text-[var(--label-2)]">Due in {nextMonthName}</p>
+            {later.map(billRow)}
+          </>
+        )}
+      </>
+    )
+  }
   const billRow = ({ bill: b, paid, daysLeft, overdue, soon, nextMonth, dueAt }: (typeof bills)[number]) => (
               <div key={b.id} className="px-4 py-3">
               <div className="flex items-center gap-3">
@@ -158,7 +176,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                     </span>
                   )}
                   <span className="text-[13px]" style={{ color: nextMonth ? 'var(--label-2)' : paid ? GREEN : overdue ? '#ff3b30' : soon ? '#ff9500' : 'var(--label-2)' }}>
-                    {nextMonth ? `Starts next month · due ${dueLabel(b.dueDay, 1)}` : paid ? `Paid ${b.repeat === 'once' ? '' : b.repeat === 'yearly' ? ' · next due in a year' : b.dueDay ? ` · next due ${dueLabel(b.dueDay, 1)}` : ''}` : overdue ? `Was due ${dueLabel(b.dueDay)} · ${-daysLeft} day${daysLeft === -1 ? '' : 's'} late` : !b.dueDay ? `${new Date().toLocaleDateString('en-US', { month: 'long' })} · tap to set a due day` : daysLeft === 0 ? `Due today, ${dueAt ? new Date(dueAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : dueLabel(b.dueDay)}` : `Due ${dueAt ? new Date(dueAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : dueLabel(b.dueDay)} · in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`}
+                    {nextMonth ? `Due ${dueLabel(b.dueDay, 1)}` : paid ? `Paid ${b.repeat === 'once' ? '' : b.repeat === 'yearly' ? ' · next due in a year' : b.dueDay ? ` · next due ${dueLabel(b.dueDay, 1)}` : ''}` : overdue ? `Was due ${dueLabel(b.dueDay)} · ${-daysLeft} day${daysLeft === -1 ? '' : 's'} late` : !b.dueDay ? `${new Date().toLocaleDateString('en-US', { month: 'long' })} · tap to set a due day` : daysLeft === 0 ? `Due today, ${dueAt ? new Date(dueAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : dueLabel(b.dueDay)}` : `Due ${dueAt ? new Date(dueAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : dueLabel(b.dueDay)} · in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`}
                   </span>
                 </button>
                 {b.amount > 0 ? (
@@ -447,7 +465,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
       </Section>
       <OwedToYou data={data} onOpen={(b) => setDuesTab(b.loan ? 'loans' : b.category === 'subscriptions' ? 'subs' : 'bills')} />
           <div className="mx-4 flex gap-1.5">
-            {([['bills', 'Bills', billsOnly.length], ['subs', 'Subs', subsOnly.length], ['loans', 'Loans', loans.length + loanBills.length]] as const).map(([id, label, n]) => (
+            {([['bills', 'Bills', billsOnly.filter(isThisMonth).length], ['subs', 'Subs', subsOnly.filter(isThisMonth).length], ['loans', 'Loans', loans.length + loanBills.filter(isThisMonth).length]] as const).map(([id, label, n]) => (
               <button key={id} onClick={() => setDuesTab(id)} className={`flex-1 rounded-[12px] px-2 py-2 text-[14px] font-semibold ${duesTab === id ? 'bg-[var(--label)] text-white' : 'bg-black/[.05]'}`}>
                 {label}
                 <span className="ml-1 opacity-60">{n}</span>
@@ -467,7 +485,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
       >
         {billsOnly.length || subsOnly.length ? (
           <div className="divide-y divide-black/[.06]">
-            {billsOnly.map(billRow)}
+            {rowsByMonth(billsOnly)}
             {upcomingOccasional(data.bills).filter((x) => x.bill.category !== 'subscriptions').map(occRow)}
             {!billsOnly.length && <p className="px-4 py-3 text-[15px] text-[var(--label-2)]">No bills this month.</p>}
           </div>
@@ -491,7 +509,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
       >
         {subsOnly.length || upcomingOccasional(data.bills).some((x) => x.bill.category === 'subscriptions') ? (
           <div className="divide-y divide-black/[.06]">
-            {subsOnly.map(billRow)}
+            {rowsByMonth(subsOnly)}
             {upcomingOccasional(data.bills).filter((x) => x.bill.category === 'subscriptions').map(occRow)}
           </div>
         ) : (
@@ -514,7 +532,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
         {loans.length > 0 && <LoansSummary data={data} loans={loans} />}
         {loanBills.length > 0 && (
           <div className="divide-y divide-black/[.06] border-b border-black/[.06]">
-            {loanBills.map(billRow)}
+            {rowsByMonth(loanBills)}
             <p className="px-4 py-2 text-[12px] text-[var(--label-2)]">Tap a loan above and choose “Move to Loans” to track months paid and what’s left.</p>
           </div>
         )}
