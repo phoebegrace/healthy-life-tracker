@@ -363,8 +363,18 @@ export default function App() {
   }
   const onImportStatement = (a: import('@/lib/money').Account, lines: import('@/lib/money').StatementTx[], updateCard: boolean, s: StatementReading) => {
     const main = money.accounts.find((x) => x.main) ?? money.accounts.find((x) => x.kind !== 'credit' && x.kind !== 'loan')
+    // Skip lines already in the app (same day and amount, from a scan before), so scanning twice or overlapping statements don't duplicate.
+    const seen = new Set(money.txs.map((t) => `${keyOf(new Date(t.at))}|${Math.round(t.amount * 100)}|${t.kind}`))
+    let skipped = 0
     lines.forEach((l, i) => {
       const at = (new Date(l.date).getTime() || Date.now()) + 12 * 3600000
+      const kind = l.type === 'payment' ? 'payment' : l.type === 'refund' || l.type === 'cashback' ? 'income' : 'expense'
+      const k = `${keyOf(new Date(at))}|${Math.round(l.amount * 100)}|${kind}`
+      if (seen.has(k)) {
+        skipped++
+        return
+      }
+      seen.add(k)
       const id = `tx-stmt-${at.toString(36)}-${i}`
       if (l.type === 'payment') void add(txEntry({ kind: 'payment', amount: l.amount, account: main?.id ?? '', to: a.id, category: 'other', note: `${a.name} payment`, at }, id), null)
       else if (l.type === 'refund' || l.type === 'cashback') void add(txEntry({ kind: 'income', amount: l.amount, account: a.id, category: l.type === 'cashback' ? 'cashback' : 'other-income', note: l.description, at }, id), null)
@@ -374,7 +384,8 @@ export default function App() {
       const due = s.due_date ? new Date(s.due_date).getDate() : undefined
       moneyActions.saveAccount({ ...a, dueDay: due || a.dueDay, limit: s.credit_limit || a.limit }, a.id)
     }
-    toast.success(lines.length ? `Added ${lines.length} from the statement` : 'Card updated')
+    const added = lines.length - skipped
+    toast.success(lines.length ? `Added ${added} from the statement${skipped ? ` · ${skipped} already in the app, skipped` : ''}` : 'Card updated')
   }
   const runAnalysis = async () => {
     setAnalyzing(true)
