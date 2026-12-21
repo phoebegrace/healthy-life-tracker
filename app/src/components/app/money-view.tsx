@@ -508,7 +508,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
             {loans.map((a) => {
               const lp = loanProgress(a, data.txs)
               const activeParts = (a.parts ?? []).filter((pt) => partProgress(a, pt, data.txs).active)
-              const done = a.parts?.length ? activeParts.length === 0 : lp.left <= 0 && !!(a.endMonth || a.term || a.opening > 0)
+              const done = a.parts?.length ? activeParts.length === 0 : !a.ongoing && lp.left <= 0 && !!(a.endMonth || a.term || a.opening > 0)
               const pct = lp.term ? Math.min(1, lp.paid / lp.term) : 0
               return (
                 <div key={a.id} className="px-4 py-3.5">
@@ -526,7 +526,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                       )}
                       <span className="text-[13px] text-[var(--label-2)] tabular-nums">
                         {a.limit ? `${peso(Math.max(0, a.limit - Math.max(0, lp.left)))} available of ${peso(a.limit)} · ` : ''}
-                        {a.parts?.length ? `${activeParts.length} active loan${activeParts.length === 1 ? '' : 's'} · ${peso(activeParts.reduce((s, pt) => s + dueFor(pt, monthKey(new Date()), pt.monthly), 0))} this month` : done ? (a.limit ? 'nothing owed' : 'Paid off ') : `${peso(lp.left)} ${a.limit ? 'owed' : 'left'}${a.monthly ? ` · ${peso(a.monthly)}/mo` : ''}${a.dueDay ? ` · due ${dueLabel(a.dueDay, lp.paidThisMonth || (a.dueDay < new Date().getDate() && lp.unpaid === 0) ? 1 : 0)}` : ''}`}
+                        {a.parts?.length ? `${activeParts.length} active loan${activeParts.length === 1 ? '' : 's'} · ${peso(activeParts.reduce((s, pt) => s + dueFor(pt, monthKey(new Date()), pt.monthly), 0))} this month` : done ? (a.limit ? 'nothing owed' : 'Paid off ') : `${a.ongoing ? `Ongoing · ${peso(lp.left)} coming up` : `${peso(lp.left)} ${a.limit ? 'owed' : 'left'}`}${a.monthly ? ` · ${peso(a.monthly)}/mo` : ''}${a.dueDay ? ` · due ${dueLabel(a.dueDay, lp.paidThisMonth || (a.dueDay < new Date().getDate() && lp.unpaid === 0) ? 1 : 0)}` : ''}`}
                       </span>
                     </button>
                     {!a.parts?.length && !done && !lp.paidThisMonth && a.owner && a.payer === 'owner' && (
@@ -550,9 +550,9 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                   {a.parts?.length ? (
                     <LoanParts a={a} txs={data.txs} onPay={(pt) => { const bill = { id: partBillId(a, pt), name: `${a.name} · ${pt.name}`, amount: dueFor(pt, monthKey(new Date()), pt.monthly), dueDay: pt.dueDay, category: 'loans', loan: a.id }; if (a.owner && a.payer === 'owner') actions.addTx({ kind: 'payment', amount: bill.amount, account: '', to: a.id, category: 'loans', note: `${bill.name} (paid by ${a.owner})`, at: Date.now(), covered: true, bill: bill.id }); else setTxOpen({ kind: 'payment', bill, amount: bill.amount, to: a.id, note: `${bill.name} payment` }) }} onLogMonth={(pt, m, amt) => actions.saveAccount({ ...a, parts: a.parts!.map((x) => (x.id === pt.id ? { ...x, months: setMonth(x.months, m, amt) } : x)) }, a.id)} />
                   ) : (
-                    !done && <MonthAmount from={firstUnpaidMonth(a, data.txs)} months={a.months} until={a.endMonth} usual={installmentPlan(a, data.txs).thisMonth || a.monthly || 0} onLog={(m, amt) => actions.saveAccount({ ...a, months: setMonth(a.months, m, amt) }, a.id)} />
+                    !done && <MonthAmount ongoing={!!a.ongoing} from={firstUnpaidMonth(a, data.txs)} months={a.months} until={a.ongoing ? undefined : a.endMonth} usual={installmentPlan(a, data.txs).thisMonth || a.monthly || 0} onLog={(m, amt) => actions.saveAccount({ ...a, months: setMonth(a.months, m, amt) }, a.id)} />
                   )}
-                  {!a.parts?.length && lp.term > 0 && (
+                  {!a.parts?.length && !a.ongoing && lp.term > 0 && (
                     <>
                       <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-black/[.06]">
                         <motion.div className="h-full rounded-full" style={{ background: done ? '#ff9f0a' : GREEN }} initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} />
@@ -1019,13 +1019,14 @@ function DuesSummary({ data }: { data: MoneyData }) {
       continue
     }
     const lp = loanProgress(a, data.txs, now)
-    if (lp.left <= 0) continue
+    if (lp.left <= 0 && !a.ongoing) continue
     const usual = a.monthly || installmentPlan(a, data.txs).thisMonth || 0
     if (!usual && !a.months) continue
     // With a set number of months, only those; otherwise every month (each month's logged amount if any) until the balance is paid.
-    const left = lp.term ? lp.monthsLeft : 12
-    // Never more than what's left on the loan.
-    const amount = Math.min(lp.left, loanSum(a, usual, Math.min(12, left), lp.paidThisMonth))
+    const left = a.ongoing ? 12 : lp.term ? lp.monthsLeft : 12
+    // Never more than what's left on the loan (ongoing ones have no end, so each month counts).
+    const sum12 = loanSum(a, usual, Math.min(12, left), lp.paidThisMonth)
+    const amount = a.ongoing ? sum12 : Math.min(lp.left, sum12)
     if (amount) yearItems.push({ b: { id: `loanbill-${a.id}`, name: a.name, amount: usual, dueDay: a.dueDay ?? 0, category: 'loans', loan: a.id }, amount })
   }
   const yearPaid = 0
@@ -1486,6 +1487,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
   const [paidMonths, setPaidMonths] = useState('')
   const [startMonth, setStartMonth] = useState('')
   const [monthAmts, setMonthAmts] = useState<Record<string, string>>({})
+  const [ongoing, setOngoing] = useState(false)
   const [parts, setParts] = useState<LoanPart[]>([])
   const [endMonth, setEndMonth] = useState('')
   useEffect(() => {
@@ -1514,6 +1516,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
     setEndMonth(a?.endMonth ?? '')
     const old = a?.endMonth && !a.startMonth ? startFromEnd(a.endMonth, a.paidMonths ?? 0, a.dueDay ?? 1) : null
     setStartMonth(a?.startMonth ?? old?.start ?? '')
+    setOngoing(!!a?.ongoing)
     setMonthAmts(Object.fromEntries(Object.entries(a?.months ?? {}).map(([k, v]) => [k, String(v)])))
     if (old) setTerm(String(old.term))
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -1561,7 +1564,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
         {kind === 'loan' && !a && (
           <div className="flex flex-wrap gap-2">
             {['SPayLater', 'Shopee Loan (SLoan)'].map((p) => (
-              <button key={p} type="button" onClick={() => { setName(p); setColor('#ee4d2d') }} className="rounded-full bg-black/[.05] px-3.5 py-2 text-[15px]">
+              <button key={p} type="button" onClick={() => { setName(p); setColor('#ee4d2d'); setOngoing(/paylater/i.test(p)) }} className="rounded-full bg-black/[.05] px-3.5 py-2 text-[15px]">
                 {p}
               </button>
             ))}
@@ -1645,14 +1648,26 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
         )}
         {kind === 'loan' && !parts.length && (
           <div className="flex gap-3">
-            <Field label="Monthly payment">
-              <input inputMode="decimal" value={monthly} onChange={(e) => setMonthly(decimalText(e.target.value))} placeholder="e.g. 2500" className={inputCls} />
-            </Field>
+            {!ongoing && (
+              <Field label="Monthly payment">
+                <input inputMode="decimal" value={monthly} onChange={(e) => setMonthly(decimalText(e.target.value))} placeholder="e.g. 2500" className={inputCls} />
+              </Field>
+            )}
             <Field label="Due day">
               <input inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value.replace(/\D/g, ''))} placeholder="e.g. 10" className={inputCls} />
             </Field>
           </div>
         )}
+        {kind === 'loan' && !parts.length && (
+          <label className="flex items-center justify-between gap-3 rounded-[12px] bg-black/[.04] px-3.5 py-3">
+            <span>
+              <span className="block text-[16px]">Ongoing, no end month</span>
+              <span className="text-[13px] leading-snug text-[var(--label-2)]">Like SPayLater: you keep using it and each month’s bill is different.</span>
+            </span>
+            <input type="checkbox" checked={ongoing} onChange={(e) => setOngoing(e.target.checked)} className="size-6 shrink-0 accent-[#ee4d2d]" />
+          </label>
+        )}
+        {kind === 'loan' && !parts.length && ongoing && <OngoingMonthsEditor values={monthAmts} onChange={setMonthAmts} />}
         {kind === 'loan' && (
           <>
             <Field label="Whose loan">
@@ -1673,7 +1688,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
             {owner && <p className="-mt-2 text-[13px] leading-snug text-[var(--label-2)]">Not counted as your debt. {payer === 'me' ? `What you pay shows as Family spending.` : `Tracked only; it never comes out of your accounts.`}</p>}
           </>
         )}
-        {kind === 'loan' && !parts.length && (
+        {kind === 'loan' && !parts.length && !ongoing && (
           <div className="grid grid-cols-2 gap-3">
             <Field label="Start month">
               <span className="relative block">
@@ -1686,7 +1701,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
             </Field>
           </div>
         )}
-        {kind === 'loan' && !parts.length && (
+        {kind === 'loan' && !parts.length && !ongoing && (
           <div className="space-y-1.5">
             <Field label="Months already paid">
               <input inputMode="numeric" value={paidMonths} onChange={(e) => setPaidMonths(e.target.value.replace(/\D/g, ''))} placeholder="0" className={inputCls} />
@@ -1712,7 +1727,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
         <motion.button
           whileTap={{ scale: 0.97 }}
           disabled={!name.trim()}
-          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' || kind === 'loan' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, ...(kind === 'credit' && parseFloat(cashback) > 0 ? { cashbackStart: parseFloat(cbStart) || 0, cashbackSince: cbStart !== (a?.cashbackStart ? String(a.cashbackStart) : '') || !a?.cashbackSince ? Math.floor(Date.now() / 60000) * 60000 : a.cashbackSince, cashbackDay: cbDay ? Math.min(31, Math.max(1, parseInt(cbDay))) : undefined } : {}), color, interest: !isOwed(kind) ? parseFloat(interest) || undefined : undefined, main: !isOwed(kind) && main, monthly: kind === 'loan' ? parseFloat(monthly) || undefined : undefined, term: kind === 'loan' ? parseInt(term) || undefined : undefined, endMonth: kind === 'loan' ? endMonth || undefined : undefined, startMonth: kind === 'loan' && !parts.length ? startMonth || undefined : undefined, paidMonths: kind === 'loan' ? parseInt(paidMonths) || undefined : undefined, owner: kind === 'loan' ? owner.trim() || undefined : undefined, payer: kind === 'loan' && owner.trim() ? payer : undefined, parts: kind === 'loan' && parts.length ? parts.filter((x) => x.dueDay > 0).map((x) => ({ ...x, name: x.name.trim() || 'Loan' })) : undefined, months: kind === 'loan' && !parts.length ? (() => { const m = Object.fromEntries(Object.entries(monthAmts).filter(([, v]) => parseFloat(v) > 0).map(([k, v]) => [k, parseFloat(v)])); return Object.keys(m).length ? m : undefined })() : a?.months, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || parts[0]?.dueDay || 1)) : kind === 'credit' && dueDay ? Math.min(31, Math.max(1, parseInt(dueDay))) : undefined })}
+          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' || kind === 'loan' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, ...(kind === 'credit' && parseFloat(cashback) > 0 ? { cashbackStart: parseFloat(cbStart) || 0, cashbackSince: cbStart !== (a?.cashbackStart ? String(a.cashbackStart) : '') || !a?.cashbackSince ? Math.floor(Date.now() / 60000) * 60000 : a.cashbackSince, cashbackDay: cbDay ? Math.min(31, Math.max(1, parseInt(cbDay))) : undefined } : {}), color, interest: !isOwed(kind) ? parseFloat(interest) || undefined : undefined, main: !isOwed(kind) && main, monthly: kind === 'loan' && !ongoing ? parseFloat(monthly) || undefined : undefined, term: kind === 'loan' && !ongoing ? parseInt(term) || undefined : undefined, endMonth: kind === 'loan' && !ongoing ? endMonth || undefined : undefined, startMonth: kind === 'loan' && !parts.length && !ongoing ? startMonth || undefined : undefined, ongoing: kind === 'loan' && !parts.length && ongoing ? true : undefined, paidMonths: kind === 'loan' && !ongoing ? parseInt(paidMonths) || undefined : undefined, owner: kind === 'loan' ? owner.trim() || undefined : undefined, payer: kind === 'loan' && owner.trim() ? payer : undefined, parts: kind === 'loan' && parts.length ? parts.filter((x) => x.dueDay > 0).map((x) => ({ ...x, name: x.name.trim() || 'Loan' })) : undefined, months: kind === 'loan' && !parts.length ? (() => { const m = Object.fromEntries(Object.entries(monthAmts).filter(([, v]) => parseFloat(v) > 0).map(([k, v]) => [k, parseFloat(v)])); return Object.keys(m).length ? m : undefined })() : a?.months, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || parts[0]?.dueDay || 1)) : kind === 'credit' && dueDay ? Math.min(31, Math.max(1, parseInt(dueDay))) : undefined })}
           className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40"
           style={{ background: GREEN }}
         >
@@ -2089,7 +2104,7 @@ function setMonth(months: Record<string, number> | undefined, m: string, amt: nu
 }
 
 /** This month's amount, plus a month-by-month schedule for loans like SPayLater where each month is different. */
-function MonthAmount({ from, months, usual, until, onLog }: { from: string; months?: Record<string, number>; usual: number; until?: string; onLog: (month: string, amount: number | null) => void }) {
+function MonthAmount({ from, months, usual, until, onLog, ongoing }: { ongoing?: boolean; from: string; months?: Record<string, number>; usual: number; until?: string; onLog: (month: string, amount: number | null) => void }) {
   const now = monthKey(new Date())
   const [open, setOpen] = useState(false)
   const short = (k: string) => monthName(k).split(' ')[0].slice(0, 3)
@@ -2097,7 +2112,9 @@ function MonthAmount({ from, months, usual, until, onLog }: { from: string; mont
   const cur = months?.[from] ?? usual
   // Months to show: this month to the last payment (or 12 months), plus any month you logged further ahead.
   const lastLogged = Object.keys(months ?? {}).filter((k) => k >= now).sort().pop()
-  let end = until && until >= from ? until : addMonths(from, 11)
+  const [extra, setExtra] = useState(0)
+  // Ongoing loans only list the months you've added (plus any you add now); others run to the end month or 12 months.
+  let end = ongoing ? addMonths(lastLogged && lastLogged > from ? lastLogged : from, extra) : until && until >= from ? until : addMonths(from, 11)
   if (lastLogged && lastLogged > end) end = lastLogged
   const list: string[] = []
   for (let k = from; k <= end && list.length < 36; k = addMonths(k, 1)) list.push(k)
@@ -2120,7 +2137,7 @@ function MonthAmount({ from, months, usual, until, onLog }: { from: string; mont
       )}
       {open && (
         <div className="mt-2">
-          <p className="mb-1.5 text-[12px] leading-snug text-[var(--label-2)]">Type each month’s amount from your app. Empty months use {usual ? peso(usual) : 'the usual amount'}.</p>
+          <p className="mb-1.5 text-[12px] leading-snug text-[var(--label-2)]">{ongoing ? 'Type each month’s bill from your app. Add a month when its bill comes out.' : `Type each month’s amount from your app. Empty months use ${usual ? peso(usual) : 'the usual amount'}.`}</p>
           <div className="divide-y divide-black/[.06] rounded-[10px] bg-white">
             {list.map((k) => (
               <label key={k + (months?.[k] ?? '')} className="flex items-center gap-2 px-2.5 py-1.5">
@@ -2131,6 +2148,7 @@ function MonthAmount({ from, months, usual, until, onLog }: { from: string; mont
                   placeholder={usual ? String(usual) : '₱'}
                   aria-label={`Amount for ${monthName(k)}`}
                   onChange={(e) => (e.target.value = decimalText(e.target.value))}
+                  data-ongoing={ongoing ? '1' : undefined}
                   onBlur={(e) => {
                     const v = e.target.value.trim()
                     const n = v === '' ? null : parseFloat(v)
@@ -2142,6 +2160,11 @@ function MonthAmount({ from, months, usual, until, onLog }: { from: string; mont
               </label>
             ))}
           </div>
+          {ongoing && (
+            <button onClick={() => setExtra((n) => n + 1)} className="mt-1.5 flex items-center gap-1 text-[14px] font-semibold text-[#007aff]">
+              <Plus className="size-4" /> Add next month
+            </button>
+          )}
           <p className="mt-1.5 text-[12px] text-[var(--label-2)] tabular-nums">
             {list.length} month{list.length === 1 ? '' : 's'} · {peso(total)} in all
           </p>
@@ -2363,6 +2386,40 @@ function LoanMonthsEditor({ start, term, paid, usual, values, onChange }: { star
       <div className="mt-2 flex justify-between text-[14px] tabular-nums">
         <span className="text-[var(--label-2)]">Total {peso(total)}</span>
         <span className="font-semibold">Left to pay {peso(left)}</span>
+      </div>
+    </div>
+  )
+}
+
+/** In the loan form, for ongoing loans like SPayLater: only the months you add, each with its own bill. */
+function OngoingMonthsEditor({ values, onChange }: { values: Record<string, string>; onChange: (v: Record<string, string>) => void }) {
+  const now = monthKey(new Date())
+  const filled = Object.keys(values).filter((k) => k >= now && values[k] !== '').sort()
+  const [extra, setExtra] = useState(0)
+  const last = filled.length ? filled[filled.length - 1] : now
+  const list: string[] = []
+  for (let k = now; k <= addMonths(last, extra); k = addMonths(k, 1)) list.push(k)
+  const total = list.reduce((s, k) => s + (parseFloat(values[k] ?? '') || 0), 0)
+  return (
+    <div className="rounded-[14px] bg-black/[.035] p-3">
+      <p className="text-[15px] font-semibold">Monthly bills</p>
+      <p className="mb-2 text-[12.5px] leading-snug text-[var(--label-2)]">Type each month’s bill from SPayLater. Add the next month when its bill comes out.</p>
+      <div className="divide-y divide-black/[.06] rounded-[10px] bg-white">
+        {list.map((k) => (
+          <label key={k} className="flex items-center gap-2 px-2.5 py-1.5">
+            <span className="flex-1 text-[15px]">
+              {monthName(k)}
+              {k === now && <span className="text-[12px] text-[var(--label-2)]"> · this month</span>}
+            </span>
+            <input inputMode="decimal" value={values[k] ?? ''} placeholder="₱" onChange={(e) => onChange({ ...values, [k]: decimalText(e.target.value) })} aria-label={`Bill for ${monthName(k)}`} className="w-[110px] rounded-[8px] bg-black/[.05] px-2 py-1.5 text-right text-[16px] tabular-nums outline-none" />
+          </label>
+        ))}
+      </div>
+      <div className="mt-2 flex items-center justify-between">
+        <button type="button" onClick={() => setExtra((n) => n + 1)} className="flex items-center gap-1 text-[14px] font-semibold text-[#007aff]">
+          <Plus className="size-4" /> Add next month
+        </button>
+        <span className="text-[14px] font-semibold tabular-nums">Total {peso(total)}</span>
       </div>
     </div>
   )

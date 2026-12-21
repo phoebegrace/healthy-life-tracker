@@ -11,7 +11,7 @@ export const isMoney = (e: Entry) => e.foodId === MONEY_ACCOUNT || e.foodId === 
 export type AccountKind = 'cash' | 'bank' | 'ewallet' | 'credit' | 'loan'
 /** Credit cards and loans hold what you owe, not money you have. */
 export const isOwed = (k: AccountKind) => k === 'credit' || k === 'loan'
-export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number; term?: number; paidMonths?: number; since?: number; owner?: string; payer?: 'me' | 'owner'; endMonth?: string; startMonth?: string; parts?: LoanPart[]; months?: Record<string, number> }
+export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number; term?: number; paidMonths?: number; since?: number; owner?: string; payer?: 'me' | 'owner'; endMonth?: string; startMonth?: string; ongoing?: boolean; parts?: LoanPart[]; months?: Record<string, number> }
 
 /** One loan inside a lending account (e.g. several SLoan loans, each with its own due date). `months` holds amounts you logged for specific months (YYYY-MM). */
 export type LoanPart = { id: string; name: string; monthly: number; dueDay: number; startMonth?: string; term?: number; endMonth?: string; paidMonths?: number; since?: number; months?: Record<string, number> }
@@ -200,6 +200,11 @@ export function scheduleLeft(a: Account, txs: Tx[], now = new Date()): number | 
     return sum
   }
   // Old loans saved with only an amount left keep using it.
+  if (a.ongoing && !a.parts?.length) {
+    // Ongoing (like SPayLater): no end, just the months you've put amounts in, from the next unpaid one.
+    const mine = txs.filter((t) => t.to === a.id && t.kind === 'payment')
+    return Math.round(one({ monthly: a.monthly, months: a.months }, mine.some((t) => monthKey(t.at) === cm), 0) * 100) / 100
+  }
   const scheduled = !!(a.parts?.length || a.endMonth || a.term || Object.keys(a.months ?? {}).length || !(a.opening > 0))
   if (!scheduled) return null
   if (a.parts?.length) {
@@ -216,7 +221,7 @@ export function scheduleLeft(a: Account, txs: Tx[], now = new Date()): number | 
 /** The first month that still needs paying: after the months already paid when there's a start month, otherwise this month (or next, once paid). */
 export function firstUnpaidMonth(a: Account, txs: Tx[], part?: LoanPart, now = new Date()) {
   const cm = monthKey(now)
-  const x = part ?? a
+  const x = part ?? (a.ongoing ? { ...a, startMonth: undefined } : a)
   const keys = new Set(txs.filter((t) => t.kind === 'payment' && (part ? t.bill === partBillId(a, part) : t.to === a.id)).map((t) => monthKey(t.at)))
   if (x.startMonth) {
     const [y, m] = x.startMonth.split('-').map(Number)
@@ -575,7 +580,7 @@ export function moneySummary(d: MoneyData, now = new Date()): string {
       lines.push(`  ${a.name} is split into ${active.length} active loan(s), monthly total ₱${active.reduce((s, p) => s + dueFor(p, cm, p.monthly), 0)} this month:`)
       for (const p of active) lines.push(`  · ${p.name}: ₱${dueFor(p, cm, p.monthly)}/month, due day ${p.dueDay}${p.term ? `, ${p.term} months in all` : ''}${p.endMonth ? `, last payment ${p.endMonth}` : ''}${sched(p.months) ? `, amounts by month: ${sched(p.months)}` : ''}`)
     } else {
-      const extra = [a.term ? `${a.term} months in all` : '', a.endMonth ? `last payment ${a.endMonth}` : '', sched(a.months) ? `amounts by month (they differ each month): ${sched(a.months)}` : ''].filter(Boolean)
+      const extra = [a.ongoing ? 'ongoing, no end month (amount changes each month)' : '', a.term ? `${a.term} months in all` : '', a.endMonth ? `last payment ${a.endMonth}` : '', sched(a.months) ? `amounts by month (they differ each month): ${sched(a.months)}` : ''].filter(Boolean)
       if (extra.length) lines.push(`  ${a.name}: ${extra.join(', ')}`)
     }
   }
