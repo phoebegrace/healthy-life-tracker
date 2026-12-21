@@ -410,7 +410,10 @@ export function recos(d: MoneyData, now = new Date()): Reco[] {
   }
 
   // Loans vs income
-  const loanMonthly = d.accounts.filter((a) => a.kind === 'loan' && balanceOf(a, d.txs) > 0 && (!a.owner || a.payer !== 'owner')).reduce((s, a) => s + (a.monthly ?? 0), 0)
+  const cmk = monthKey(new Date())
+  const loanMonthly = d.accounts
+    .filter((a) => a.kind === 'loan' && balanceOf(a, d.txs) > 0 && (!a.owner || a.payer !== 'owner'))
+    .reduce((s, a) => s + (a.parts?.length ? a.parts.filter((p) => !p.endMonth || p.endMonth >= cmk).reduce((x, p) => x + dueFor(p, cmk, p.monthly), 0) : dueFor(a, cmk, a.monthly ?? 0)), 0)
   const income = expectedMonthlyIncome(d.bills) || cur.earned
   if (loanMonthly > 0 && income > 0) {
     const r = (loanMonthly + d.accounts.filter((a) => a.kind === 'credit').reduce((s, a) => s + Math.max(0, balanceOf(a, d.txs)) * 0.05, 0)) / income
@@ -516,7 +519,20 @@ export function moneySummary(d: MoneyData, now = new Date()): string {
     if (pc?.pending) lines.push(`${a.name} cashback pending: ₱${pc.pending}${pc.next ? `, credited ${pc.next.toDateString()}` : ''}`)
   }
   lines.push('\nAccounts:')
-  for (const a of d.accounts) lines.push(`- ${a.name} (${KIND_LOOK[a.kind].label}${a.main ? ', main' : ''}): ${isOwed(a.kind) ? 'owed' : 'balance'} ₱${balanceOf(a, d.txs)}${a.limit ? `, limit ₱${a.limit}` : ''}${a.monthly ? `, pays ₱${a.monthly}/month on day ${a.dueDay}` : ''}${a.kind === 'loan' && a.limit ? ` (credit line, limit ₱${a.limit})` : ''}${a.owner ? ` (this is ${a.owner}'s loan, ${a.payer === 'owner' ? `${a.owner} pays it` : 'but the user pays it'})` : ''}${a.cashback ? `, ${a.cashback}% cashback` : ''}${a.interest ? `, earns ${a.interest}% p.a. savings interest credited daily (20% tax withheld)` : ''}`)
+  for (const a of d.accounts) {
+    lines.push(`- ${a.name} (${KIND_LOOK[a.kind].label}${a.main ? ', main' : ''}): ${isOwed(a.kind) ? 'owed' : 'balance'} ₱${balanceOf(a, d.txs)}${a.limit ? `, limit ₱${a.limit}` : ''}${a.monthly ? `, pays ₱${a.monthly}/month on day ${a.dueDay}` : ''}${a.kind === 'loan' && a.limit ? ` (credit line, limit ₱${a.limit})` : ''}${a.owner ? ` (this is ${a.owner}'s loan, ${a.payer === 'owner' ? `${a.owner} pays it` : 'but the user pays it'})` : ''}${a.cashback ? `, ${a.cashback}% cashback` : ''}${a.interest ? `, earns ${a.interest}% p.a. savings interest credited daily (20% tax withheld)` : ''}`)
+    if (a.kind !== 'loan') continue
+    const cm = monthKey(new Date())
+    const sched = (m?: Record<string, number>) => Object.entries(m ?? {}).filter(([k]) => k >= cm).sort(([x], [y]) => x.localeCompare(y)).slice(0, 12).map(([k, v]) => `${k} ₱${v}`).join(', ')
+    if (a.parts?.length) {
+      const active = a.parts.filter((p) => !p.endMonth || p.endMonth >= cm)
+      lines.push(`  ${a.name} is split into ${active.length} active loan(s), monthly total ₱${active.reduce((s, p) => s + dueFor(p, cm, p.monthly), 0)} this month:`)
+      for (const p of active) lines.push(`  · ${p.name}: ₱${dueFor(p, cm, p.monthly)}/month, due day ${p.dueDay}${p.term ? `, ${p.term} months in all` : ''}${p.endMonth ? `, last payment ${p.endMonth}` : ''}${sched(p.months) ? `, amounts by month: ${sched(p.months)}` : ''}`)
+    } else {
+      const extra = [a.term ? `${a.term} months in all` : '', a.endMonth ? `last payment ${a.endMonth}` : '', sched(a.months) ? `amounts by month (they differ each month): ${sched(a.months)}` : ''].filter(Boolean)
+      if (extra.length) lines.push(`  ${a.name}: ${extra.join(', ')}`)
+    }
+  }
   const inc = d.bills.filter((b) => b.kind === 'income')
   lines.push('\nRegular income:')
   for (const b of inc) lines.push(`- ${b.name}: ${b.currency === 'USD' ? `$${b.amount} USD (about ₱${billPhp(b)} at today's rate)` : `₱${b.amount}`} ${b.weekday != null ? `every week on ${WEEKDAYS[b.weekday]}${b.orNextDay ? ' or the day after' : ''} (about ₱${Math.round((billPhp(b) * 52) / 12)}/month)` : `on day ${(b.days ?? [b.dueDay]).join(' & ')}`} into ${d.accounts.find((a) => a.id === b.account)?.name ?? 'main'}`)

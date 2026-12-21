@@ -547,9 +547,9 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                     {!a.parts?.length && !done && lp.paidThisMonth && <span className="text-[14px] font-semibold text-[#248a3d]">Paid <Glyph e="✓" /></span>}
                   </div>
                   {a.parts?.length ? (
-                    <LoanParts a={a} txs={data.txs} onPay={(pt) => { const bill = { id: partBillId(a, pt), name: `${a.name} · ${pt.name}`, amount: dueFor(pt, monthKey(new Date()), pt.monthly), dueDay: pt.dueDay, category: 'loans', loan: a.id }; if (a.owner && a.payer === 'owner') actions.addTx({ kind: 'payment', amount: bill.amount, account: '', to: a.id, category: 'loans', note: `${bill.name} (paid by ${a.owner})`, at: Date.now(), covered: true, bill: bill.id }); else setTxOpen({ kind: 'payment', bill, amount: bill.amount, to: a.id, note: `${bill.name} payment` }) }} onLogMonth={(pt, m, amt) => actions.saveAccount({ ...a, parts: a.parts!.map((x) => (x.id === pt.id ? { ...x, months: { ...x.months, [m]: amt } } : x)) }, a.id)} />
+                    <LoanParts a={a} txs={data.txs} onPay={(pt) => { const bill = { id: partBillId(a, pt), name: `${a.name} · ${pt.name}`, amount: dueFor(pt, monthKey(new Date()), pt.monthly), dueDay: pt.dueDay, category: 'loans', loan: a.id }; if (a.owner && a.payer === 'owner') actions.addTx({ kind: 'payment', amount: bill.amount, account: '', to: a.id, category: 'loans', note: `${bill.name} (paid by ${a.owner})`, at: Date.now(), covered: true, bill: bill.id }); else setTxOpen({ kind: 'payment', bill, amount: bill.amount, to: a.id, note: `${bill.name} payment` }) }} onLogMonth={(pt, m, amt) => actions.saveAccount({ ...a, parts: a.parts!.map((x) => (x.id === pt.id ? { ...x, months: setMonth(x.months, m, amt) } : x)) }, a.id)} />
                   ) : (
-                    !done && <MonthAmount label="This month" months={a.months} usual={installmentPlan(a, data.txs).thisMonth || a.monthly || 0} onLog={(m, amt) => actions.saveAccount({ ...a, months: { ...a.months, [m]: amt } }, a.id)} />
+                    !done && <MonthAmount label="This month" months={a.months} until={a.endMonth} usual={installmentPlan(a, data.txs).thisMonth || a.monthly || 0} onLog={(m, amt) => actions.saveAccount({ ...a, months: setMonth(a.months, m, amt) }, a.id)} />
                   )}
                   {!a.parts?.length && lp.term > 0 && (
                     <>
@@ -1019,7 +1019,8 @@ function DuesSummary({ data }: { data: MoneyData }) {
     if (lp.left <= 0) continue
     const usual = a.monthly || installmentPlan(a, data.txs).thisMonth || 0
     if (!usual && !a.months) continue
-    const left = lp.term ? lp.monthsLeft : usual ? Math.ceil(lp.left / usual) : 12
+    // With a set number of months, only those; otherwise every month (each month's logged amount if any) until the balance is paid.
+    const left = lp.term ? lp.monthsLeft : 12
     // Never more than what's left on the loan.
     const amount = Math.min(lp.left, loanSum(a, usual, Math.min(12, left), lp.paidThisMonth))
     if (amount) yearItems.push({ b: { id: `loanbill-${a.id}`, name: a.name, amount: usual, dueDay: a.dueDay ?? 0, category: 'loans', loan: a.id }, amount })
@@ -2068,51 +2069,69 @@ const addMonths = (m: string, n: number) => {
 }
 
 /** Log what's due for a month, for loans whose payment changes month to month (e.g. SPayLater). */
-function MonthAmount({ label, months, usual, onLog }: { label: string; months?: Record<string, number>; usual: number; onLog: (month: string, amount: number) => void }) {
+/** Set or clear (null) one month's amount. */
+function setMonth(months: Record<string, number> | undefined, m: string, amt: number | null) {
+  const next = { ...months }
+  if (amt == null) delete next[m]
+  else next[m] = amt
+  return next
+}
+
+/** This month's amount, plus a month-by-month schedule for loans like SPayLater where each month is different. */
+function MonthAmount({ label, months, usual, until, onLog }: { label: string; months?: Record<string, number>; usual: number; until?: string; onLog: (month: string, amount: number | null) => void }) {
   const now = monthKey(new Date())
   const [open, setOpen] = useState(false)
-  const [m, setM] = useState(now)
-  const [amt, setAmt] = useState('')
   const cur = months?.[now] ?? usual
-  const logged = Object.entries(months ?? {})
-    .filter(([k]) => k >= addMonths(now, -2))
-    .sort(([a], [b]) => a.localeCompare(b))
+  // Months to show: this month to the last payment (or 12 months), plus any month you logged further ahead.
+  const lastLogged = Object.keys(months ?? {}).filter((k) => k >= now).sort().pop()
+  let end = until && until >= now ? until : addMonths(now, 11)
+  if (lastLogged && lastLogged > end) end = lastLogged
+  const list: string[] = []
+  for (let k = now; k <= end && list.length < 36; k = addMonths(k, 1)) list.push(k)
+  const ahead = list.filter((k) => months?.[k] != null)
+  const total = list.reduce((s, k) => s + (months?.[k] ?? usual), 0)
   return (
     <div className="mt-2 rounded-[12px] bg-black/[.035] px-3 py-2">
       <div className="flex items-center justify-between gap-2 text-[14px]">
-        <span>
+        <span className="min-w-0">
           <span className="text-[var(--label-2)]">{label}: </span>
           <span className="font-semibold tabular-nums">{cur ? peso(cur) : 'not set'}</span>
           {months?.[now] != null && <span className="text-[12px] text-[var(--label-2)]"> · logged</span>}
         </span>
-        <button
-          onClick={() => {
-            setOpen((o) => !o)
-            setM(now)
-            setAmt(months?.[now] != null ? String(months[now]) : '')
-          }}
-          className="text-[14px] font-semibold text-[#007aff]"
-        >
-          {open ? 'Close' : 'Log a month'}
+        <button onClick={() => setOpen((o) => !o)} className="shrink-0 text-[14px] font-semibold text-[#007aff]">
+          {open ? 'Done' : 'Monthly amounts'}
         </button>
       </div>
-      {logged.length > 0 && !open && (
-        <p className="mt-0.5 text-[12px] text-[var(--label-2)] tabular-nums">{logged.map(([k, v]) => `${monthName(k).split(' ')[0]} ${peso(v)}`).join(' · ')}</p>
+      {!open && ahead.length > 0 && (
+        <p className="mt-0.5 truncate text-[12px] text-[var(--label-2)] tabular-nums">{ahead.slice(0, 4).map((k) => `${monthName(k).split(' ')[0].slice(0, 3)} ${peso(months![k])}`).join(' · ')}{ahead.length > 4 ? ' …' : ''}</p>
       )}
       {open && (
-        <div className="mt-2 flex items-center gap-2">
-          <input type="month" value={m} onChange={(e) => { setM(e.target.value || now); setAmt(months?.[e.target.value] != null ? String(months[e.target.value]) : '') }} className="min-w-0 flex-1 rounded-[8px] bg-white px-2 py-1.5 text-[14px]" aria-label="Month" />
-          <input inputMode="decimal" value={amt} onChange={(e) => setAmt(decimalText(e.target.value))} placeholder="₱ amount" className="w-[100px] rounded-[8px] bg-white px-2 py-1.5 text-[14px] outline-none" aria-label="Amount due" />
-          <button
-            disabled={!amt}
-            onClick={() => {
-              onLog(m, parseFloat(amt) || 0)
-              setOpen(false)
-            }}
-            className="rounded-full bg-[#007aff] px-3 py-1.5 text-[13px] font-semibold text-white disabled:opacity-40"
-          >
-            Save
-          </button>
+        <div className="mt-2">
+          <p className="mb-1.5 text-[12px] leading-snug text-[var(--label-2)]">Type each month’s amount from your app. Empty months use {usual ? peso(usual) : 'the usual amount'}.</p>
+          <div className="divide-y divide-black/[.06] rounded-[10px] bg-white">
+            {list.map((k) => (
+              <label key={k + (months?.[k] ?? '')} className="flex items-center gap-2 px-2.5 py-1.5">
+                <span className="flex-1 text-[14px]">{monthName(k)}{k === now ? <span className="text-[12px] text-[var(--label-2)]"> · this month</span> : null}</span>
+                <input
+                  inputMode="decimal"
+                  defaultValue={months?.[k] ?? ''}
+                  placeholder={usual ? String(usual) : '₱'}
+                  aria-label={`Amount for ${monthName(k)}`}
+                  onChange={(e) => (e.target.value = decimalText(e.target.value))}
+                  onBlur={(e) => {
+                    const v = e.target.value.trim()
+                    const n = v === '' ? null : parseFloat(v)
+                    if (n === (months?.[k] ?? null)) return
+                    onLog(k, n != null && !isNaN(n) ? n : null)
+                  }}
+                  className="w-[110px] rounded-[8px] bg-black/[.05] px-2 py-1.5 text-right text-[16px] tabular-nums outline-none"
+                />
+              </label>
+            ))}
+          </div>
+          <p className="mt-1.5 text-[12px] text-[var(--label-2)] tabular-nums">
+            {list.length} month{list.length === 1 ? '' : 's'} · {peso(total)} in all
+          </p>
         </div>
       )}
     </div>
@@ -2120,7 +2139,7 @@ function MonthAmount({ label, months, usual, onLog }: { label: string; months?: 
 }
 
 /** Each loan inside an account (e.g. SLoan), with its own due date and progress. */
-function LoanParts({ a, txs, onPay, onLogMonth }: { a: Account; txs: Tx[]; onPay: (p: LoanPart) => void; onLogMonth: (p: LoanPart, month: string, amount: number) => void }) {
+function LoanParts({ a, txs, onPay, onLogMonth }: { a: Account; txs: Tx[]; onPay: (p: LoanPart) => void; onLogMonth: (p: LoanPart, month: string, amount: number | null) => void }) {
   const now = new Date()
   const parts = [...(a.parts ?? [])].sort((x, y) => x.dueDay - y.dueDay)
   return (
@@ -2165,7 +2184,7 @@ function LoanParts({ a, txs, onPay, onLogMonth }: { a: Account; txs: Tx[]; onPay
                 </p>
               </>
             )}
-            {pp.active && <MonthAmount label="This month" months={p.months} usual={p.monthly} onLog={(m, v) => onLogMonth(p, m, v)} />}
+            {pp.active && <MonthAmount label="This month" months={p.months} until={p.endMonth} usual={p.monthly} onLog={(m, v) => onLogMonth(p, m, v)} />}
           </div>
         )
       })}
