@@ -1,4 +1,4 @@
-import { ChevronDown, Eye, EyeOff, RefreshCw, Settings, Sparkles } from 'lucide-react'
+import { ChevronDown, Church, Dumbbell, Eye, EyeOff, Moon, RefreshCw, Settings, Sparkles } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 
@@ -38,7 +38,7 @@ const AREA: Record<Highlights['areas'][number]['area'], { emoji: string; label: 
 }
 const STATUS = { good: '#34c759', okay: '#ff9f0a', watch: '#ff3b30' }
 
-export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, recap, checklist, skin, onSettings, work, updating = [], nudges = [], workTasks, onAsk }: { onAsk?: () => void; workTasks?: ReactNode; nudges?: Nudge[]; work?: string; updating?: Area[]; stats: HomeStats; highlights: Highlights | null; loading: boolean; onRefresh: () => void; signedIn: boolean; go: Go; recap: ReactNode; checklist: ReactNode; skin: ReactNode; onSettings: () => void }) {
+export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, recap, checklist, skin, onSettings, work, updating = [], nudges = [], workTasks, onAsk, habits }: { habits?: ReactNode; onAsk?: () => void; workTasks?: ReactNode; nudges?: Nudge[]; work?: string; updating?: Area[]; stats: HomeStats; highlights: Highlights | null; loading: boolean; onRefresh: () => void; signedIn: boolean; go: Go; recap: ReactNode; checklist: ReactNode; skin: ReactNode; onSettings: () => void }) {
   const h = new Date().getHours()
   const hello = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
   const [range, setRange] = useState<'day' | 'week'>('day')
@@ -193,6 +193,8 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
 
       {skin}
 
+      {habits}
+
       {workTasks}
 
       <Section
@@ -287,5 +289,42 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
         )}
       </Section>
     </div>
+  )
+}
+
+/** Home: a small Habits card — sleep, Simbang Gabi (Dec 16–24) and workout, each with one quick action. */
+export function HabitsMini({ sleepMins, simbang, workoutDone, onLogSleep, onToggleSimbang, onToggleWorkout, onOpen }: { sleepMins: number; simbang: { done: number; tonight: boolean } | null; workoutDone: boolean; onLogSleep: () => void; onToggleSimbang: () => void; onToggleWorkout: () => void; onOpen: () => void }) {
+  const row = (icon: ReactNode, color: string, title: string, sub: string, cta: ReactNode) => (
+    <div className="flex items-center gap-3 px-4 py-2.5">
+      <span className="grid size-8 shrink-0 place-items-center rounded-[9px] text-white" style={{ background: color }}>
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold">{title}</span>
+        <span className="block truncate text-[13px] text-[var(--label-2)]">{sub}</span>
+      </span>
+      {cta}
+    </div>
+  )
+  const btn = (done: boolean, label: string, onClick: () => void, color: string) => (
+    <motion.button whileTap={{ scale: 0.93 }} onClick={() => { haptic(5); onClick() }} className={`shrink-0 rounded-full px-3 py-1.5 text-[14px] font-semibold ${done ? 'text-white' : 'bg-black/[.05]'}`} style={done ? { background: color } : { color }}>
+      {label}
+    </motion.button>
+  )
+  return (
+    <Section
+      title="Habits"
+      action={
+        <button onClick={onOpen} className="text-[15px] text-[#007aff]">
+          Open →
+        </button>
+      }
+    >
+      <div className="divide-y divide-black/[.06]">
+        {row(<Moon className="size-4" />, '#5856d6', 'Sleep', sleepMins ? `${Math.floor(sleepMins / 60)}h ${sleepMins % 60}m today, naps included` : 'Not logged yet today', btn(false, sleepMins ? '+ Nap' : 'Log', onLogSleep, '#5856d6'))}
+        {simbang && row(<Church className="size-4" />, '#f09a37', 'Simbang Gabi', `${simbang.done} of 9 nights`, btn(simbang.tonight, simbang.tonight ? 'Went ✓' : 'I went', onToggleSimbang, '#f09a37'))}
+        {row(<Dumbbell className="size-4" />, '#ff2d55', 'Workout', workoutDone ? 'Done today, nice' : 'Move your body today', btn(workoutDone, workoutDone ? 'Done ✓' : 'Mark done', onToggleWorkout, '#ff2d55'))}
+      </div>
+    </Section>
   )
 }

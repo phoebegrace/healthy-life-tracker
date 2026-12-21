@@ -24,12 +24,12 @@ import { useReminders } from '@/lib/reminders'
 import { makeSticker, preloadCutout } from '@/lib/cutout'
 import { flySticker, revealOnScroll } from '@/lib/motion'
 import { cloudAvailable, signIn, signOut, signUp, useSession } from '@/lib/sync'
-import { extrasOf, FITNESS_PROFILE, SKIN_PROFILE, SKIN_SCAN, JOURNAL_NOTE, STEPS, dateOf, isMeta, isNote, keyOf, noteId, shrinkPhoto, stepsId, useChecks, useEntries, useWater, type Entry, type JournalExtras } from '@/lib/store'
+import { extrasOf, SIMBANG_GABI, FITNESS_PROFILE, SKIN_PROFILE, SKIN_SCAN, JOURNAL_NOTE, STEPS, dateOf, isMeta, isNote, keyOf, noteId, shrinkPhoto, stepsId, useChecks, useEntries, useWater, type Entry, type JournalExtras } from '@/lib/store'
 import { SURVEY, type FitnessProfile } from '@/lib/workouts'
 import { MoneyAutomateSheet, MoneyView, type MoneyActions } from '@/components/app/money-view'
 import { AchievementsCard, UnlockPopup } from '@/components/app/achievements'
 import { statementId, type StatementReading, MONEY_ANALYSIS, moneySummary, type MoneyAnalysis, MONEY_BUDGET, goalEntry, accountEntry, billEntry, findAccount, guessCategory, mainAccount, moneyOf, txEntry } from '@/lib/money'
-import { HomeView, type HomeStats } from '@/components/app/home-view'
+import { HabitsMini, HomeView, type HomeStats } from '@/components/app/home-view'
 import { ReceiptSheet, type ReceiptSave } from '@/components/app/receipt-sheet'
 import { MeCard } from '@/components/app/me-card'
 import { clear as idbClear, del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval'
@@ -949,6 +949,17 @@ export default function App() {
                 onRefresh={() => void runHighlights()}
                 updating={hlUpdating}
                 onAsk={() => setChatOpen(true)}
+                habits={
+                  <HabitsMini
+                    sleepMins={sleepByDay[todayKey] ?? 0}
+                    simbang={(() => { const d = dateOf(todayKey); if (d.getMonth() !== 11 || d.getDate() < 16 || d.getDate() > 24) return null; const nights = Array.from({ length: 9 }, (_, i) => keyOf(new Date(d.getFullYear(), 11, 16 + i))); return { done: nights.filter((k) => checks.isDone(k, SIMBANG_GABI)).length, tonight: checks.isDone(todayKey, SIMBANG_GABI) } })()}
+                    workoutDone={checks.isDone(todayKey, 'workout')}
+                    onLogSleep={() => setLogSleepOpen(true)}
+                    onToggleSimbang={() => checks.toggle(todayKey, SIMBANG_GABI)}
+                    onToggleWorkout={() => checks.toggle(todayKey, 'workout')}
+                    onOpen={() => go('habits')}
+                  />
+                }
                 workTasks={<WorkToday data={work} onToggle={(t) => workActions.saveTask({ ...t, done: !t.done, doneAt: t.done ? undefined : Date.now() })} onOpen={() => go('work')} />}
                 nudges={nudges}
                 signedIn={!!session}
