@@ -172,12 +172,14 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
   const project = data.projects.find((p) => p.id === nav.project)
   // If something was deleted (here or on another device), step back.
   useEffect(() => {
-    if (nav.project && !project) setNav({ folder: nav.folder, client: nav.client })
+    if (nav.project && !project) setNav(nav.client ? { folder: nav.folder, client: nav.client } : {})
     else if (nav.client && !client) setNav({ folder: nav.folder })
     else if (nav.folder && !data.folders.some((f) => f.id === nav.folder)) setNav({})
   }, [nav, project, client])
 
   const clientsHere = data.clients.filter((c) => c.folder === folder.id)
+  // Projects without a client sit on the main Work screen.
+  const loose = data.projects.filter((p) => !p.client || !data.clients.some((c) => c.id === p.client))
   const projectsOf = (cid: string) => data.projects.filter((p) => p.client === cid)
   const tasksOf = (pid: string) => data.tasks.filter((t) => t.project === pid)
   const tasksOfClient = (cid: string) => {
@@ -210,9 +212,9 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
   return (
     <div className="space-y-5">
       <AnimatePresence mode="wait" initial={false}>
-        {project && client ? (
+        {project ? (
           <motion.div key={`p-${project.id}`} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} className="space-y-5">
-            <BackBar label={client.name} onBack={() => go({ folder: client.folder, client: client.id })} onMore={() => setProjectSheet(project)} />
+            <BackBar label={client?.name ?? 'Work'} onBack={() => (client ? go({ folder: client.folder, client: client.id }) : go({}))} onMore={() => setProjectSheet(project)} />
             <ProjectPage project={project} client={client} photos={photos} tasks={tasksOf(project.id)} onToggle={toggle} onAdd={(t) => actions.saveTask(t)} onOpenTask={setTaskSheet} />
           </motion.div>
         ) : client ? (
@@ -320,6 +322,48 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
                   )
                 })}
               </div>
+            </Section>
+
+            <Section
+              title="Projects"
+              action={
+                <button onClick={() => setProjectSheet({ client: '' })} className="flex items-center gap-1 text-[15px] font-semibold text-[#007aff]">
+                  <Plus className="size-4" /> Project
+                </button>
+              }
+              footer="Projects on their own, without a folder or client."
+            >
+              {loose.length === 0 ? (
+                <button onClick={() => setProjectSheet({ client: '' })} className="w-full px-4 py-3.5 text-left text-[15px] text-[#007aff]">
+                  + Add a project
+                </button>
+              ) : (
+                <div className="divide-y divide-black/[.06]">
+                  {loose.map((p) => {
+                    const pr = progress(tasksOf(p.id))
+                    const late = tasksOf(p.id).filter((x) => isOverdue(x, today)).length
+                    return (
+                      <button key={p.id} onClick={() => go({ project: p.id })} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
+                        <Logo src={p.logo ? photos[p.logo] : undefined} name={p.name} color="#007aff" size={44} />
+                        <span className="min-w-0 flex-1">
+                          <span className={`block truncate text-[17px] font-semibold ${p.status === 'done' ? 'text-[var(--label-2)] line-through' : ''}`}>{p.name}</span>
+                          <span className="block text-[13px] text-[var(--label-2)]">
+                            {pr.total ? `${pr.done}/${pr.total} done` : 'No tasks yet'}
+                            {late ? <span className="text-[#ff3b30]"> · {late} late</span> : null}
+                            {p.due ? ` · due ${dueLabel(p.due, today)}` : ''}
+                          </span>
+                          {pr.total > 0 && (
+                            <span className="mt-1.5 block">
+                              <Bar pct={pr.pct} color="#007aff" />
+                            </span>
+                          )}
+                        </span>
+                        <ChevronRight className="size-4 shrink-0 text-[var(--label-3,#c7c7cc)]" />
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
             </Section>
           </motion.div>
           ) : (
@@ -447,12 +491,12 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
         onSave={(p, logo) => {
           actions.saveProject(p, logo)
           setProjectSheet(null)
-          if (!projectSheet?.id) go({ folder: data.clients.find((c) => c.id === p.client)?.folder, client: p.client, project: p.id })
+          if (!projectSheet?.id) go(p.client ? { folder: data.clients.find((c) => c.id === p.client)?.folder, client: p.client, project: p.id } : { project: p.id })
         }}
         onDelete={(p) => {
           actions.deleteProject(p)
           setProjectSheet(null)
-          go({ folder: data.clients.find((c) => c.id === p.client)?.folder, client: p.client })
+          go(p.client ? { folder: data.clients.find((c) => c.id === p.client)?.folder, client: p.client } : {})
         }}
       />
       <TaskSheet
@@ -522,7 +566,7 @@ function TaskRow({ t, sub, color = '#007aff', onToggle, onOpen }: { t: Task; sub
   )
 }
 
-function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTask }: { project: Project; client: Client; photos: Record<string, string>; tasks: Task[]; onToggle: (t: Task) => void; onAdd: (t: Task) => void; onOpenTask: (t: Task) => void }) {
+function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTask }: { project: Project; client?: Client; photos: Record<string, string>; tasks: Task[]; onToggle: (t: Task) => void; onAdd: (t: Task) => void; onOpenTask: (t: Task) => void }) {
   const [text, setText] = useState('')
   const [due, setDue] = useState('')
   const [showDone, setShowDone] = useState(false)
@@ -530,6 +574,7 @@ function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTa
   const open = tasks.filter((t) => !t.done).sort((a, b) => (a.priority === 'high' ? 0 : 1) - (b.priority === 'high' ? 0 : 1) || (a.due ?? '9').localeCompare(b.due ?? '9') || a.order - b.order)
   const done = tasks.filter((t) => t.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))
   const pr = progress(tasks)
+  const color = client?.color ?? '#007aff'
   const add = () => {
     const title = text.trim()
     if (!title) return
@@ -542,9 +587,9 @@ function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTa
   return (
     <>
       <div className="mx-4 flex items-center gap-3.5">
-        <Logo src={project.logo ? photos[project.logo] : client.logo ? photos[client.logo] : undefined} name={project.name} color={client.color} size={56} />
+        <Logo src={project.logo ? photos[project.logo] : client?.logo ? photos[client.logo] : undefined} name={project.name} color={color} size={56} />
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-semibold text-[var(--label-2)]">{client.name}</p>
+          {client && <p className="text-[13px] font-semibold text-[var(--label-2)]">{client.name}</p>}
           <h1 className="text-[26px] leading-tight font-bold">{project.name}</h1>
           <p className="text-[14px] text-[var(--label-2)]">
             {pr.total ? `${pr.done} of ${pr.total} done` : 'No tasks yet'}
@@ -555,7 +600,7 @@ function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTa
       </div>
       {pr.total > 0 && (
         <div className="mx-4 -mt-2">
-          <Bar pct={pr.pct} color={client.color} />
+          <Bar pct={pr.pct} color={color} />
         </div>
       )}
       {project.note && <p className="mx-4 text-[15px] leading-snug">{project.note}</p>}
@@ -584,7 +629,7 @@ function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTa
           <AnimatePresence initial={false}>
             {open.map((t) => (
               <motion.div key={t.id} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
-                <TaskRow t={t} color={client.color} onToggle={() => onToggle(t)} onOpen={() => onOpenTask(t)} />
+                <TaskRow t={t} color={color} onToggle={() => onToggle(t)} onOpen={() => onOpenTask(t)} />
               </motion.div>
             ))}
           </AnimatePresence>
@@ -597,7 +642,7 @@ function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTa
             {showDone && (
               <div className="divide-y divide-black/[.06]">
                 {done.map((t) => (
-                  <TaskRow key={t.id} t={t} color={client.color} onToggle={() => onToggle(t)} onOpen={() => onOpenTask(t)} />
+                  <TaskRow key={t.id} t={t} color={color} onToggle={() => onToggle(t)} onOpen={() => onOpenTask(t)} />
                 ))}
               </div>
             )}
@@ -772,7 +817,7 @@ function ProjectSheet({ value, photos, count, onClose, onSave, onDelete }: { val
           <p className="mb-1.5 text-[13px] text-[var(--label-2)]">Project logo (optional, else the client’s)</p>
           <LogoPicker current={logo?.url ?? (d.logo ? photos[d.logo] : undefined)} color="#8e8e93" name={d.name ?? ''} onPick={(blob, url) => setLogo({ blob, url })} />
         </div>
-        <SaveButton disabled={!d.name?.trim() || !d.client} onClick={() => onSave({ id: d.id ?? newWorkId('wp'), client: d.client!, name: d.name!.trim(), status: d.status ?? 'active', due: d.due, logo: d.logo, note: d.note, order: d.order ?? count }, logo?.blob ?? null)}>
+        <SaveButton disabled={!d.name?.trim()} onClick={() => onSave({ id: d.id ?? newWorkId('wp'), client: d.client ?? '', name: d.name!.trim(), status: d.status ?? 'active', due: d.due, logo: d.logo, note: d.note, order: d.order ?? count }, logo?.blob ?? null)}>
           {value?.id ? 'Save' : 'Create project'}
         </SaveButton>
         {value?.id && <DeleteButton label="Delete project and its tasks" onConfirm={() => onDelete(value as Project)} />}
