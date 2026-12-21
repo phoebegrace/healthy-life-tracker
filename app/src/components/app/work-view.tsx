@@ -26,9 +26,51 @@ export const FolderIcon = ({ name, className = 'size-4' }: { name: string; class
 
 const field = 'w-full rounded-[10px] bg-black/[.05] px-3 py-2.5 text-[16px] outline-none focus:ring-2 focus:ring-[#007aff]/40'
 
+/** Light logos (e.g. white on transparent) get a dark tile so they don't vanish on white. */
+const lightCache = new Map<string, boolean>()
+function useIsLight(src?: string) {
+  const [light, setLight] = useState<boolean | null>(() => (src ? lightCache.get(src) ?? null : null))
+  useEffect(() => {
+    if (!src) return
+    if (lightCache.has(src)) {
+      setLight(lightCache.get(src)!)
+      return
+    }
+    const img = new Image()
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas')
+        c.width = 32
+        c.height = 32
+        const g = c.getContext('2d', { willReadFrequently: true })!
+        g.drawImage(img, 0, 0, 32, 32)
+        const d = g.getImageData(0, 0, 32, 32).data
+        let sum = 0
+        let weight = 0
+        let clear = 0
+        for (let i = 0; i < d.length; i += 4) {
+          const a = d[i + 3] / 255
+          if (a < 0.1) clear++
+          sum += (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) * a
+          weight += a
+        }
+        // Only logos with see-through areas can disappear; solid images are fine on white.
+        const isLight = clear > 64 && weight > 0 && sum / weight > 200
+        lightCache.set(src, isLight)
+        setLight(isLight)
+      } catch {
+        setLight(false)
+      }
+    }
+    img.src = src
+  }, [src])
+  return light
+}
+
 function Logo({ src, name, color, size = 44 }: { src?: string; name: string; color: string; size?: number }) {
+  const light = useIsLight(src)
   return src ? (
-    <img src={src} alt="" className="shrink-0 rounded-[12px] bg-white object-contain p-[6%] shadow-[0_0_0_1px_rgba(0,0,0,.08)]" style={{ width: size, height: size }} />
+    <img src={src} alt="" className="shrink-0 rounded-[12px] object-contain p-[8%] shadow-[0_0_0_1px_rgba(0,0,0,.08)]" style={{ width: size, height: size, background: light ? '#1c1c1e' : '#fff' }} />
   ) : (
     <span className="grid shrink-0 place-items-center rounded-[12px] font-bold text-white" style={{ width: size, height: size, background: color, fontSize: size * 0.42 }}>
       {name.trim().slice(0, 1).toUpperCase() || '?'}
