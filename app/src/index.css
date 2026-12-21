@@ -495,3 +495,19 @@ img { -webkit-touch-callout: none; -webkit-user-drag: none; }
   --tw-ring-inset: inset;
   outline-offset: -2px;
 }
+
+/* iPhone Safari draws date/time fields wider than their box; keep them inside. */
+input[type='date'],
+input[type='datetime-local'],
+input[type='month'],
+input[type='time'] {
+  min-width: 0;
+  max-width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+}
+input::-webkit-date-and-time-value {
+  text-align: left;
+  min-height: 1.4em;
+}

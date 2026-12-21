@@ -21,7 +21,14 @@ export const dueFor = (x: { months?: Record<string, number> }, month: string, fa
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
 /** covered: paid by someone else (e.g. parents), so it never touches your balances or spending. */
 export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string; covered?: boolean; installments?: number }
-export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean; parents?: boolean; share?: { name: string; amount: number }[]; repeat?: 'monthly' | 'yearly' | 'once'; dueMonth?: number; dueYear?: number }
+export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean; parents?: boolean; share?: { name: string; amount: number }[]; repeat?: 'monthly' | 'yearly' | 'once'; dueMonth?: number; dueYear?: number; currency?: 'USD' }
+
+/** Today's USD→PHP rate, set by the app when it loads (see lib/fx). Income in USD counts in pesos at this rate. */
+let USD_RATE = 0
+export const setUsdRate = (r: number) => {
+  USD_RATE = r
+}
+export const billPhp = (b: Pick<Bill, 'amount' | 'currency'>) => (b.currency === 'USD' ? Math.round(b.amount * USD_RATE * 100) / 100 : b.amount)
 
 export const KIND_LOOK: Record<AccountKind, { label: string; emoji: string }> = {
   cash: { label: 'Cash', emoji: '💵' },
@@ -343,7 +350,7 @@ export function incomeStatus(bills: Bill[], txs: Tx[], now = new Date()) {
     .sort((a, b) => a.day - b.day)
 }
 /** Average monthly income from the schedule (weekly pay counts as 52 weeks ÷ 12 months). */
-export const expectedMonthlyIncome = (bills: Bill[]) => bills.filter((b) => b.kind === 'income').reduce((s, b) => s + (b.weekday != null ? (b.amount * 52) / 12 : b.amount * (b.days?.length || 1)), 0)
+export const expectedMonthlyIncome = (bills: Bill[]) => bills.filter((b) => b.kind === 'income').reduce((s, b) => s + (b.weekday != null ? (billPhp(b) * 52) / 12 : billPhp(b) * (b.days?.length || 1)), 0)
 
 /* ───────── tips ───────── */
 
@@ -509,13 +516,13 @@ export function moneySummary(d: MoneyData, now = new Date()): string {
     if (pc?.pending) lines.push(`${a.name} cashback pending: ₱${pc.pending}${pc.next ? `, credited ${pc.next.toDateString()}` : ''}`)
   }
   lines.push('\nAccounts:')
-  for (const a of d.accounts) lines.push(`- ${a.name} (${KIND_LOOK[a.kind].label}${a.main ? ', main' : ''}): ${isOwed(a.kind) ? 'owed' : 'balance'} ₱${balanceOf(a, d.txs)}${a.limit ? `, limit ₱${a.limit}` : ''}${a.monthly ? `, pays ₱${a.monthly}/month on day ${a.dueDay}` : ''}${a.kind === 'loan' && a.limit ? ` (credit line, limit ₱${a.limit})` : ''}${a.owner ? ` (this is ${a.owner}'s loan, ${a.payer === 'owner' ? `${a.owner} pays it` : 'but she pays it'})` : ''}${a.cashback ? `, ${a.cashback}% cashback` : ''}${a.interest ? `, earns ${a.interest}% p.a. savings interest credited daily (20% tax withheld)` : ''}`)
+  for (const a of d.accounts) lines.push(`- ${a.name} (${KIND_LOOK[a.kind].label}${a.main ? ', main' : ''}): ${isOwed(a.kind) ? 'owed' : 'balance'} ₱${balanceOf(a, d.txs)}${a.limit ? `, limit ₱${a.limit}` : ''}${a.monthly ? `, pays ₱${a.monthly}/month on day ${a.dueDay}` : ''}${a.kind === 'loan' && a.limit ? ` (credit line, limit ₱${a.limit})` : ''}${a.owner ? ` (this is ${a.owner}'s loan, ${a.payer === 'owner' ? `${a.owner} pays it` : 'but the user pays it'})` : ''}${a.cashback ? `, ${a.cashback}% cashback` : ''}${a.interest ? `, earns ${a.interest}% p.a. savings interest credited daily (20% tax withheld)` : ''}`)
   const inc = d.bills.filter((b) => b.kind === 'income')
   lines.push('\nRegular income:')
-  for (const b of inc) lines.push(`- ${b.name}: ₱${b.amount} ${b.weekday != null ? `every week on ${WEEKDAYS[b.weekday]}${b.orNextDay ? ' or the day after' : ''} (about ₱${Math.round((b.amount * 52) / 12)}/month)` : `on day ${(b.days ?? [b.dueDay]).join(' & ')}`} into ${d.accounts.find((a) => a.id === b.account)?.name ?? 'main'}`)
+  for (const b of inc) lines.push(`- ${b.name}: ${b.currency === 'USD' ? `$${b.amount} USD (about ₱${billPhp(b)} at today's rate)` : `₱${b.amount}`} ${b.weekday != null ? `every week on ${WEEKDAYS[b.weekday]}${b.orNextDay ? ' or the day after' : ''} (about ₱${Math.round((billPhp(b) * 52) / 12)}/month)` : `on day ${(b.days ?? [b.dueDay]).join(' & ')}`} into ${d.accounts.find((a) => a.id === b.account)?.name ?? 'main'}`)
   if (!inc.length) lines.push('- none set')
   lines.push('\nBills & subscriptions:')
-  for (const b of d.bills.filter((b) => b.kind !== 'income')) lines.push(`- ${b.name} (${catOf(b.category).label}): ${b.amount ? `₱${b.amount}` : 'amount not set'}${b.dueDay ? ` due day ${b.dueDay}` : ''}${b.parents ? ' (her parents pay this, not her)' : ''}${b.repeat === 'yearly' ? ' (yearly)' : b.repeat === 'once' ? ' (one-time)' : ' (monthly)'}${b.share?.length ? ` (shared: ${b.share.map((p) => `${p.name} pays her ₱${p.amount}`).join(', ')})` : ''}`)
+  for (const b of d.bills.filter((b) => b.kind !== 'income')) lines.push(`- ${b.name} (${catOf(b.category).label}): ${b.amount ? `₱${b.amount}` : 'amount not set'}${b.dueDay ? ` due day ${b.dueDay}` : ''}${b.parents ? ' (parents pay this)' : ''}${b.repeat === 'yearly' ? ' (yearly)' : b.repeat === 'once' ? ' (one-time)' : ' (monthly)'}${b.share?.length ? ` (shared: ${b.share.map((p) => `${p.name} pays ₱${p.amount}`).join(', ')})` : ''}`)
   lines.push('\nSavings goals:')
   for (const g of d.goals) lines.push(`- ${g.name}: saved ₱${g.saved} of ₱${g.target}${g.by ? ` by ${g.by}` : ''}`)
   if (!d.goals.length) lines.push('- none')
@@ -622,7 +629,7 @@ export function monthForecast(d: MoneyData, now = new Date()) {
   const t = totals(d)
   const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59)
   const incoming: { label: string; amount: number }[] = []
-  for (const p of incomeStatus(d.bills, d.txs, now)) if (!p.received && p.daysLeft >= (p.bill.orNextDay ? -1 : 0) && p.bill.amount > 0) incoming.push({ label: p.bill.name, amount: p.bill.amount })
+  for (const p of incomeStatus(d.bills, d.txs, now)) if (!p.received && p.daysLeft >= (p.bill.orNextDay ? -1 : 0) && p.bill.amount > 0) incoming.push({ label: p.bill.name, amount: billPhp(p.bill) })
   for (const a of d.accounts) {
     const pc = pendingCashback(a, d.txs, now)
     if (pc?.pending && pc.next && pc.next <= endOfMonth) incoming.push({ label: `${a.name} cashback`, amount: pc.pending })

@@ -7,7 +7,7 @@ export const WORK_PROJECT = 'work-project'
 export const WORK_TASK = 'work-task'
 export const WORK_LOGO = 'work-logo'
 
-export type Folder = { id: string; name: string; emoji: string; order: number }
+export type Folder = { id: string; name: string; emoji: string; order: number; logo?: string }
 export type Client = { id: string; folder: string; name: string; color: string; logo?: string; note?: string; order: number }
 export type Project = { id: string; client: string; name: string; status: 'active' | 'paused' | 'done'; due?: string; logo?: string; note?: string; order: number }
 export type Task = { id: string; project: string; title: string; done: boolean; doneAt?: number; due?: string; priority?: 'high' | 'normal'; note?: string; order: number }

@@ -33,6 +33,8 @@ import { ReceiptSheet, type ReceiptSave } from '@/components/app/receipt-sheet'
 import { MeCard } from '@/components/app/me-card'
 import { clear as idbClear, get as idbGet, set as idbSet } from 'idb-keyval'
 import { nudgesFor } from '@/lib/nudges'
+import { useUsdRate } from '@/lib/fx'
+import { setUsdRate } from '@/lib/money'
 import { WorkView, type WorkActions } from '@/components/app/work-view'
 import { clientEntry, folderEntry, logoEntry, newWorkId, projectEntry, taskEntry, workOf, type Client, type Project } from '@/lib/work'
 import { ME_PROFILE, WEIGHT, isWorkDay, meSummary, weightEntry, workHours, type Me } from '@/lib/me'
@@ -203,7 +205,7 @@ export default function App() {
     return id
   }
   const workActions: WorkActions = {
-    saveFolder: (f) => upsert(folderEntry(f)),
+    saveFolder: (f, logo) => upsert(folderEntry({ ...f, logo: swapLogo(f.logo, logo) })),
     deleteFolder: (f) => remove(f.id),
     saveClient: (c, logo) => upsert(clientEntry({ ...c, logo: swapLogo(c.logo, logo) })),
     deleteClient: (c: Client) => {
@@ -255,6 +257,9 @@ export default function App() {
   }, [ready]) // eslint-disable-line react-hooks/exhaustive-deps
   const { water, change: changeWater } = useWater(userId)
   const checks = useChecks(userId)
+  // Today's USD→PHP rate, so USD income counts in pesos everywhere.
+  const fx = useUsdRate()
+  setUsdRate(fx.rate)
   // Your skincare shelf. Before it's ever edited, anyone who already used the skin routines keeps the products it started with.
   const shelfEntry = allEntries.find((e) => e.id === SKIN_SHELF)
   const shelf = useMemo<Shelf>(() => {
@@ -884,7 +889,7 @@ export default function App() {
               <JournalView entries={entries} photos={photos} todayKey={todayKey} onOpen={setDetail} notes={notes} steps={steps} sleep={sleepByDay} water={water} checks={checks} onSaveNote={saveNote} onAchievements={() => go('achievements')} level={journalLevel} tabs={journalTabs} receipts={receiptEntries} sleepSessions={sleep} onSetSleep={(s, e, replace) => { const ne = sessionEntry(s, e, false); if (replace) update(replace, { note: ne.note, portion: ne.portion, name: ne.name, dateKey: ne.dateKey, createdAt: ne.createdAt }); else void add(ne, null); toast.success('Sleep saved') }} />
             )}
             {view === 'habits' && <HabitsView tabs={journalTabs} checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} sleep={sleep} onAddSleep={addSleep} onRemoveSleep={remove} onLogSleep={() => setLogSleepOpen(true)} journalSleep={journalSleep} syncedAt={stepsSyncedAt} />}
-            {view === 'money' && <MoneyView data={money} actions={moneyActions} onAutomate={() => setAutomateOpen(true)} analysis={moneyAnalysis} analyzing={analyzing} onAnalyze={runAnalysis} signedIn={!!session} statements={statements} readingStatement={readingStatement} onReadStatement={onReadStatement} onImportStatement={onImportStatement} quick={moneyQuick} />}
+            {view === 'money' && <MoneyView data={money} actions={moneyActions} onAutomate={() => setAutomateOpen(true)} analysis={moneyAnalysis} analyzing={analyzing} onAnalyze={runAnalysis} signedIn={!!session} statements={statements} readingStatement={readingStatement} onReadStatement={onReadStatement} onImportStatement={onImportStatement} quick={moneyQuick} fx={fx} />}
             {view === 'work' && <WorkView data={work} photos={photos} actions={workActions} workLine={isWorkDay(me?.work) && me?.work ? `Work today ${workHours(me.work)}` : undefined} />}
             {view === 'skin' && <SkinView checks={checks} todayKey={todayKey} profile={skinProfile} onSurvey={() => setSkinSurveyOpen(true)} scan={skinScan} scanning={scanning} onScan={scanFace} signedIn={!!session} shelf={shelf} onSaveShelf={saveShelf} />}
             {view === 'achievements' && (

@@ -8,7 +8,7 @@ import { CLIENT_COLORS, DEFAULT_FOLDER, FOLDER_ICONS, dueLabel, isDueToday, isOv
 import { LargeTitle, Section, haptic } from './ios'
 
 export type WorkActions = {
-  saveFolder: (f: Folder) => void
+  saveFolder: (f: Folder, logo?: Blob | null) => void
   deleteFolder: (f: Folder) => void
   saveClient: (c: Client, logo?: Blob | null) => void
   deleteClient: (c: Client) => void
@@ -100,23 +100,11 @@ function Bar({ pct, color }: { pct: number; color: string }) {
 }
 
 export function WorkView({ data, photos, actions, workLine }: { data: WorkData; photos: Record<string, string>; actions: WorkActions; workLine?: string }) {
-  const [folderId, setFolderId] = useState(() => {
-    try {
-      return localStorage.getItem('work-folder') || DEFAULT_FOLDER.id
-    } catch {
-      return DEFAULT_FOLDER.id
-    }
-  })
-  const folder = data.folders.find((f) => f.id === folderId) ?? data.folders[0]
-  useEffect(() => {
-    try {
-      localStorage.setItem('work-folder', folder.id)
-    } catch {
-      /* private mode */
-    }
-  }, [folder.id])
-  const [nav, setNav] = useState<{ client?: string; project?: string }>({})
-  const go = (n: { client?: string; project?: string }) => {
+  // Work opens on your folders; clients live inside their folder.
+  const [nav, setNav] = useState<{ folder?: string; client?: string; project?: string }>({})
+  const folder = data.folders.find((f) => f.id === nav.folder) ?? data.folders[0]
+  const inFolder = !!nav.folder && data.folders.some((f) => f.id === nav.folder)
+  const go = (n: { folder?: string; client?: string; project?: string }) => {
     setNav(n)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -129,8 +117,9 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
   const project = data.projects.find((p) => p.id === nav.project)
   // If something was deleted (here or on another device), step back.
   useEffect(() => {
-    if (nav.project && !project) setNav({ client: nav.client })
-    else if (nav.client && !client) setNav({})
+    if (nav.project && !project) setNav({ folder: nav.folder, client: nav.client })
+    else if (nav.client && !client) setNav({ folder: nav.folder })
+    else if (nav.folder && !data.folders.some((f) => f.id === nav.folder)) setNav({})
   }, [nav, project, client])
 
   const clientsHere = data.clients.filter((c) => c.folder === folder.id)
@@ -168,12 +157,12 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
       <AnimatePresence mode="wait" initial={false}>
         {project && client ? (
           <motion.div key={`p-${project.id}`} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} className="space-y-5">
-            <BackBar label={client.name} onBack={() => go({ client: client.id })} onMore={() => setProjectSheet(project)} />
+            <BackBar label={client.name} onBack={() => go({ folder: client.folder, client: client.id })} onMore={() => setProjectSheet(project)} />
             <ProjectPage project={project} client={client} photos={photos} tasks={tasksOf(project.id)} onToggle={toggle} onAdd={(t) => actions.saveTask(t)} onOpenTask={setTaskSheet} />
           </motion.div>
         ) : client ? (
           <motion.div key={`c-${client.id}`} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} className="space-y-5">
-            <BackBar label={folder.name} onBack={() => go({})} onMore={() => setClientSheet(client)} />
+            <BackBar label={data.folders.find((f) => f.id === client.folder)?.name ?? 'Work'} onBack={() => go({ folder: client.folder })} onMore={() => setClientSheet(client)} />
             <div className="mx-4 flex items-center gap-3.5">
               <Logo src={client.logo ? photos[client.logo] : undefined} name={client.name} color={client.color} size={64} />
               <div className="min-w-0">
@@ -200,7 +189,7 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
                     const pr = progress(tasksOf(p.id))
                     const late = tasksOf(p.id).filter((t) => isOverdue(t, today)).length
                     return (
-                      <button key={p.id} onClick={() => go({ client: client.id, project: p.id })} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
+                      <button key={p.id} onClick={() => go({ folder: client.folder, client: client.id, project: p.id })} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
                         {p.logo && photos[p.logo] ? <Logo src={photos[p.logo]} name={p.name} color={client.color} size={36} /> : <span className="size-2.5 shrink-0 rounded-full" style={{ background: p.status === 'done' ? '#34c759' : p.status === 'paused' ? '#8e8e93' : client.color }} />}
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center gap-2">
@@ -227,31 +216,69 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
             </Section>
           </motion.div>
         ) : (
-          <motion.div key="home" initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }} className="space-y-5">
+          !inFolder ? (
+          <motion.div key="folders" initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }} className="space-y-5">
             <LargeTitle eyebrow={workLine ?? 'Clients, projects and tasks'} title="Work" />
-
-            <div className="no-scrollbar flex gap-2 overflow-x-auto px-4">
-              {data.folders.map((f) => {
-                const on = f.id === folder.id
-                return (
-                  <motion.button
-                    key={f.id}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={() => {
-                      haptic(5)
-                      if (on) setFolderSheet(f)
-                      else setFolderId(f.id)
-                    }}
-                    className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-[15px] font-semibold whitespace-nowrap ${on ? 'bg-[#1c1c1e] text-white' : 'bg-black/[.05]'}`}
-                  >
-                    <FolderIcon name={f.emoji} /> {f.name}
-                    {on && <MoreHorizontal className="size-4 opacity-70" aria-label="Edit folder" />}
-                  </motion.button>
-                )
-              })}
-              <motion.button whileTap={{ scale: 0.95 }} onClick={() => setFolderSheet({})} className="flex shrink-0 items-center gap-1 rounded-full border border-dashed border-black/20 px-4 py-2 text-[15px] font-semibold whitespace-nowrap text-[var(--label-2)]">
-                <Plus className="size-4" /> Folder
-              </motion.button>
+            <Section
+              title="Folders"
+              action={
+                <button onClick={() => setFolderSheet({})} className="flex items-center gap-1 text-[15px] font-semibold text-[#007aff]">
+                  <Plus className="size-4" /> Folder
+                </button>
+              }
+            >
+              <div className="divide-y divide-black/[.06]">
+                {data.folders.map((f) => {
+                  const cs = data.clients.filter((c) => c.folder === f.id)
+                  const ts = cs.flatMap((c) => tasksOfClient(c.id))
+                  const due = ts.filter((x) => isDueToday(x, today) || isOverdue(x, today)).length
+                  return (
+                    <button key={f.id} onClick={() => go({ folder: f.id })} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-black/[.04]">
+                      {f.logo && photos[f.logo] ? (
+                        <Logo src={photos[f.logo]} name={f.name} color="#1c1c1e" size={44} />
+                      ) : (
+                        <span className="grid size-[44px] shrink-0 place-items-center rounded-[12px] bg-[#1c1c1e] text-white">
+                          <FolderIcon name={f.emoji} className="size-[22px]" />
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[17px] font-semibold">{f.name}</span>
+                        <span className="block text-[13px] text-[var(--label-2)]">
+                          {cs.length} {cs.length === 1 ? 'item' : 'items'} · {progress(ts).open} open task{progress(ts).open === 1 ? '' : 's'}
+                          {due ? <span className="font-semibold text-[#ff3b30]"> · {due} due</span> : null}
+                        </span>
+                      </span>
+                      {cs.filter((c) => c.logo && photos[c.logo]).slice(0, 3).length > 0 && (
+                        <span className="flex -space-x-2">
+                          {cs
+                            .filter((c) => c.logo && photos[c.logo])
+                            .slice(0, 3)
+                            .map((c) => (
+                              <span key={c.id} className="rounded-[10px] bg-white ring-2 ring-white">
+                                <Logo src={photos[c.logo!]} name={c.name} color={c.color} size={28} />
+                              </span>
+                            ))}
+                        </span>
+                      )}
+                      <ChevronRight className="size-4 shrink-0 text-[var(--label-3,#c7c7cc)]" />
+                    </button>
+                  )
+                })}
+              </div>
+            </Section>
+          </motion.div>
+          ) : (
+          <motion.div key={`f-${folder.id}`} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} className="space-y-5">
+            <BackBar label="Work" onBack={() => go({})} onMore={() => setFolderSheet(folder)} />
+            <div className="mx-4 flex items-center gap-3">
+              {folder.logo && photos[folder.logo] ? (
+                <Logo src={photos[folder.logo]} name={folder.name} color="#1c1c1e" size={52} />
+              ) : (
+                <span className="grid size-[52px] shrink-0 place-items-center rounded-[14px] bg-[#1c1c1e] text-white">
+                  <FolderIcon name={folder.emoji} className="size-6" />
+                </span>
+              )}
+              <h1 className="min-w-0 truncate text-[30px] leading-tight font-bold">{folder.name}</h1>
             </div>
 
             {folderTasks.length > 0 && (
@@ -304,7 +331,7 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
                     const pr = progress(tasksOfClient(c.id))
                     const active = projectsOf(c.id).filter((p) => p.status !== 'done').length
                     return (
-                      <button key={c.id} onClick={() => go({ client: c.id })} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
+                      <button key={c.id} onClick={() => go({ folder: c.folder, client: c.id })} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
                         <Logo src={c.logo ? photos[c.logo] : undefined} name={c.name} color={c.color} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[17px] font-semibold">{c.name}</span>
@@ -320,6 +347,7 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
               )}
             </Section>
           </motion.div>
+          )
         )}
       </AnimatePresence>
 
@@ -328,16 +356,16 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
         onClose={() => setFolderSheet(null)}
         canDelete={!!folderSheet?.id && folderSheet.id !== DEFAULT_FOLDER.id}
         count={folderSheet?.id ? data.clients.filter((c) => c.folder === folderSheet.id).length : 0}
-        onSave={(f) => {
+        photos={photos}
+        onSave={(f, logo) => {
           const id = f.id ?? newWorkId('wf')
-          actions.saveFolder({ id, name: f.name, emoji: f.emoji, order: f.order ?? data.folders.length })
-          setFolderId(id)
+          actions.saveFolder({ id, name: f.name, emoji: f.emoji, order: f.order ?? data.folders.length, logo: f.logo }, logo)
           setFolderSheet(null)
         }}
         onDelete={(f) => {
           actions.deleteFolder(f)
-          setFolderId(DEFAULT_FOLDER.id)
           setFolderSheet(null)
+          go({})
         }}
       />
       <ClientSheet
@@ -353,7 +381,7 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
         onDelete={(c) => {
           actions.deleteClient(c)
           setClientSheet(null)
-          go({})
+          go({ folder: c.folder })
         }}
       />
       <ProjectSheet
@@ -364,12 +392,12 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
         onSave={(p, logo) => {
           actions.saveProject(p, logo)
           setProjectSheet(null)
-          if (!projectSheet?.id) go({ client: p.client, project: p.id })
+          if (!projectSheet?.id) go({ folder: data.clients.find((c) => c.id === p.client)?.folder, client: p.client, project: p.id })
         }}
         onDelete={(p) => {
           actions.deleteProject(p)
           setProjectSheet(null)
-          go({ client: p.client })
+          go({ folder: data.clients.find((c) => c.id === p.client)?.folder, client: p.client })
         }}
       />
       <TaskSheet
@@ -572,13 +600,15 @@ function LogoPicker({ current, color, name, onPick }: { current?: string; color:
   )
 }
 
-function FolderSheet({ value, onClose, onSave, onDelete, canDelete, count }: { value: Partial<Folder> | null; onClose: () => void; onSave: (f: Partial<Folder> & { name: string; emoji: string }) => void; onDelete: (f: Folder) => void; canDelete: boolean; count: number }) {
+function FolderSheet({ value, photos, onClose, onSave, onDelete, canDelete, count }: { value: Partial<Folder> | null; photos: Record<string, string>; onClose: () => void; onSave: (f: Partial<Folder> & { name: string; emoji: string }, logo?: Blob | null) => void; onDelete: (f: Folder) => void; canDelete: boolean; count: number }) {
   const [name, setName] = useState('')
+  const [logo, setLogo] = useState<{ blob: Blob; url: string } | null>(null)
   const [emoji, setEmoji] = useState<string>('rocket')
   useEffect(() => {
     if (value) {
       setName(value.name ?? '')
       setEmoji(value.emoji ?? 'rocket')
+      setLogo(null)
     }
   }, [value])
   return (
@@ -592,7 +622,11 @@ function FolderSheet({ value, onClose, onSave, onDelete, canDelete, count }: { v
             </button>
           ))}
         </div>
-        <SaveButton disabled={!name.trim()} onClick={() => onSave({ ...value, name: name.trim(), emoji })}>
+        <div>
+          <p className="mb-1.5 text-[13px] text-[var(--label-2)]">Logo (optional, shows instead of the icon)</p>
+          <LogoPicker current={logo?.url ?? (value?.logo ? photos[value.logo] : undefined)} color="#1c1c1e" name={name} onPick={(blob, url) => setLogo({ blob, url })} />
+        </div>
+        <SaveButton disabled={!name.trim()} onClick={() => onSave({ ...value, name: name.trim(), emoji }, logo?.blob ?? null)}>
           {value?.id ? 'Save' : 'Create folder'}
         </SaveButton>
         {canDelete && value?.id && (count ? <p className="text-center text-[13px] text-[var(--label-2)]">Move or delete its {count} item{count === 1 ? '' : 's'} first to delete this folder.</p> : <DeleteButton label="Delete folder" onConfirm={() => onDelete(value as Folder)} />)}

@@ -20,6 +20,7 @@ import {
   upcomingOccasional,
   loanProgress,
   partProgress,
+  billPhp,
   partBillId,
   newId,
   dueFor,
@@ -53,6 +54,7 @@ import {
 } from '@/lib/money'
 import { LargeTitle, Section, haptic } from './ios'
 import { Glyph } from '@/components/app/glyph'
+import type { UsdRate } from '@/lib/fx'
 
 const GREEN = '#34c759'
 const BLUE = '#007aff'
@@ -71,7 +73,7 @@ export type MoneyActions = {
   deleteGoal: (id: string) => void
 }
 
-export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAnalyze, signedIn, statements, readingStatement, onReadStatement, onImportStatement, quick }: { data: MoneyData; actions: MoneyActions; onAutomate: () => void; analysis: MoneyAnalysis | null; analyzing: boolean; onAnalyze: () => void; signedIn: boolean; statements: Record<string, StatementReading>; readingStatement: string | null; onReadStatement: (file: File, a: Account) => void; onImportStatement: (a: Account, lines: StatementTx[], updateCard: boolean, s: StatementReading) => void; quick?: { kind: 'expense' | 'income'; n: number } | null }) {
+export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAnalyze, signedIn, statements, readingStatement, onReadStatement, onImportStatement, quick, fx }: { fx: UsdRate; data: MoneyData; actions: MoneyActions; onAutomate: () => void; analysis: MoneyAnalysis | null; analyzing: boolean; onAnalyze: () => void; signedIn: boolean; statements: Record<string, StatementReading>; readingStatement: string | null; onReadStatement: (file: File, a: Account) => void; onImportStatement: (a: Account, lines: StatementTx[], updateCard: boolean, s: StatementReading) => void; quick?: { kind: 'expense' | 'income'; n: number } | null }) {
   const fileRef = useRef<HTMLInputElement>(null)
   // Hide amounts on the main card, e.g. for screenshots. Remembered on this device.
   const [hidden, setHidden] = useState(() => {
@@ -100,7 +102,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
     setPickFor(a)
     fileRef.current?.click()
   }
-  const [txOpen, setTxOpen] = useState<null | { kind: TxKind; bill?: Bill; billKey?: string; amount?: number; account?: string; to?: string; note?: string; category?: string }>(null)
+  const [txOpen, setTxOpen] = useState<null | { kind: TxKind; bill?: Bill; billKey?: string; amount?: number; account?: string; to?: string; note?: string; category?: string; usd?: boolean }>(null)
   const [acct, setAcct] = useState<null | { a?: Account; kind?: AccountKind }>(null)
   const loans = data.accounts.filter((a) => a.kind === 'loan')
   const [bill, setBill] = useState<null | { b?: Bill; cat?: string }>(null)
@@ -611,9 +613,12 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                     })()}
                   </span>
                 </button>
-                <span className="text-[16px] tabular-nums text-[#248a3d]">{peso(p.bill.amount, true)}</span>
+                <span className="text-right text-[16px] tabular-nums text-[#248a3d]">
+                  {p.bill.currency === 'USD' ? `+$${p.bill.amount.toLocaleString('en-US')}` : peso(p.bill.amount, true)}
+                  {p.bill.currency === 'USD' && fx.rate > 0 && <span className="block text-[12px] text-[var(--label-2)]">≈ {peso(billPhp(p.bill))}</span>}
+                </span>
                 {!p.received && (
-                  <motion.button whileTap={{ scale: 0.94 }} onClick={() => (data.accounts.length ? setTxOpen({ kind: 'income', billKey: p.key, amount: p.bill.amount, account: p.bill.account, note: p.bill.name, category: p.bill.category }) : setAcct({}))} className="rounded-full px-3 py-1.5 text-[14px] font-semibold text-white" style={{ background: GREEN }}>
+                  <motion.button whileTap={{ scale: 0.94 }} onClick={() => (data.accounts.length ? setTxOpen({ kind: 'income', billKey: p.key, amount: p.bill.amount, account: p.bill.account, note: p.bill.name, category: p.bill.category, usd: p.bill.currency === 'USD' }) : setAcct({}))} className="rounded-full px-3 py-1.5 text-[14px] font-semibold text-white" style={{ background: GREEN }}>
                     Received
                   </motion.button>
                 )}
@@ -795,10 +800,10 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
           if (stmtFor && statements[stmtFor.id]) onImportStatement(stmtFor, lines, upd, statements[stmtFor.id])
         }}
       />
-      <TxSheet open={!!txOpen} init={txOpen} data={data} onClose={() => setTxOpen(null)} onSave={(t) => { actions.addTx(t); setTxOpen(null) }} />
+      <TxSheet fx={fx} open={!!txOpen} init={txOpen} data={data} onClose={() => setTxOpen(null)} onSave={(t) => { actions.addTx(t); setTxOpen(null) }} />
       <AccountSheet open={!!acct} a={acct?.a} presetKind={acct?.kind} onClose={() => setAcct(null)} onSave={(a) => { actions.saveAccount(a, acct?.a?.id); setAcct(null) }} onDelete={acct?.a ? () => { actions.deleteAccount(acct.a!.id); setAcct(null) } : undefined} />
       <BillSheet onConvert={bill?.b && isLoanLike(bill.b) ? () => { const b = bill.b!; actions.saveAccount({ name: b.name, kind: 'loan', color: '#ee4d2d', opening: 0, monthly: b.amount || undefined, dueDay: b.dueDay || undefined }); actions.deleteBill(b.id); setBill(null); setTab('dues'); setDuesTab('loans') } : undefined} open={!!bill} b={bill?.b} presetCat={bill?.cat} onClose={() => setBill(null)} onSave={(b) => { actions.saveBill(b, bill?.b?.id); setBill(null) }} onDelete={bill?.b ? () => { actions.deleteBill(bill.b!.id); setBill(null) } : undefined} />
-      <IncomeSheet open={!!incomeSheet} b={incomeSheet?.b} accounts={data.accounts} onClose={() => setIncomeSheet(null)} onSave={(b) => { actions.saveBill(b, incomeSheet?.b?.id); setIncomeSheet(null) }} onDelete={incomeSheet?.b ? () => { actions.deleteBill(incomeSheet.b!.id); setIncomeSheet(null) } : undefined} />
+      <IncomeSheet fx={fx} open={!!incomeSheet} b={incomeSheet?.b} accounts={data.accounts} onClose={() => setIncomeSheet(null)} onSave={(b) => { actions.saveBill(b, incomeSheet?.b?.id); setIncomeSheet(null) }} onDelete={incomeSheet?.b ? () => { actions.deleteBill(incomeSheet.b!.id); setIncomeSheet(null) } : undefined} />
       <GoalSheet open={!!goalSheet} g={goalSheet?.g} onClose={() => setGoalSheet(null)} onSave={(g) => { actions.saveGoal(g, goalSheet?.g?.id); setGoalSheet(null) }} onDelete={goalSheet?.g ? () => { actions.deleteGoal(goalSheet.g!.id); setGoalSheet(null) } : undefined} />
       <AddToGoalSheet g={addTo} onClose={() => setAddTo(null)} onSave={(amt) => { if (addTo) actions.saveGoal({ ...addTo, saved: Math.round((addTo.saved + amt) * 100) / 100 }, addTo.id); setAddTo(null) }} />
       <BudgetSheet open={budgetOpen} budgets={data.budgets} onClose={() => setBudgetOpen(false)} onSave={(b) => { actions.saveBudgets(b); setBudgetOpen(false) }} />
@@ -1209,7 +1214,9 @@ const toLocalInput = (t: number) => {
   return d.toISOString().slice(0, 16)
 }
 
-function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: { kind: TxKind; bill?: Bill; billKey?: string; amount?: number; account?: string; to?: string; note?: string; category?: string } | null; data: MoneyData; onClose: () => void; onSave: (t: Omit<Tx, 'id'>) => void }) {
+function TxSheet({ open, init, data, onClose, onSave, fx }: { open: boolean; init: { kind: TxKind; bill?: Bill; billKey?: string; amount?: number; account?: string; to?: string; note?: string; category?: string; usd?: boolean } | null; data: MoneyData; onClose: () => void; onSave: (t: Omit<Tx, 'id'>) => void; fx: UsdRate }) {
+  const [usd, setUsd] = useState(false)
+  const [rate, setRate] = useState('')
   const [kind, setKind] = useState<TxKind>('expense')
   const [amount, setAmount] = useState('')
   const [account, setAccount] = useState('')
@@ -1229,8 +1236,13 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
     setNote(init.note ?? init.bill?.name ?? '')
     setWhen(toLocalInput(Date.now()))
     setMonths(1)
+    setUsd(!!init.usd)
+    setRate(fx.rate ? String(fx.rate) : '')
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-  const n = parseFloat(amount.replace(/,/g, ''))
+  const raw = parseFloat(amount.replace(/,/g, ''))
+  const r8 = parseFloat(rate)
+  // In USD mode the peso amount is what you typed times the rate.
+  const n = usd ? (r8 > 0 ? Math.round(raw * r8 * 100) / 100 : NaN) : raw
   const valid = n > 0 && account && ((kind !== 'transfer' && kind !== 'payment') || (to && to !== account))
   const cats = CATEGORIES.filter((c) => (kind === 'income' ? c.income : !c.income))
   const opts = data.accounts.map((a) => ({ v: a.id, label: `${a.name}` }))
@@ -1250,10 +1262,50 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
             ]}
           />
         )}
+        {kind === 'income' && (
+          <div className="-mb-2 flex rounded-[10px] bg-black/[.05] p-[3px]">
+            {([false, true] as const).map((u) => (
+              <button key={String(u)} onClick={() => setUsd(u)} className={`flex-1 rounded-[8px] py-1.5 text-[14px] font-semibold ${usd === u ? 'bg-white shadow-sm' : 'text-[var(--label-2)]'}`}>
+                {u ? '$ USD' : '₱ PHP'}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="flex items-center gap-2 rounded-[16px] bg-black/[.04] px-4 py-3">
-          <span className="text-[32px] font-bold text-[var(--label-2)]">₱</span>
+          <span className="text-[32px] font-bold text-[var(--label-2)]">{usd && kind === 'income' ? '$' : '₱'}</span>
           <input autoFocus inputMode="decimal" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.,]/g, ''))} className="w-full bg-transparent text-[36px] font-bold tabular-nums outline-none" />
         </div>
+        {usd && kind === 'income' && (
+          <div className="-mt-2 rounded-[14px] bg-[#9fe870]/25 p-3">
+            <div className="flex items-center gap-2 text-[15px]">
+              <span className="shrink-0">$1 =</span>
+              <span className="flex flex-1 items-center rounded-[8px] bg-white px-2">
+                <span className="text-[var(--label-2)]">₱</span>
+                <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value.replace(/[^0-9.]/g, ''))} aria-label="Rate in pesos per dollar" className="w-full bg-transparent px-1 py-1.5 text-[16px] tabular-nums outline-none" />
+              </span>
+              {fx.live && parseFloat(rate) !== fx.live && (
+                <button onClick={() => setRate(String(fx.live))} className="shrink-0 text-[13px] font-semibold text-[#007aff]">
+                  Live
+                </button>
+              )}
+            </div>
+            <p className="mt-1.5 text-[16px] font-semibold tabular-nums">{n > 0 ? `≈ ${peso(n)}` : 'Enter the amount in dollars'}</p>
+            <p className="mt-0.5 text-[12px] leading-snug text-[var(--label-2)]">
+              {fx.live ? `Live mid-market rate ₱${fx.live.toFixed(2)}${fx.at ? ` · ${new Date(fx.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}. ` : 'Couldn’t load the live rate; type it in. '}
+              Wise uses the mid-market rate. For the exact amount, type the rate Wise shows you after fees.
+            </p>
+            {parseFloat(rate) > 0 && parseFloat(rate) !== fx.mine && parseFloat(rate) !== fx.live && (
+              <button onClick={() => fx.setMine(parseFloat(rate))} className="mt-1 text-[13px] font-semibold text-[#007aff]">
+                Remember ₱{rate} as my Wise rate
+              </button>
+            )}
+            {fx.mine != null && (
+              <button onClick={() => fx.setMine(null)} className="mt-1 ml-3 text-[13px] text-[var(--label-2)]">
+                Use the live rate again
+              </button>
+            )}
+          </div>
+        )}
         <Field label={kind === 'income' ? 'Into' : 'From'}>
           <Chips value={account} onChange={setAccount} options={opts} />
         </Field>
@@ -1288,7 +1340,7 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
           disabled={!valid}
           onClick={() => {
             haptic()
-            onSave({ kind, amount: Math.round(n * 100) / 100, account, to: kind === 'transfer' || kind === 'payment' ? to : undefined, category: kind === 'transfer' || kind === 'payment' ? 'other' : category, note: note.trim(), at: new Date(when).getTime() || Date.now(), bill: init?.billKey ?? init?.bill?.id, installments: kind === 'expense' && months > 1 ? months : undefined })
+            onSave({ kind, amount: Math.round(n * 100) / 100, account, to: kind === 'transfer' || kind === 'payment' ? to : undefined, category: kind === 'transfer' || kind === 'payment' ? 'other' : category, note: [note.trim(), usd && kind === 'income' ? `$${raw} @ ₱${r8}` : ''].filter(Boolean).join(' · '), at: new Date(when).getTime() || Date.now(), bill: init?.billKey ?? init?.bill?.id, installments: kind === 'expense' && months > 1 ? months : undefined })
           }}
           className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40"
           style={{ background: GREEN }}
@@ -1649,7 +1701,8 @@ function BillSheet({ open, b, presetCat, onClose, onSave, onDelete, onConvert }:
   )
 }
 
-function IncomeSheet({ open, b, accounts, onClose, onSave, onDelete }: { open: boolean; b?: Bill; accounts: Account[]; onClose: () => void; onSave: (b: Omit<Bill, 'id'>) => void; onDelete?: () => void }) {
+function IncomeSheet({ open, b, accounts, onClose, onSave, onDelete, fx }: { open: boolean; b?: Bill; accounts: Account[]; onClose: () => void; onSave: (b: Omit<Bill, 'id'>) => void; onDelete?: () => void; fx: UsdRate }) {
+  const [cur, setCur] = useState<'PHP' | 'USD'>('PHP')
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
   const [days, setDays] = useState('15, 30')
@@ -1662,6 +1715,7 @@ function IncomeSheet({ open, b, accounts, onClose, onSave, onDelete }: { open: b
     if (!open) return
     setName(b?.name ?? '')
     setAmount(b ? String(b.amount) : '')
+    setCur(b?.currency === 'USD' ? 'USD' : 'PHP')
     setDays((b?.days ?? [b?.dueDay ?? 15, ...(b ? [] : [30])]).join(', '))
     setAccount(b?.account ?? mainAccount(accounts)?.id ?? '')
     setCategory(b?.category ?? 'salary')
@@ -1677,7 +1731,17 @@ function IncomeSheet({ open, b, accounts, onClose, onSave, onDelete }: { open: b
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Lunatik salary" className={inputCls} />
         </Field>
         <Field label="Amount each payday">
-          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" className={inputCls} />
+          <div className="flex gap-2">
+            <div className="flex shrink-0 rounded-[10px] bg-black/[.05] p-[3px]">
+              {(['PHP', 'USD'] as const).map((c) => (
+                <button key={c} type="button" onClick={() => setCur(c)} className={`rounded-[8px] px-3 text-[14px] font-semibold ${cur === c ? 'bg-white shadow-sm' : 'text-[var(--label-2)]'}`}>
+                  {c === 'USD' ? '$' : '₱'}
+                </button>
+              ))}
+            </div>
+            <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" className={inputCls} />
+          </div>
+          {cur === 'USD' && parseFloat(amount) > 0 && fx.rate > 0 && <p className="mt-1 text-[13px] text-[var(--label-2)]">≈ {peso(Math.round(parseFloat(amount) * fx.rate))} at ₱{fx.rate.toFixed(2)}/$. Counted in pesos at the day’s rate.</p>}
         </Field>
         <Field label="How often">
           <Chips value={weekly ? 'w' : 'm'} onChange={(v) => setWeekly(v === 'w')} options={[{ v: 'w', label: 'Every week' }, { v: 'm', label: 'Set days of the month' }]} />
@@ -1703,7 +1767,7 @@ function IncomeSheet({ open, b, accounts, onClose, onSave, onDelete }: { open: b
         <Field label="Type">
           <Chips value={category} onChange={setCategory} options={CATEGORIES.filter((c) => c.income).map((c) => ({ v: c.id, label: `${c.label}` }))} />
         </Field>
-        <motion.button whileTap={{ scale: 0.97 }} disabled={!name.trim() || !(parseFloat(amount) > 0) || (!weekly && !dayList.length)} onClick={() => onSave(weekly ? { kind: 'income', name: name.trim(), amount: parseFloat(amount), dueDay: 1, weekday, orNextDay: orNext, account: account || undefined, category } : { kind: 'income', name: name.trim(), amount: parseFloat(amount), dueDay: dayList[0], days: dayList, account: account || undefined, category })} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
+        <motion.button whileTap={{ scale: 0.97 }} disabled={!name.trim() || !(parseFloat(amount) > 0) || (!weekly && !dayList.length)} onClick={() => onSave({ ...(weekly ? { kind: 'income' as const, name: name.trim(), amount: parseFloat(amount), dueDay: 1, weekday, orNextDay: orNext, account: account || undefined, category } : { kind: 'income' as const, name: name.trim(), amount: parseFloat(amount), dueDay: dayList[0], days: dayList, account: account || undefined, category }), currency: cur === 'USD' ? 'USD' : undefined })} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
           Save income
         </motion.button>
         {onDelete && (

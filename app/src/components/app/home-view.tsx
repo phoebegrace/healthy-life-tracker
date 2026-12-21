@@ -74,9 +74,9 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
   // The note changes on its own every few seconds.
   useEffect(() => {
     if (nudges.length < 2) return
-    const id = setInterval(() => setNi((i) => i + 1), 7000)
-    return () => clearInterval(id)
-  }, [nudges.length])
+    const id = setTimeout(() => setNi((i) => i + 1), 7000)
+    return () => clearTimeout(id)
+  }, [nudges.length, ni])
   return (
     <div className="space-y-6">
       <LargeTitle
@@ -90,9 +90,17 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
       />
 
       {nudge && (
-        <div
+        <motion.div
           aria-live="polite"
-          className="mx-4 flex w-[calc(100%-2rem)] items-start gap-3 rounded-[18px] p-3.5 text-left"
+          drag="x"
+          dragConstraints={{ left: 0, right: 0 }}
+          dragElastic={0.35}
+          onDragEnd={(_, info) => {
+            if (Math.abs(info.offset.x) < 50) return
+            haptic(5)
+            setNi((i) => (info.offset.x < 0 ? i + 1 : i - 1 + nudges.length))
+          }}
+          className="mx-4 flex touch-pan-y w-[calc(100%-2rem)] items-start gap-3 rounded-[18px] p-3.5 text-left"
           style={{ background: nudge.tone === 'season' ? 'linear-gradient(135deg,#fff1f0,#fff8e6)' : nudge.tone === 'money' ? 'linear-gradient(135deg,#eafaf0,#f3fff6)' : nudge.tone === 'body' ? 'linear-gradient(135deg,#eef4ff,#f4f0ff)' : 'linear-gradient(135deg,#f6f0ff,#fff0f6)' }}
         >
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white/80 text-[18px]">
@@ -110,7 +118,7 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
               )}
             </motion.span>
           </AnimatePresence>
-        </div>
+        </motion.div>
       )}
 
       <div>
