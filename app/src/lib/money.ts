@@ -176,6 +176,12 @@ export function billStatus(bills: Bill[], txs: Tx[], now = new Date(), accounts:
   const loanBills: Bill[] = accounts
     .filter((a) => a.kind === 'loan' && a.monthly && a.dueDay && balanceOf(a, txs) > 0)
     .map((a) => ({ id: `loanbill-${a.id}`, name: a.name, amount: a.monthly!, dueDay: a.dueDay!, category: 'loans', loan: a.id }))
+  // Credit cards with a due day: the amount to pay is what you owe now.
+  for (const a of accounts.filter((x) => x.kind === 'credit' && x.dueDay)) {
+    const owed = balanceOf(a, txs)
+    const paidThisMonth = txs.some((t) => t.bill === `cardbill-${a.id}` && monthKey(t.at) === month)
+    if (owed > 0 || paidThisMonth) loanBills.push({ id: `cardbill-${a.id}`, name: `${a.name} · to pay`, amount: Math.max(0, owed), dueDay: a.dueDay!, category: 'bills', loan: a.id })
+  }
   return [...bills.filter((b) => b.kind !== 'income'), ...loanBills].sort((a, b) => (a.dueDay || 99) - (b.dueDay || 99)).map((b) => {
     const paid = txs.some((t) => t.bill === b.id && monthKey(t.at) === month)
     const anytime = !b.dueDay

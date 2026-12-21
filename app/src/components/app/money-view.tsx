@@ -187,6 +187,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                     <span className="text-[13px] text-[var(--label-2)]">
                       {KIND_LOOK[a.kind].label}
                       {a.kind === 'credit' && a.limit ? ` · ${peso(Math.max(0, a.limit - b))} available` : ''}
+                      {a.kind === 'credit' && a.dueDay && b > 0 ? ` · pay by the ${ordinal(a.dueDay)}` : ''}
                       {a.cashback ? ` · ${a.cashback}% back${cb.byCard[a.id] ? ` (${peso(cb.byCard[a.id])} this month)` : ''}` : ''}
                       {a.kind === 'loan' && a.monthly ? ` · ${peso(a.monthly)}/mo${b > 0 && a.monthly ? ` · ~${Math.ceil(b / a.monthly)} months left` : ''}` : ''}
                       {a.kind === 'loan' && b <= 0 ? ' · Paid off 🎉' : ''}
@@ -321,7 +322,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
               <div key={b.id} className="flex items-center gap-3 px-4 py-3">
                 <button onClick={() => (b.loan ? setAcct({ a: data.accounts.find((x) => x.id === b.loan) }) : setBill({ b }))} className="min-w-0 flex-1 text-left">
                   <span className="block text-[17px] leading-tight">
-                    {catOf(b.category).emoji} {b.name}
+                    {b.id.startsWith('cardbill-') ? '💳' : catOf(b.category).emoji} {b.name}
                     {b.parents && <span className="ml-1.5 rounded-full bg-[#af52de]/12 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-[#8944ab]">PARENTS PAY</span>}
                   </span>
                   <span className="text-[13px]" style={{ color: nextMonth ? 'var(--label-2)' : paid ? GREEN : overdue ? '#ff3b30' : soon ? '#ff9500' : 'var(--label-2)' }}>
@@ -345,7 +346,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                         // Paid by parents: record it for tracking without touching your money.
                         actions.addTx({ kind: 'expense', amount: b.amount, account: '', category: b.category, note: `${b.name} (paid by parents)`, at: Date.now(), bill: b.id, covered: true })
                       } else if (!data.accounts.length) setAcct({})
-                      else setTxOpen(b.loan ? { kind: 'payment', bill: b, amount: b.amount, to: b.loan, note: `${b.name} payment` } : { kind: 'expense', bill: b })
+                      else setTxOpen(b.loan ? { kind: 'payment', bill: b, amount: b.amount, to: b.loan, note: `${b.name.replace(' · to pay', '')} payment` } : { kind: 'expense', bill: b })
                     }}
                     className="rounded-full px-3.5 py-1.5 text-[15px] font-semibold text-white"
                     style={{ background: b.parents ? '#af52de' : BLUE }}
@@ -589,7 +590,7 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
   const cats = CATEGORIES.filter((c) => (kind === 'income' ? c.income : !c.income))
   const opts = data.accounts.map((a) => ({ v: a.id, label: `${KIND_LOOK[a.kind].emoji} ${a.name}` }))
   return (
-    <BottomSheet open={open} onOpenChange={(o) => !o && onClose()} snapPoints={[0.92]} className="ios-sheet lg:max-w-[520px]" title={init?.bill ? `Pay ${init.bill.name}` : init?.billKey ? `Received: ${init.note}` : 'Add money entry'}>
+    <BottomSheet open={open} onOpenChange={(o) => !o && onClose()} snapPoints={[0.92]} className="ios-sheet lg:max-w-[520px]" title={init?.bill ? `Pay ${init.bill.name.replace(' · to pay', '')}` : init?.billKey ? `Received: ${init.note}` : 'Add money entry'}>
       <div className="space-y-5 pb-10">
         {!init?.bill && !init?.billKey && (
           <Chips
@@ -703,6 +704,11 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
           <input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value.replace(/[^0-9.\-]/g, ''))} placeholder="0" className={inputCls} />
         </Field>
         {kind === 'credit' && (
+          <Field label="Payment due day (each month)">
+            <input inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value.replace(/\D/g, ''))} placeholder="e.g. 15" className={inputCls} />
+          </Field>
+        )}
+        {kind === 'credit' && (
           <div className="flex gap-3">
             <Field label="Credit limit (optional)">
               <input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 30000" className={inputCls} />
@@ -739,7 +745,7 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
         <motion.button
           whileTap={{ scale: 0.97 }}
           disabled={!name.trim()}
-          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, color, main: !isOwed(kind) && main, monthly: kind === 'loan' ? parseFloat(monthly) || undefined : undefined, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || 1)) : undefined })}
+          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, color, main: !isOwed(kind) && main, monthly: kind === 'loan' ? parseFloat(monthly) || undefined : undefined, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || 1)) : kind === 'credit' && dueDay ? Math.min(31, Math.max(1, parseInt(dueDay))) : undefined })}
           className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40"
           style={{ background: GREEN }}
         >
