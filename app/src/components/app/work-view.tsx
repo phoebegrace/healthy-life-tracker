@@ -26,9 +26,54 @@ export const FolderIcon = ({ name, className = 'size-4' }: { name: string; class
 
 const field = 'w-full rounded-[10px] bg-black/[.05] px-3 py-2.5 text-[16px] outline-none focus:ring-2 focus:ring-[#007aff]/40'
 
-/** Looks at a logo once: does it have see-through areas, and is it mostly light? */
-type LogoLook = { clear: boolean; light: boolean }
+/** Looks at a logo once: does it have see-through areas, and is it mostly light?
+    Older uploads were saved as JPEG, which turned see-through backgrounds solid black;
+    for those, the black around the edges is removed again (`src` then points to the fixed copy). */
+type LogoLook = { clear: boolean; light: boolean; src?: string }
 const lookCache = new Map<string, LogoLook>()
+
+function unBlack(img: HTMLImageElement): string | null {
+  const max = 400
+  const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight))
+  const w = Math.max(1, Math.round(img.naturalWidth * s))
+  const h = Math.max(1, Math.round(img.naturalHeight * s))
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  const g = c.getContext('2d', { willReadFrequently: true })!
+  g.drawImage(img, 0, 0, w, h)
+  const im = g.getImageData(0, 0, w, h)
+  const d = im.data
+  const dark = (i: number) => d[i + 3] > 200 && d[i] < 24 && d[i + 1] < 24 && d[i + 2] < 24
+  // Only when all four corners are solid black.
+  const corners = [0, (w - 1) * 4, (h - 1) * w * 4, ((h - 1) * w + w - 1) * 4]
+  if (!corners.every(dark)) return null
+  // Flood-fill the black that touches the edges and make it see-through.
+  const seen = new Uint8Array(w * h)
+  const stack: number[] = []
+  for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x)
+  for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1)
+  let removed = 0
+  while (stack.length) {
+    const p = stack.pop()!
+    if (seen[p]) continue
+    seen[p] = 1
+    if (!dark(p * 4)) continue
+    d[p * 4 + 3] = 0
+    removed++
+    const x = p % w
+    const y = (p - x) / w
+    if (x > 0) stack.push(p - 1)
+    if (x < w - 1) stack.push(p + 1)
+    if (y > 0) stack.push(p - w)
+    if (y < h - 1) stack.push(p + w)
+  }
+  // If nearly everything was black, it was a black logo, not a background: leave it.
+  if (removed > w * h * 0.97) return null
+  g.putImageData(im, 0, 0)
+  return c.toDataURL('image/png')
+}
+
 function useLogoLook(src?: string) {
   const [look, setLook] = useState<LogoLook | null>(() => (src ? lookCache.get(src) ?? null : null))
   useEffect(() => {
@@ -40,24 +85,34 @@ function useLogoLook(src?: string) {
     const img = new Image()
     img.onload = () => {
       try {
-        const c = document.createElement('canvas')
-        c.width = 48
-        c.height = 48
-        const g = c.getContext('2d', { willReadFrequently: true })!
-        g.drawImage(img, 0, 0, 48, 48)
-        const d = g.getImageData(0, 0, 48, 48).data
-        let sum = 0
-        let weight = 0
-        let clearPx = 0
-        for (let i = 0; i < d.length; i += 4) {
-          const a = d[i + 3] / 255
-          if (a < 0.1) clearPx++
-          sum += (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) * a
-          weight += a
+        const fixed = unBlack(img)
+        const measure = (el: HTMLImageElement | HTMLCanvasElement) => {
+          const c = document.createElement('canvas')
+          c.width = 48
+          c.height = 48
+          const g = c.getContext('2d', { willReadFrequently: true })!
+          g.drawImage(el, 0, 0, 48, 48)
+          const d = g.getImageData(0, 0, 48, 48).data
+          let sum = 0
+          let weight = 0
+          let clearPx = 0
+          for (let i = 0; i < d.length; i += 4) {
+            const a = d[i + 3] / 255
+            if (a < 0.1) clearPx++
+            sum += (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) * a
+            weight += a
+          }
+          return { clear: clearPx > 48 * 48 * 0.08, light: weight > 0 && sum / weight > 200 }
         }
-        const res = { clear: clearPx > 48 * 48 * 0.08, light: weight > 0 && sum / weight > 200 }
-        lookCache.set(src, res)
-        setLook(res)
+        const done = (res: LogoLook) => {
+          lookCache.set(src, res)
+          setLook(res)
+        }
+        if (fixed) {
+          const f = new Image()
+          f.onload = () => done({ ...measure(f), src: fixed })
+          f.src = fixed
+        } else done(measure(img))
       } catch {
         setLook({ clear: false, light: false })
       }
@@ -86,7 +141,7 @@ function Logo({ src, name, color, size = 44 }: { src?: string; name: string; col
   const edge = Math.max(1, Math.round(size / 36))
   return (
     <span className={`grid shrink-0 place-items-center rounded-[12px] ${cut ? '' : 'bg-white ring-1 ring-black/15 ring-inset'}`} style={{ width: size, height: size, padding: Math.round(size * (cut ? 0.12 : 0.1)) }}>
-      <img src={src} alt="" className="max-h-full max-w-full object-contain" style={cut ? { filter: traced(look!.light ? '#1c1c1e' : '#ffffff', edge) } : undefined} />
+      <img src={look?.src ?? src} alt="" className="max-h-full max-w-full object-contain" style={cut ? { filter: traced(look!.light ? '#1c1c1e' : '#ffffff', edge) } : undefined} />
     </span>
   )
 }
