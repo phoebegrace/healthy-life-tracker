@@ -272,7 +272,13 @@ export function balanceOf(a: Account, txs: Tx[]): number {
   let b = a.opening
   const credit = isOwed(a.kind)
   // The balance you typed already includes anything dated before you typed it (like past payments read from a statement).
-  const base = a.kind === 'loan' ? 0 : a.balanceAt ?? 0
+  let base = a.kind === 'loan' ? 0 : a.balanceAt ?? 0
+  // A card with a scanned statement starts from the statement: its total, plus what you buy and pay after the statement date.
+  const st = a.kind === 'credit' ? cardStatements[a.id] : undefined
+  if (st && st.statement_date && st.total_due >= 0) {
+    b = st.total_due
+    base = new Date(st.statement_date + 'T23:59:59').getTime() + 1
+  }
   for (const t of txs) {
     if (t.at < base) continue
     if (t.covered) {
