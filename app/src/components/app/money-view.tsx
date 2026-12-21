@@ -597,7 +597,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
             Add
           </button>
         }
-        footer={paydays.length ? `About ${peso(Math.round(expectedMonthlyIncome(data.bills)))} a month on average. Tap “Received” when it lands.` : 'Your salary, freelance clients and other regular income.'}
+        footer={paydays.length ? incomeLine(data.bills) : 'Your salary, freelance clients and other regular income.'}
       >
         {pendingCb.map(({ a, p }) =>
           p ? (
@@ -2466,4 +2466,14 @@ function SharePeopleEditor({ share, setShare, total }: { share: ShareDraft[]; se
       {share.length > 0 && total > 0 && <p className="text-[13px] text-[var(--label-2)]">Your part: {peso(Math.max(0, total - share.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0)))} a month</p>}
     </div>
   )
+}
+
+/** Weekly pay is shown per week first, so the monthly average isn't confusing. */
+function incomeLine(bills: Bill[]) {
+  const inc = bills.filter((b) => b.kind === 'income')
+  const weekly = inc.filter((b) => b.weekday != null).reduce((s, b) => s + billPhp(b), 0)
+  const month = Math.round(expectedMonthlyIncome(bills))
+  const other = inc.some((b) => b.weekday == null)
+  if (!weekly) return `About ${peso(month)} a month on average. Tap “Received” when it lands.`
+  return `${peso(Math.round(weekly))} a week. That’s about ${peso(month)} a month${other ? ' with your other income' : ''} (52 weeks ÷ 12). Tap “Received” when it lands.`
 }
