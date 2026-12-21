@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { shrinkPhoto } from '@/lib/store'
-import { CLIENT_COLORS, DEFAULT_FOLDER, FOLDER_ICONS, STATUS, fullUrl, hostOf, dueLabel, isDueToday, isOverdue, newWorkId, progress, todayISO, type Client, type Folder, type Project, type Task, type WorkData } from '@/lib/work'
+import { CADENCE, CLIENT_COLORS, DEFAULT_FOLDER, FOLDER_ICONS, STATUS, fullUrl, hostOf, statusLabel, statusShort, dueLabel, isDueToday, isOverdue, newWorkId, progress, todayISO, type Client, type Folder, type Project, type Task, type WorkData } from '@/lib/work'
 import { LargeTitle, Section, haptic } from './ios'
 
 export type WorkActions = {
@@ -268,7 +268,7 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
                             <span className="truncate text-[16px] font-semibold">{p.name}</span>
                             {p.status !== 'active' && (
                               <span className="shrink-0 rounded-full px-1.5 text-[11px] font-semibold uppercase" style={{ background: `${STATUS[p.status]?.color ?? '#8e8e93'}1f`, color: STATUS[p.status]?.color ?? '#8e8e93' }}>
-                                {STATUS[p.status]?.label ?? p.status}
+                                {statusShort(p)}
                               </span>
                             )}
                           </span>
@@ -365,7 +365,7 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
                             <span className="truncate text-[17px] font-semibold">{p.name}</span>
                             {p.status !== 'active' && (
                               <span className="shrink-0 rounded-full px-1.5 text-[11px] font-semibold uppercase" style={{ background: `${STATUS[p.status]?.color ?? '#8e8e93'}1f`, color: STATUS[p.status]?.color ?? '#8e8e93' }}>
-                                {STATUS[p.status]?.label ?? p.status}
+                                {statusShort(p)}
                               </span>
                             )}
                           </span>
@@ -611,7 +611,7 @@ function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTa
           <h1 className="text-[26px] leading-tight font-bold">{project.name}</h1>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[14px] text-[var(--label-2)]">
             <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: `${(STATUS[project.status] ?? STATUS.active).color}1f`, color: (STATUS[project.status] ?? STATUS.active).color }}>
-              {(STATUS[project.status] ?? STATUS.active).label}
+              {statusLabel(project)}
             </span>
             {liveLink(project) && (
               <a href={fullUrl(liveLink(project)!.url)} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 items-center gap-1 font-semibold text-[#007aff]">
@@ -867,11 +867,20 @@ function ProjectSheet({ value, photos, count, onClose, onSave, onDelete }: { val
           <span className="mb-1.5 block text-[13px] text-[var(--label-2)]">Status</span>
           <div className="flex flex-wrap gap-2">
             {(Object.keys(STATUS) as (keyof typeof STATUS)[]).map((s) => (
-              <button key={s} onClick={() => setD({ ...d, status: s })} className={`rounded-full px-3 py-1.5 text-[14px] font-semibold ${d.status === s ? 'text-white' : 'bg-black/[.05]'}`} style={d.status === s ? { background: STATUS[s].color } : undefined}>
+              <button key={s} onClick={() => setD({ ...d, status: s, cadence: s === 'recurring' ? d.cadence ?? 'weekly' : d.cadence })} className={`rounded-full px-3 py-1.5 text-[14px] font-semibold ${d.status === s ? 'text-white' : 'bg-black/[.05]'}`} style={d.status === s ? { background: STATUS[s].color } : undefined}>
                 {STATUS[s].label}
               </button>
             ))}
           </div>
+          {d.status === 'recurring' && (
+            <div className="mt-2 flex flex-wrap gap-2 rounded-[12px] bg-[#5856d6]/[.07] p-2">
+              {(Object.keys(CADENCE) as (keyof typeof CADENCE)[]).map((c) => (
+                <button key={c} onClick={() => setD({ ...d, cadence: c })} className={`rounded-full px-3 py-1.5 text-[13px] font-semibold ${d.cadence === c ? 'bg-[#5856d6] text-white' : 'bg-white'}`}>
+                  {CADENCE[c]}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <label className="block">
           <span className="mb-1 block text-[13px] text-[var(--label-2)]">Details</span>
@@ -898,7 +907,7 @@ function ProjectSheet({ value, photos, count, onClose, onSave, onDelete }: { val
           <p className="mb-1.5 text-[13px] text-[var(--label-2)]">Project logo (optional, else the client’s)</p>
           <LogoPicker current={logo?.url ?? (d.logo ? photos[d.logo] : undefined)} color="#8e8e93" name={d.name ?? ''} onPick={(blob, url) => setLogo({ blob, url })} />
         </div>
-        <SaveButton disabled={!d.name?.trim()} onClick={() => onSave({ id: d.id ?? newWorkId('wp'), client: d.client ?? '', name: d.name!.trim(), status: d.status ?? 'active', due: d.due, logo: d.logo, note: d.note, order: d.order ?? count, links: (d.links ?? []).filter((l) => l.url.trim()).map((l) => ({ ...l, label: l.label.trim(), url: l.url.trim() })), plans: d.plans }, logo?.blob ?? null)}>
+        <SaveButton disabled={!d.name?.trim()} onClick={() => onSave({ id: d.id ?? newWorkId('wp'), client: d.client ?? '', name: d.name!.trim(), status: d.status ?? 'active', due: d.due, logo: d.logo, note: d.note, order: d.order ?? count, cadence: d.status === 'recurring' ? d.cadence ?? 'weekly' : undefined, links: (d.links ?? []).filter((l) => l.url.trim()).map((l) => ({ ...l, label: l.label.trim(), url: l.url.trim() })), plans: d.plans }, logo?.blob ?? null)}>
           {value?.id ? 'Save' : 'Create project'}
         </SaveButton>
         {value?.id && <DeleteButton label="Delete project and its tasks" onConfirm={() => onDelete(value as Project)} />}

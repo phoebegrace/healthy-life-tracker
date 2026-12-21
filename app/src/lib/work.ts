@@ -9,16 +9,23 @@ export const WORK_LOGO = 'work-logo'
 
 export type Folder = { id: string; name: string; emoji: string; order: number; logo?: string }
 export type Client = { id: string; folder: string; name: string; color: string; logo?: string; note?: string; order: number }
-export type ProjectStatus = 'planning' | 'active' | 'review' | 'live' | 'paused' | 'done'
+export type ProjectStatus = 'planning' | 'active' | 'review' | 'live' | 'recurring' | 'paused' | 'done'
+export type Cadence = 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
+export const CADENCE: Record<Cadence, string> = { daily: 'Daily', weekly: 'Weekly', biweekly: 'Every 2 weeks', monthly: 'Monthly', quarterly: 'Quarterly' }
 export type ProjectLink = { id: string; label: string; url: string }
 /** `note` holds the project details. `plans` are future ideas, not tasks yet. */
-export type Project = { id: string; client: string; name: string; status: ProjectStatus; due?: string; logo?: string; note?: string; order: number; links?: ProjectLink[]; plans?: { id: string; text: string }[]; notes?: { id: string; text: string; at: number }[] }
+export type Project = { id: string; client: string; name: string; status: ProjectStatus; due?: string; logo?: string; note?: string; order: number; links?: ProjectLink[]; plans?: { id: string; text: string }[]; notes?: { id: string; text: string; at: number }[]; cadence?: Cadence }
+/** Short label for lists: recurring projects just show how often. */
+export const statusShort = (p: Pick<Project, 'status' | 'cadence'>) => (p.status === 'recurring' && p.cadence ? CADENCE[p.cadence] : (STATUS[p.status] ?? STATUS.active).label)
+/** Status label, with how often for recurring projects (e.g. "Recurring · Weekly"). */
+export const statusLabel = (p: Pick<Project, 'status' | 'cadence'>) => (p.status === 'recurring' && p.cadence ? `Recurring · ${CADENCE[p.cadence]}` : (STATUS[p.status] ?? STATUS.active).label)
 
 export const STATUS: Record<ProjectStatus, { label: string; color: string }> = {
   planning: { label: 'Planning', color: '#af52de' },
   active: { label: 'In progress', color: '#007aff' },
   review: { label: 'In review', color: '#ff9500' },
   live: { label: 'Live', color: '#34c759' },
+  recurring: { label: 'Recurring', color: '#5856d6' },
   paused: { label: 'Paused', color: '#8e8e93' },
   done: { label: 'Done', color: '#30b0c7' },
 }
