@@ -141,10 +141,14 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
               <div className="flex items-center gap-3">
                 <button onClick={() => (b.loan ? setAcct({ a: data.accounts.find((x) => x.id === b.loan) }) : setBill({ b }))} className="min-w-0 flex-1 text-left">
                   <span className="block text-[17px] leading-tight">
-                    <Glyph e={b.id.startsWith('cardbill-') ? '💳' : catOf(b.category).emoji} /> {b.name}
-                    {!b.loan && <span className="ml-1.5 rounded-full bg-black/[.06] px-1.5 py-0.5 align-middle text-[11px] font-semibold text-[var(--label-2)]">{REPEAT_LABEL[b.repeat ?? 'monthly'].toUpperCase()}</span>}
-                    {b.parents && <span className="ml-1.5 rounded-full bg-[#af52de]/12 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-[#8944ab]">PARENTS PAY</span>}
+                    <span className="whitespace-nowrap"><Glyph e={b.id.startsWith('cardbill-') ? '💳' : catOf(b.category).emoji} /> </span>{b.name}
                   </span>
+                  {(!b.loan || b.parents) && (
+                    <span className="mt-1 mb-0.5 flex flex-wrap gap-1">
+                      {!b.loan && <span className="rounded-full bg-black/[.06] px-1.5 py-0.5 text-[11px] leading-none font-semibold whitespace-nowrap text-[var(--label-2)]">{REPEAT_LABEL[b.repeat ?? 'monthly'].toUpperCase()}</span>}
+                      {b.parents && <span className="rounded-full bg-[#af52de]/12 px-1.5 py-0.5 text-[11px] leading-none font-semibold whitespace-nowrap text-[#8944ab]">PARENTS PAY</span>}
+                    </span>
+                  )}
                   <span className="text-[13px]" style={{ color: nextMonth ? 'var(--label-2)' : paid ? GREEN : overdue ? '#ff3b30' : soon ? '#ff9500' : 'var(--label-2)' }}>
                     {nextMonth ? `Starts next month · due ${dueLabel(b.dueDay, 1)}` : paid ? `Paid ${b.repeat === 'once' ? '' : b.repeat === 'yearly' ? ' · next due in a year' : b.dueDay ? ` · next due ${dueLabel(b.dueDay, 1)}` : ''}` : overdue ? `Was due ${dueLabel(b.dueDay)} · ${-daysLeft} day${daysLeft === -1 ? '' : 's'} late` : !b.dueDay ? `${new Date().toLocaleDateString('en-US', { month: 'long' })} · tap to set a due day` : daysLeft === 0 ? `Due today, ${dueLabel(b.dueDay)}` : `Due ${dueLabel(b.dueDay)} · in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`}
                   </span>
@@ -510,13 +514,15 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                   <div className="flex items-center gap-3">
                     <button onClick={() => setAcct({ a })} className="min-w-0 flex-1 text-left">
                       <span className="block text-[17px] leading-tight">
-                        <Glyph e="🏷️" /> {a.name}
-                        {a.owner && (
-                          <span className="ml-1.5 rounded-full bg-[#af52de]/12 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-[#8944ab]">
+                        <span className="whitespace-nowrap"><Glyph e="🏷️" /> </span>{a.name}
+                      </span>
+                      {a.owner && (
+                        <span className="mt-1 mb-0.5 block">
+                          <span className="inline-block rounded-full bg-[#af52de]/12 px-1.5 py-0.5 text-[11px] leading-none font-semibold whitespace-nowrap text-[#8944ab]">
                             {a.owner.toUpperCase()}’S · {a.payer === 'owner' ? `${a.owner.toUpperCase()} PAYS` : 'YOU PAY'}
                           </span>
-                        )}
-                      </span>
+                        </span>
+                      )}
                       <span className="text-[13px] text-[var(--label-2)] tabular-nums">
                         {a.limit ? `${peso(Math.max(0, a.limit - Math.max(0, lp.left)))} available of ${peso(a.limit)} · ` : ''}
                         {a.parts?.length ? `${activeParts.length} active loan${activeParts.length === 1 ? '' : 's'} · ${peso(activeParts.reduce((s, pt) => s + dueFor(pt, monthKey(new Date()), pt.monthly), 0))} this month` : done ? (a.limit ? 'nothing owed' : 'Paid off ') : `${peso(lp.left)} ${a.limit ? 'owed' : 'left'}${a.monthly ? ` · ${peso(a.monthly)}/mo` : ''}${a.dueDay ? ` · due ${dueLabel(a.dueDay, lp.paidThisMonth || (a.dueDay < new Date().getDate() && lp.unpaid === 0) ? 1 : 0)}` : ''}`}
@@ -1145,7 +1151,7 @@ function ShareRow({ b, data, actions }: { b: Bill; data: MoneyData; actions: Mon
                   </div>
                 )}
                 <div className="flex gap-2">
-                  <input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="₱" aria-label="Amount they paid" className="min-w-0 flex-1 rounded-[8px] bg-black/[.05] px-2.5 py-2 text-[16px] outline-none" />
+                  <input inputMode="decimal" value={amt} onChange={(e) => setAmt(decimalText(e.target.value))} placeholder="₱" aria-label="Amount they paid" className="min-w-0 flex-1 rounded-[8px] bg-black/[.05] px-2.5 py-2 text-[16px] outline-none" />
                   <motion.button whileTap={{ scale: 0.95 }} disabled={!(parseFloat(amt) > 0)} onClick={() => log(p, parseFloat(amt))} className="rounded-[8px] bg-[#34c759] px-3.5 text-[15px] font-semibold text-white disabled:opacity-40">
                     Add
                   </motion.button>
@@ -1311,7 +1317,7 @@ function TxSheet({ open, init, data, onClose, onSave, fx }: { open: boolean; ini
     setUsd(!!init.usd)
     setRate(fx.rate ? String(fx.rate) : '')
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-  const raw = parseFloat(amount.replace(/,/g, ''))
+  const raw = parseFloat(amount)
   const r8 = parseFloat(rate)
   // In USD mode the peso amount is what you typed times the rate.
   const n = usd ? (r8 > 0 ? Math.round(raw * r8 * 100) / 100 : NaN) : raw
@@ -1345,7 +1351,7 @@ function TxSheet({ open, init, data, onClose, onSave, fx }: { open: boolean; ini
         )}
         <div className="flex items-center gap-2 rounded-[16px] bg-black/[.04] px-4 py-3">
           <span className="text-[32px] font-bold text-[var(--label-2)]">{usd && kind === 'income' ? '$' : '₱'}</span>
-          <input autoFocus inputMode="decimal" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.,]/g, ''))} className="w-full bg-transparent text-[36px] font-bold tabular-nums outline-none" />
+          <input autoFocus inputMode="decimal" placeholder="0" value={amount} onChange={(e) => setAmount(decimalText(e.target.value))} className="w-full bg-transparent text-[36px] font-bold tabular-nums outline-none" />
         </div>
         {usd && kind === 'income' && (
           <div className="-mt-2 rounded-[14px] bg-[#9fe870]/25 p-3">
@@ -1353,7 +1359,7 @@ function TxSheet({ open, init, data, onClose, onSave, fx }: { open: boolean; ini
               <span className="shrink-0">$1 =</span>
               <span className="flex flex-1 items-center rounded-[8px] bg-white px-2">
                 <span className="text-[var(--label-2)]">₱</span>
-                <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value.replace(/[^0-9.]/g, ''))} aria-label="Rate in pesos per dollar" className="w-full bg-transparent px-1 py-1.5 text-[16px] tabular-nums outline-none" />
+                <input inputMode="decimal" value={rate} onChange={(e) => setRate(decimalText(e.target.value))} aria-label="Rate in pesos per dollar" className="w-full bg-transparent px-1 py-1.5 text-[16px] tabular-nums outline-none" />
               </span>
               {fx.live && parseFloat(rate) !== fx.live && (
                 <button onClick={() => setRate(String(fx.live))} className="shrink-0 text-[13px] font-semibold text-[#007aff]">
@@ -1504,7 +1510,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
           <Chips value={kind} onChange={setKind} options={(Object.keys(KIND_LOOK) as AccountKind[]).map((k) => ({ v: k, label: `${KIND_LOOK[k].label}` }))} />
         </Field>
         <Field label={kind === 'credit' ? 'Amount you owe right now' : kind === 'loan' ? 'Amount left to pay' : 'Balance right now'}>
-          <input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value.replace(/[^0-9.\-]/g, ''))} placeholder="0" className={inputCls} />
+          <input inputMode="decimal" value={opening} onChange={(e) => setOpening(decimalText(e.target.value, true))} placeholder="0" className={inputCls} />
         </Field>
         {kind === 'credit' && (
           <Field label="Payment due day (each month)">
@@ -1522,23 +1528,23 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
         )}
         {kind === 'loan' && (
           <Field label="Credit limit (optional, for SPayLater or credit lines)">
-            <input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 15000" className={inputCls} />
+            <input inputMode="decimal" value={limit} onChange={(e) => setLimit(decimalText(e.target.value))} placeholder="e.g. 15000" className={inputCls} />
           </Field>
         )}
         {kind === 'credit' && (
           <div className="flex gap-3">
             <Field label="Credit limit (optional)">
-              <input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 30000" className={inputCls} />
+              <input inputMode="decimal" value={limit} onChange={(e) => setLimit(decimalText(e.target.value))} placeholder="e.g. 30000" className={inputCls} />
             </Field>
             <Field label="Cashback %">
-              <input inputMode="decimal" value={cashback} onChange={(e) => setCashback(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 2" className={inputCls} />
+              <input inputMode="decimal" value={cashback} onChange={(e) => setCashback(decimalText(e.target.value))} placeholder="e.g. 2" className={inputCls} />
             </Field>
           </div>
         )}
         {kind === 'credit' && parseFloat(cashback) > 0 && (
           <div className="flex gap-3">
             <Field label="Cashback earned so far">
-              <input inputMode="decimal" value={cbStart} onChange={(e) => setCbStart(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 11.52" className={inputCls} />
+              <input inputMode="decimal" value={cbStart} onChange={(e) => setCbStart(decimalText(e.target.value))} placeholder="e.g. 11.52" className={inputCls} />
             </Field>
             <Field label="Credited on day">
               <input inputMode="numeric" value={cbDay} onChange={(e) => setCbDay(e.target.value.replace(/\D/g, ''))} placeholder="e.g. 15" className={inputCls} />
@@ -1568,7 +1574,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
                     <div className="grid grid-cols-2 gap-1.5">
                       <label className="text-[12px] text-[var(--label-2)]">
                         Monthly
-                        <input inputMode="decimal" value={pt.monthly || ''} onChange={(e) => set({ monthly: parseFloat(e.target.value.replace(/[^0-9.]/g, '')) || 0 })} placeholder="₱" className="mt-0.5 w-full rounded-[8px] bg-black/[.05] px-2 py-1.5 text-[15px] text-[var(--label)] outline-none" />
+                        <input inputMode="decimal" defaultValue={pt.monthly || ''} onChange={(e) => { e.target.value = decimalText(e.target.value); set({ monthly: parseFloat(e.target.value) || 0 }) }} placeholder="₱" className="mt-0.5 w-full rounded-[8px] bg-black/[.05] px-2 py-1.5 text-[15px] text-[var(--label)] outline-none" />
                       </label>
                       <label className="text-[12px] text-[var(--label-2)]">
                         Due day
@@ -1599,7 +1605,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
         {kind === 'loan' && !parts.length && (
           <div className="flex gap-3">
             <Field label="Monthly payment">
-              <input inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 2500" className={inputCls} />
+              <input inputMode="decimal" value={monthly} onChange={(e) => setMonthly(decimalText(e.target.value))} placeholder="e.g. 2500" className={inputCls} />
             </Field>
             <Field label="Due day">
               <input inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value.replace(/\D/g, ''))} placeholder="e.g. 10" className={inputCls} />
@@ -1646,7 +1652,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
         )}
         {!isOwed(kind) && kind !== 'cash' && (
           <Field label="Savings interest % a year (optional)">
-            <input inputMode="decimal" value={interest} onChange={(e) => setInterest(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 3.25" className={inputCls} />
+            <input inputMode="decimal" value={interest} onChange={(e) => setInterest(decimalText(e.target.value))} placeholder="e.g. 3.25" className={inputCls} />
           </Field>
         )}
         {!isOwed(kind) && (
@@ -1716,7 +1722,7 @@ function BillSheet({ open, b, presetCat, onClose, onSave, onDelete, onConvert }:
           <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
         </Field>
         <Field label="Usual amount">
-          <input autoFocus={!!b} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" className={inputCls} />
+          <input autoFocus={!!b} inputMode="decimal" value={amount} onChange={(e) => setAmount(decimalText(e.target.value))} placeholder="0" className={inputCls} />
         </Field>
         <Field label="Repeats">
           <Chips value={repeat} onChange={setRepeat} options={[{ v: 'monthly', label: 'Every month' }, { v: 'yearly', label: 'Every year' }, { v: 'once', label: 'One time' }]} />
@@ -1759,7 +1765,7 @@ function BillSheet({ open, b, presetCat, onClose, onSave, onDelete, onConvert }:
               <div key={i} className="space-y-1.5">
               <div className="grid grid-cols-[minmax(0,1fr)_120px_40px] gap-2">
                 <input value={p.name} onChange={(e) => setShare(share.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder="Name" className={`${inputCls} min-w-0`} />
-                <input inputMode="decimal" value={p.amount} onChange={(e) => setShare(share.map((x, j) => (j === i ? { ...x, amount: e.target.value.replace(/[^0-9.]/g, '') } : x)))} placeholder="₱ they pay" className={`${inputCls} min-w-0`} />
+                <input inputMode="decimal" value={p.amount} onChange={(e) => setShare(share.map((x, j) => (j === i ? { ...x, amount: decimalText(e.target.value) } : x)))} placeholder="₱ they pay" className={`${inputCls} min-w-0`} />
                 <button aria-label="Remove person" onClick={() => setShare(share.filter((_, j) => j !== i))} className="grid place-items-center text-[#ff3b30]">
                   <Trash2 className="size-4" />
                 </button>
@@ -1834,7 +1840,7 @@ function IncomeSheet({ open, b, accounts, onClose, onSave, onDelete, fx }: { ope
                 </button>
               ))}
             </div>
-            <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" className={inputCls} />
+            <input inputMode="decimal" value={amount} onChange={(e) => setAmount(decimalText(e.target.value))} placeholder="0" className={inputCls} />
           </div>
           {cur === 'USD' && parseFloat(amount) > 0 && fx.rate > 0 && <p className="mt-1 text-[13px] text-[var(--label-2)]">≈ {peso(Math.round(parseFloat(amount) * fx.rate))} at ₱{fx.rate.toFixed(2)}/$. Counted in pesos at the day’s rate.</p>}
         </Field>
@@ -1918,10 +1924,10 @@ function GoalSheet({ open, g, onClose, onSave, onDelete }: { open: boolean; g?: 
           </div>
         </div>
         <Field label="Target amount">
-          <input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 50000" className={inputCls} />
+          <input inputMode="decimal" value={target} onChange={(e) => setTarget(decimalText(e.target.value))} placeholder="e.g. 50000" className={inputCls} />
         </Field>
         <Field label="Already saved">
-          <input inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" className={inputCls} />
+          <input inputMode="decimal" value={saved} onChange={(e) => setSaved(decimalText(e.target.value))} placeholder="0" className={inputCls} />
         </Field>
         <Field label="Target date (optional)">
           <input type="date" value={by} onChange={(e) => setBy(e.target.value)} className={inputCls} />
@@ -1949,7 +1955,7 @@ function AddToGoalSheet({ g, onClose, onSave }: { g: Goal | null; onClose: () =>
       <div className="space-y-4 pb-10">
         <div className="flex items-center gap-2 rounded-[16px] bg-black/[.04] px-4 py-3">
           <span className="text-[28px] font-bold text-[var(--label-2)]">₱</span>
-          <input autoFocus inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" className="w-full bg-transparent text-[32px] font-bold tabular-nums outline-none" />
+          <input autoFocus inputMode="decimal" value={amt} onChange={(e) => setAmt(decimalText(e.target.value))} placeholder="0" className="w-full bg-transparent text-[32px] font-bold tabular-nums outline-none" />
         </div>
         <motion.button whileTap={{ scale: 0.97 }} disabled={!(parseFloat(amt) > 0)} onClick={() => onSave(parseFloat(amt))} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
           Add to goal
@@ -1973,7 +1979,7 @@ function BudgetSheet({ open, budgets, onClose, onSave }: { open: boolean; budget
               <Glyph e={c.emoji} /> {c.label}
             </span>
             <span className="text-[var(--label-2)]">₱</span>
-            <input inputMode="decimal" value={vals[c.id] ?? ''} onChange={(e) => setVals({ ...vals, [c.id]: e.target.value.replace(/[^0-9.]/g, '') })} placeholder="—" className="w-24 bg-transparent text-right text-[17px] tabular-nums outline-none" />
+            <input inputMode="decimal" value={vals[c.id] ?? ''} onChange={(e) => setVals({ ...vals, [c.id]: decimalText(e.target.value) })} placeholder="—" className="w-24 bg-transparent text-right text-[17px] tabular-nums outline-none" />
           </label>
         ))}
         <motion.button
@@ -2063,7 +2069,7 @@ function MonthAmount({ label, months, usual, onLog }: { label: string; months?: 
       {open && (
         <div className="mt-2 flex items-center gap-2">
           <input type="month" value={m} onChange={(e) => { setM(e.target.value || now); setAmt(months?.[e.target.value] != null ? String(months[e.target.value]) : '') }} className="min-w-0 flex-1 rounded-[8px] bg-white px-2 py-1.5 text-[14px]" aria-label="Month" />
-          <input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="₱ amount" className="w-[100px] rounded-[8px] bg-white px-2 py-1.5 text-[14px] outline-none" aria-label="Amount due" />
+          <input inputMode="decimal" value={amt} onChange={(e) => setAmt(decimalText(e.target.value))} placeholder="₱ amount" className="w-[100px] rounded-[8px] bg-white px-2 py-1.5 text-[14px] outline-none" aria-label="Amount due" />
           <button
             disabled={!amt}
             onClick={() => {
@@ -2250,4 +2256,13 @@ function SharePaidPick({ value, onChange, amount }: { value?: string; onChange: 
 const addMonthKey = (k: string, n: number) => {
   const [y, m] = k.split('-').map(Number)
   return monthKey(new Date(y, m - 1 + n, 1))
+}
+
+/** Keeps what's typed in an amount field as a clean decimal: a comma from the phone keypad counts as the decimal point, and only the first point is kept. */
+function decimalText(s: string, allowMinus = false) {
+  let v = s.replace(/,/g, '.').replace(allowMinus ? /[^0-9.-]/g : /[^0-9.]/g, '')
+  const i = v.indexOf('.')
+  if (i >= 0) v = v.slice(0, i + 1) + v.slice(i + 1).replace(/\./g, '')
+  if (allowMinus) v = (v.startsWith('-') ? '-' : '') + v.replace(/-/g, '')
+  return v
 }

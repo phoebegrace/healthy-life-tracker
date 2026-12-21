@@ -153,8 +153,11 @@ export function MeCard({ me, weights, onSave, onLogWeight }: { me: Me | null; we
                 <input
                   inputMode="decimal"
                   aria-label="Flexible hours"
-                  value={work.flex ?? ''}
-                  onChange={(e) => setD({ ...d, work: { ...work, flex: Number(e.target.value.replace(/[^\d.]/g, '')) || undefined } })}
+                  defaultValue={work.flex ?? ''}
+                  onChange={(e) => {
+                    e.target.value = e.target.value.replace(/,/g, '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1')
+                    setD({ ...d, work: { ...work, flex: Number(e.target.value) || undefined } })
+                  }}
                   placeholder="0"
                   className="w-[60px] rounded-[8px] bg-white px-2 py-1.5 text-center text-[16px] outline-none"
                 />
