@@ -70,7 +70,9 @@ function useIsLight(src?: string) {
 function Logo({ src, name, color, size = 44 }: { src?: string; name: string; color: string; size?: number }) {
   const light = useIsLight(src)
   return src ? (
-    <img src={src} alt="" className="shrink-0 rounded-[12px] object-contain p-[8%] ring-1 ring-black/15 ring-inset" style={{ width: size, height: size, background: light ? '#1c1c1e' : '#fff' }} />
+    <span className="grid shrink-0 place-items-center rounded-[12px] ring-1 ring-black/15 ring-inset" style={{ width: size, height: size, padding: Math.round(size * 0.1), background: light ? '#1c1c1e' : '#fff' }}>
+      <img src={src} alt="" className="max-h-full max-w-full object-contain" />
+    </span>
   ) : (
     <span className="grid shrink-0 place-items-center rounded-[12px] font-bold text-white" style={{ width: size, height: size, background: color, fontSize: size * 0.42 }}>
       {name.trim().slice(0, 1).toUpperCase() || '?'}
