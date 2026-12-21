@@ -1,4 +1,4 @@
-import { ChevronLeft, Wallet, Camera, Home, ImagePlus, NotebookPen, Plus, Settings, Sparkles, Flower2 } from 'lucide-react'
+import { ChevronLeft, UtensilsCrossed, Wallet, Camera, Home, ImagePlus, NotebookPen, Plus, Settings, Sparkles, Flower2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -18,7 +18,7 @@ import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { Toaster, toast } from '@/components/motion/animated-toast-stack'
 import { foodById } from '@/lib/foods'
 import { MEALS, MEAL_TIME, groupByMeal, mealOf, type MealId } from '@/lib/meals'
-import { analyzeMoney, readStatement, readSkin, aiErrorMessage, canRead, readFood, type FoodReading } from '@/lib/ai'
+import { dailyHighlights, analyzeMoney, readStatement, readSkin, aiErrorMessage, canRead, readFood, type FoodReading } from '@/lib/ai'
 import { useReminders } from '@/lib/reminders'
 import { makeSticker, preloadCutout } from '@/lib/cutout'
 import { flySticker, revealOnScroll } from '@/lib/motion'
@@ -28,12 +28,21 @@ import type { FitnessProfile } from '@/lib/workouts'
 import { MoneyAutomateSheet, MoneyView, type MoneyActions } from '@/components/app/money-view'
 import { AchievementsCard, UnlockPopup } from '@/components/app/achievements'
 import { statementId, type StatementReading, MONEY_ANALYSIS, moneySummary, type MoneyAnalysis, MONEY_BUDGET, goalEntry, accountEntry, billEntry, findAccount, guessCategory, mainAccount, moneyOf, txEntry } from '@/lib/money'
+import { HomeView, type HomeStats } from '@/components/app/home-view'
+import { WeeklyRecap } from '@/components/app/weekly-recap'
+import { ChecklistCard } from '@/components/app/checklist-card'
+import { HIGHLIGHTS, daySummary, type Highlights } from '@/lib/highlights'
+import { monthForecast, totals, billStatus as billStatusFn } from '@/lib/money'
+import { CHECK_ITEMS, FITNESS_ITEMS, WATER_GOAL, type CheckItem } from '@/lib/store'
+import { GUIDE_KCAL } from '@/lib/foods'
+import { fmtMins } from '@/lib/sleep'
 import { fineItem, ACHIEVEMENTS, ACHIEVEMENTS_SEEN, levelName, pointsSummary, unlocked, type Achievement, type Ctx } from '@/lib/achievements'
 
-type View = 'today' | 'journal' | 'habits' | 'skin' | 'money' | 'achievements'
+type View = 'home' | 'today' | 'journal' | 'habits' | 'skin' | 'money' | 'achievements'
 
 const TABS: { id: View; label: string; icon: typeof Home }[] = [
-  { id: 'today', label: 'Today', icon: Home },
+  { id: 'home', label: 'Home', icon: Home },
+  { id: 'today', label: 'Food', icon: UtensilsCrossed },
   { id: 'journal', label: 'Journal', icon: NotebookPen },
   { id: 'habits', label: 'Habits', icon: Sparkles },
   { id: 'skin', label: 'Skin', icon: Flower2 },
@@ -46,6 +55,7 @@ export default function App() {
   const { session } = useSession()
   const userId = session?.user.id ?? null
   const { entries: allEntries, photos, ready, add, remove, update, sync, syncNow } = useEntries(userId)
+  const [view, setView] = useState<View>('home')
   // Journal notes, steps and the fitness survey ride along with food saves but never count as food.
   const entries = useMemo(() => allEntries.filter((e) => !isMeta(e)), [allEntries])
   const { notes, steps, profileEntry, skinEntry } = useMemo(() => {
@@ -340,6 +350,66 @@ export default function App() {
     const s = pointsSummary(achCtx)
     return { level: s.level, name: levelName(s.level), points: s.total, badges: unlocked(achCtx).length }
   }, [achCtx])
+  /* ───────── home ───────── */
+  const homeStats: HomeStats = useMemo(() => {
+    const food = entries.filter((e) => e.dateKey === todayKey)
+    const t = totals(money)
+    const fc = monthForecast(money)
+    const next = billStatusFn(money.bills, money.txs, new Date(), money.accounts).filter((s) => !s.paid && !s.nextMonth && !s.bill.parents && s.bill.amount > 0 && s.bill.dueDay).sort((a, b) => a.daysLeft - b.daysLeft)[0]
+    const pe = (n: number) => `₱${Math.round(n).toLocaleString('en-PH')}`
+    return {
+      kcal: food.reduce((s, e) => s + e.kcal, 0),
+      kcalGoal: GUIDE_KCAL,
+      meals: food.length,
+      glasses: water[todayKey] ?? 0,
+      waterGoal: WATER_GOAL,
+      skinAm: checks.isDone(todayKey, 'skin-am'),
+      skinPm: checks.isDone(todayKey, 'skin-pm'),
+      have: money.accounts.length ? pe(t.have) : '—',
+      after: money.accounts.length && (fc.inSum || fc.dueSum) ? pe(fc.after) : null,
+      nextDue: next ? `Next: ${next.bill.name.replace(' · to pay', '')} ${pe(next.bill.amount)}` : null,
+      sleep: sleepByDay[todayKey] ? fmtMins(sleepByDay[todayKey]) : '—',
+      steps: steps[todayKey] ?? 0,
+      stepGoal: profile?.stepGoal ?? 8000,
+      level: journalLevel.level,
+      levelName: journalLevel.name,
+      points: journalLevel.points,
+    }
+  }, [entries, todayKey, money, water, checks, sleepByDay, steps, profile, journalLevel])
+  const hlEntry = allEntries.find((e) => e.id === `${HIGHLIGHTS}-${todayKey}`)
+  const highlights = useMemo<Highlights | null>(() => {
+    try {
+      return hlEntry ? JSON.parse(hlEntry.note) : null
+    } catch {
+      return null
+    }
+  }, [hlEntry])
+  const [hlLoading, setHlLoading] = useState(false)
+  const runHighlights = async () => {
+    if (!session || hlLoading) return
+    setHlLoading(true)
+    try {
+      const r = await dailyHighlights(daySummary({ todayKey, entries, water, isDone: checks.isDone, steps, sleep: sleepByDay, notes, money, stepGoal: profile?.stepGoal ?? 8000, level: `${journalLevel.level} (${journalLevel.name})` }))
+      saveMeta(`${HIGHLIGHTS}-${todayKey}`, todayKey, HIGHLIGHTS, { note: JSON.stringify({ ...r, at: Date.now(), dateKey: todayKey }), name: 'Highlights' })
+    } catch (err) {
+      toast.error(aiErrorMessage(err))
+    } finally {
+      setHlLoading(false)
+    }
+  }
+  // Once a day, when Home opens and synced data has had a moment to arrive.
+  const hlAuto = useRef('')
+  useEffect(() => {
+    if (view !== 'home' || !ready || !session || highlights || hlAuto.current === todayKey) return
+    const id = setTimeout(() => {
+      hlAuto.current = todayKey
+      void runHighlights()
+    }, 2500)
+    return () => clearTimeout(id)
+  }, [view, ready, session, highlights, todayKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [moneyQuick, setMoneyQuick] = useState<{ kind: 'expense' | 'income'; n: number } | null>(null)
   const [popup, setPopup] = useState<Achievement[]>([])
   useEffect(() => {
     if (!ready) return
@@ -353,7 +423,6 @@ export default function App() {
     }, 1500) // let synced data arrive first
     return () => clearTimeout(t)
   }, [ready, achCtx]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [view, setView] = useState<View>('today')
   const [selectedKey, setSelectedKey] = useState(todayKey)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [monthOpen, setMonthOpen] = useState(false)
@@ -362,7 +431,7 @@ export default function App() {
   const [addMeal, setAddMeal] = useState<MealId>(() => mealOf(Date.now()))
   const [detail, setDetail] = useState<Entry | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  // The photo being added: the original, its cut-out sticker and Claude's reading.
+  // The photo being added: the original, its cut-out sticker and AI reading.
   const [photo, setPhoto] = useState<PhotoState | null>(null)
   const [ai, setAi] = useState<AiState>({ status: 'off' })
   const job = useRef<{ id: number; blob: Blob; sticker: Promise<Blob | null>; reading: Promise<FoodReading | null> } | null>(null)
@@ -444,7 +513,7 @@ export default function App() {
       day.setHours(h, m, now.getSeconds())
     }
 
-    // Wait for the cut-out (it is quick); never wait for Claude.
+    // Wait for the cut-out (it is quick); never wait for AI.
     const [stickerBlob] = await Promise.all([current ? current.sticker : Promise.resolve(null), wait(650)])
     const done = ai.status === 'done' && ai.reading.is_food ? ai.reading : null
     const aiWins = (r: FoodReading | null) => !!r && !d.foodTouched
@@ -465,7 +534,7 @@ export default function App() {
     }
     await add(entry, current ? (stickerBlob ?? current.blob) : null)
 
-    // Claude finished after Keep: fill in what the person left blank.
+    // AI finished after Keep: fill in what the person left blank.
     if (current && !done) {
       void current.reading.then((r) => {
         if (!r || !r.is_food) return
@@ -545,6 +614,20 @@ export default function App() {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
           >
+            {view === 'home' && (
+              <HomeView
+                stats={homeStats}
+                highlights={highlights}
+                loading={hlLoading}
+                onRefresh={() => void runHighlights()}
+                signedIn={!!session}
+                go={go}
+                onSettings={() => setSettingsOpen(true)}
+                recap={<WeeklyRecap checks={checks} todayKey={todayKey} steps={steps} stepGoal={profile?.stepGoal ?? 8000} workoutTarget={profile?.days ?? 3} sleep={sleep} journalSleep={journalSleep} />}
+                checklist={<ChecklistCard items={[...(CHECK_ITEMS as unknown as CheckItem[]), ...FITNESS_ITEMS]} isDone={(item) => checks.isDone(todayKey, item)} streak={(item) => checks.streak(todayKey, item)} onToggle={(item) => checks.toggle(todayKey, item)} teeth />}
+                skin={<Section title="Skincare"><SkinToday checks={checks} dateKey={todayKey} profile={skinProfile} onOpenSkin={() => setView('skin')} scan={skinScan} /></Section>}
+              />
+            )}
             {view === 'today' && (
               <TodayView
                 entries={entries}
@@ -563,14 +646,13 @@ export default function App() {
                 onWater={(delta) => changeWater(selectedKey, delta)}
                 checks={checks}
                 signedIn={!!session}
-                skin={<SkinToday checks={checks} dateKey={selectedKey} profile={skinProfile} onOpenSkin={() => setView('skin')} scan={selectedKey === todayKey ? skinScan : null} />}
               />
             )}
             {view === 'journal' && (
               <JournalView entries={entries} photos={photos} todayKey={todayKey} onOpen={setDetail} notes={notes} steps={steps} sleep={sleepByDay} water={water} checks={checks} onSaveNote={saveNote} onAchievements={() => go('achievements')} level={journalLevel} sleepSessions={sleep} onSetSleep={(s, e, replace) => { const ne = sessionEntry(s, e, false); if (replace) update(replace, { note: ne.note, portion: ne.portion, name: ne.name, dateKey: ne.dateKey, createdAt: ne.createdAt }); else void add(ne, null); toast.success('Sleep saved') }} />
             )}
             {view === 'habits' && <HabitsView checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} sleep={sleep} onAddSleep={addSleep} onRemoveSleep={remove} onLogSleep={() => setLogSleepOpen(true)} journalSleep={journalSleep} syncedAt={stepsSyncedAt} />}
-            {view === 'money' && <MoneyView data={money} actions={moneyActions} onAutomate={() => setAutomateOpen(true)} analysis={moneyAnalysis} analyzing={analyzing} onAnalyze={runAnalysis} signedIn={!!session} statements={statements} readingStatement={readingStatement} onReadStatement={onReadStatement} onImportStatement={onImportStatement} />}
+            {view === 'money' && <MoneyView data={money} actions={moneyActions} onAutomate={() => setAutomateOpen(true)} analysis={moneyAnalysis} analyzing={analyzing} onAnalyze={runAnalysis} signedIn={!!session} statements={statements} readingStatement={readingStatement} onReadStatement={onReadStatement} onImportStatement={onImportStatement} quick={moneyQuick} />}
             {view === 'skin' && <SkinView checks={checks} todayKey={todayKey} profile={skinProfile} onSurvey={() => setSkinSurveyOpen(true)} scan={skinScan} scanning={scanning} onScan={scanFace} signedIn={!!session} />}
             {view === 'achievements' && (
               <div className="space-y-4">
@@ -609,8 +691,8 @@ export default function App() {
             )
           })}
         </div>
-        <motion.button whileTap={{ scale: 0.9 }} onClick={() => { haptic(); camera() }} className="ios-tabbar grid size-[62px] shrink-0 place-items-center text-[#007aff]" aria-label="Snap food">
-          <Camera className="size-[26px]" strokeWidth={2.1} />
+        <motion.button whileTap={{ scale: 0.9 }} onClick={() => { haptic(); setQuickOpen(true) }} className="ios-tabbar grid size-[62px] shrink-0 place-items-center text-[#007aff]" aria-label="Quick add">
+          <Plus className="size-[28px]" strokeWidth={2.4} />
         </motion.button>
       </nav>
 
@@ -691,6 +773,37 @@ export default function App() {
           toast(`Removed ${e.name}`)
         }}
       />
+      <BottomSheet open={quickOpen} onOpenChange={setQuickOpen} snapPoints={['auto']} className="ios-sheet lg:max-w-[480px]" title="Quick add">
+        <div className="grid grid-cols-3 gap-2.5 pb-10">
+          {(
+            [
+              ['📸', 'Snap food', () => camera()],
+              ['🖼️', 'Food photo', () => gallery()],
+              ['🍽', 'Quick food', () => { setAddMeal(mealOf(Date.now())); setSheetOpen(true) }],
+              ['💸', 'Spending', () => { go('money'); setMoneyQuick({ kind: 'expense', n: Date.now() }) }],
+              ['💰', 'Income', () => { go('money'); setMoneyQuick({ kind: 'income', n: Date.now() }) }],
+              ['💧', 'Glass of water', () => { changeWater(todayKey, 1); toast.success('💧 +1 glass', { description: `${(water[todayKey] ?? 0) + 1}/${WATER_GOAL} today` }) }],
+              ['😴', 'Log sleep', () => setLogSleepOpen(true)],
+              ['📝', 'Journal', () => go('journal')],
+              ['🤳', 'Scan face', () => go('skin')],
+            ] as [string, string, () => void][]
+          ).map(([e, label, fn]) => (
+            <motion.button
+              key={label}
+              whileTap={{ scale: 0.94 }}
+              onClick={() => {
+                haptic()
+                setQuickOpen(false)
+                setTimeout(fn, 150)
+              }}
+              className="flex flex-col items-center gap-1.5 rounded-[16px] bg-black/[.04] px-1 py-3.5"
+            >
+              <span className="text-[28px] leading-none">{e}</span>
+              <span className="text-[13px] font-semibold">{label}</span>
+            </motion.button>
+          ))}
+        </div>
+      </BottomSheet>
       <BottomSheet open={monthOpen} onOpenChange={setMonthOpen} snapPoints={['auto']} className="ios-sheet lg:max-w-[540px]" title="Pick a day" description="Each day wears its newest save.">
         <div className="pb-8">
           <MonthGrid

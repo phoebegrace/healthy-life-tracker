@@ -64,7 +64,7 @@ export function AddSheet({
   const [resetKey, setResetKey] = useState(0)
 
   const reading = ai.status === 'done' && ai.reading.is_food ? ai.reading : null
-  // Claude's closest food fills the picker until the person picks one themselves.
+  // AI closest food fills the picker until the person picks one themselves.
   useEffect(() => {
     if (reading && !foodTouched && FOODS.some((f) => f.id === reading.closest_food_id)) setFoodId(reading.closest_food_id)
   }, [reading, foodTouched])
@@ -157,7 +157,7 @@ export function AddSheet({
         </div>
 
         <label className="block">
-          <span className="field-label">Name <em>· optional{reading ? ', Claude suggests one' : ''}</em></span>
+          <span className="field-label">Name <em>· optional{reading ? ', AI suggests one' : ''}</em></span>
           <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={reading?.name || 'e.g. Tinola, or leave blank'} autoComplete="off" />
         </label>
         <label className="block">
@@ -216,7 +216,7 @@ export function AddSheet({
           {manualKcal != null ? 'Calories' : 'Rough calories'}:{' '}
           <span className="font-normal text-[var(--muted)]">
             {manualKcal != null ? '' : '~'}
-            {fmt(kcal)} kcal{manualKcal != null ? ' · yours' : reading && !foodTouched ? ' · Claude’s estimate' : ''}
+            {fmt(kcal)} kcal{manualKcal != null ? ' · yours' : reading && !foodTouched ? ' · AI estimate' : ''}
           </span>
         </p>
 
@@ -291,17 +291,17 @@ function PortionStepper({ value, onChange }: { value: number; onChange: (n: numb
   )
 }
 
-/** Claude's reading of the photo: name, cuisine, tags, calories and a recommendation. */
+/** AI reading of the photo: name, cuisine, tags, calories and a recommendation. */
 function AiCard({ ai, onOpenSettings }: { ai: AiState; onOpenSettings: () => void }) {
   if (ai.status === 'off') return null
   return (
     <motion.div layout className="rounded-[22px] bg-[var(--card)] p-4">
       <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--muted)]">
-        <Sparkles className="size-3.5 text-[var(--accent)]" /> Claude
+        <Sparkles className="size-3.5 text-[var(--accent)]" /> AI
       </p>
       {ai.status === 'nokey' && (
         <div className="mt-2 flex items-center justify-between gap-3">
-          <p className="text-[14px] text-[var(--muted)]">Sign in and Claude names your food and gives a tip.</p>
+          <p className="text-[14px] text-[var(--muted)]">Sign in and AI names your food and gives a tip.</p>
           <button onClick={onOpenSettings} className="shrink-0 rounded-full bg-white px-3 py-1.5 text-[13px] font-semibold">
             Sign In
           </button>
@@ -472,7 +472,7 @@ export function DetailSheet({
           {e.ai && (
             <div className="rounded-[22px] bg-[var(--card)] p-4">
               <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--muted)]">
-                <Sparkles className="size-3.5 text-[var(--accent)]" /> Claude
+                <Sparkles className="size-3.5 text-[var(--accent)]" /> AI
               </p>
               <p className="mt-1 text-[13px] text-[var(--muted)]">{[e.ai.cuisine, ...e.ai.tags.map((t) => `#${t}`)].filter(Boolean).join(' · ')}</p>
               <p className="mt-2 text-[14px] leading-snug">{e.ai.recommendation}</p>
@@ -570,7 +570,7 @@ export function SettingsSheet({
         <RemindersSection {...reminders} signedIn={!!account.email} />
         <p className="px-1 text-[13px] leading-snug text-[var(--label-2)]">
           <Sparkles className="mr-1 inline size-3.5 text-[#af52de]" />
-          Once you’re signed in, Claude names your food and gives a small tip for each photo.
+          Once you’re signed in, AI names your food and gives a small tip for each photo.
         </p>
       </div>
     </BottomSheet>

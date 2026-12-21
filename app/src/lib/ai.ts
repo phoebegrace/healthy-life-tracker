@@ -6,8 +6,8 @@ import { FOODS, GUIDE_KCAL } from './foods'
 import { supabase } from './sync'
 
 /**
- * Food reading with Claude. When signed in, the photo goes to the `read-food`
- * function on Supabase, which holds the Claude key as a secret, so the app
+ * Food reading with AI. When signed in, the photo goes to the `read-food`
+ * function on Supabase, which holds the AI key as a secret, so the app
  * never sees it. A key saved on this device by an older version still works
  * as a fallback when signed out.
  */
@@ -47,7 +47,7 @@ Write the recommendation like a supportive friend who knows nutrition: concrete 
 
 If the photo shows no food or drink, set is_food to false, use empty strings and empty lists, and 0 calories.`
 
-/** Claude can read photos: signed in (through Supabase), or an older on-device key. */
+/** AI can read photos: signed in (through Supabase), or an older on-device key. */
 export const canRead = (signedIn: boolean) => (signedIn && !!supabase) || hasApiKey()
 
 class ReadError extends Error {}
@@ -111,21 +111,21 @@ ${foodList}`,
 export function aiErrorMessage(err: unknown): string {
   if (err instanceof ReadError) {
     switch (err.message) {
-      case 'signed-out': return 'Sign in to have Claude name your food.'
-      case 'not-allowed': return 'Claude reading is on for Phoebe’s account only.'
+      case 'signed-out': return 'Sign in to have AI name your food.'
+      case 'not-allowed': return 'AI reading is on for Phoebe’s account only.'
       case 'busy': return 'Too many reads at once. Try again in a minute.'
       case 'offline': return 'Offline. The photo is kept; reading needs a connection.'
-      case 'no-key': case 'bad-key': return 'Claude isn’t set up on the server yet.'
+      case 'no-key': case 'bad-key': return 'AI isn’t set up on the server yet.'
       case 'not-deployed': return 'Face scan isn’t switched on on the server yet.'
-      case 'refused': return 'Claude couldn’t read this one. Try another photo.'
+      case 'refused': return 'AI couldn’t read this one. Try another photo.'
       case 'pdf': return 'Couldn’t open that PDF. If it has a password, open it and save a copy without one, then upload that.'
-      default: return 'Claude could not read this photo right now.'
+      default: return 'AI could not read this photo right now.'
     }
   }
-  if (err instanceof Anthropic.AuthenticationError) return 'The saved Claude key was not accepted.'
+  if (err instanceof Anthropic.AuthenticationError) return 'The saved AI key was not accepted.'
   if (err instanceof Anthropic.RateLimitError) return 'Too many reads at once. Try again in a minute.'
   if (err instanceof Anthropic.APIConnectionError) return 'Offline. The photo is kept; reading needs a connection.'
-  if (err instanceof Anthropic.APIError) return 'Claude could not read this photo right now.'
+  if (err instanceof Anthropic.APIError) return 'AI could not read this photo right now.'
   return 'Could not read this photo.'
 }
 
@@ -155,7 +155,7 @@ export async function readSkin(photo: Blob, context: string): Promise<import('./
   return out as import('./skincare').SkinReading
 }
 
-/** Asks Claude to review the money summary (signed in only). */
+/** Asks AI to review the money summary (signed in only). */
 export async function analyzeMoney(summary: string): Promise<import('./money').MoneyAnalysis> {
   if (!supabase) throw new ReadError('signed-out')
   const { data: out, error } = await supabase.functions.invoke('analyze-money', { body: { summary } })
@@ -184,4 +184,19 @@ export async function readStatement(pdf: Blob, card: string): Promise<import('./
     throw new ReadError(code)
   }
   return out as import('./money').StatementReading
+}
+
+/** Today's highlights across every area (signed in only). */
+export async function dailyHighlights(summary: string): Promise<import('./highlights').Highlights> {
+  if (!supabase) throw new ReadError('signed-out')
+  const { data: out, error } = await supabase.functions.invoke('daily-highlights', { body: { summary } })
+  if (error) {
+    let code = 'claude'
+    const res = (error as { context?: Response }).context
+    if (res && typeof res.json === 'function') code = (await res.json().catch(() => ({})))?.error ?? code
+    else if (error.name === 'FunctionsFetchError') code = 'offline'
+    if (res && res.status === 404) code = 'not-deployed'
+    throw new ReadError(code)
+  }
+  return out as import('./highlights').Highlights
 }

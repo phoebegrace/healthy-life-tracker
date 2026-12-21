@@ -65,7 +65,7 @@ export type MoneyActions = {
   deleteGoal: (id: string) => void
 }
 
-export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAnalyze, signedIn, statements, readingStatement, onReadStatement, onImportStatement }: { data: MoneyData; actions: MoneyActions; onAutomate: () => void; analysis: MoneyAnalysis | null; analyzing: boolean; onAnalyze: () => void; signedIn: boolean; statements: Record<string, StatementReading>; readingStatement: string | null; onReadStatement: (file: File, a: Account) => void; onImportStatement: (a: Account, lines: StatementTx[], updateCard: boolean, s: StatementReading) => void }) {
+export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAnalyze, signedIn, statements, readingStatement, onReadStatement, onImportStatement, quick }: { data: MoneyData; actions: MoneyActions; onAutomate: () => void; analysis: MoneyAnalysis | null; analyzing: boolean; onAnalyze: () => void; signedIn: boolean; statements: Record<string, StatementReading>; readingStatement: string | null; onReadStatement: (file: File, a: Account) => void; onImportStatement: (a: Account, lines: StatementTx[], updateCard: boolean, s: StatementReading) => void; quick?: { kind: 'expense' | 'income'; n: number } | null }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [pickFor, setPickFor] = useState<Account | null>(null)
   const [stmtFor, setStmtFor] = useState<Account | null>(null)
@@ -82,6 +82,12 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
   const loans = data.accounts.filter((a) => a.kind === 'loan')
   const [bill, setBill] = useState<null | { b?: Bill; cat?: string }>(null)
   const [budgetOpen, setBudgetOpen] = useState(false)
+  // Opened from the Quick add menu.
+  useEffect(() => {
+    if (!quick) return
+    if (!data.accounts.length) setAcct({})
+    else setTxOpen({ kind: quick.kind })
+  }, [quick?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const [goalSheet, setGoalSheet] = useState<null | { g?: Goal }>(null)
   const [addTo, setAddTo] = useState<Goal | null>(null)
   const t = totals(data)
@@ -282,7 +288,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
 
       {tab === 'overview' && (
         <>
-      <Section title="Claude’s money check" footer="Claude reads names and amounts only, never account numbers. General budgeting guidance, not professional financial advice.">
+      <Section title="AI money check" footer="AI reads names and amounts only, never account numbers. General budgeting guidance, not professional financial advice.">
         <AiCheck analysis={analysis} analyzing={analyzing} onAnalyze={onAnalyze} signedIn={signedIn} canRun={data.accounts.length > 0} onApply={(b) => actions.saveBudgets(Object.fromEntries(b.filter((x) => x.amount > 0).map((x) => [x.category, Math.round(x.amount)])))} />
       </Section>
 
@@ -352,7 +358,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
               <div key={`bd-${a.id}`} className="px-4 pb-3">
                 <InstallmentBreakdown a={a} data={data} onAdd={() => setTxOpen({ kind: 'expense', account: a.id, category: 'shopping', note: '' })} />
                 <button onClick={() => onStatement(a)} className="mt-2 w-full rounded-[12px] bg-black/[.035] px-3 py-2.5 text-left text-[14px]">
-                  📄 <span className="font-semibold">{statements[a.id] ? `${a.name} statement` : `Upload ${a.name} statement (PDF)`}</span> <span className="text-[var(--label-2)]">· {readingStatement === a.id ? 'reading…' : statements[a.id] ? `due ${statements[a.id].due_date ? new Date(statements[a.id].due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—'} · ${peso(statements[a.id].total_due)}` : 'Claude breaks it down'}</span>
+                  📄 <span className="font-semibold">{statements[a.id] ? `${a.name} statement` : `Upload ${a.name} statement (PDF)`}</span> <span className="text-[var(--label-2)]">· {readingStatement === a.id ? 'reading…' : statements[a.id] ? `due ${statements[a.id].due_date ? new Date(statements[a.id].due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—'} · ${peso(statements[a.id].total_due)}` : 'AI breaks it down'}</span>
                 </button>
               </div>
             ))}
@@ -496,6 +502,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                       <p className="mt-1.5 flex justify-between text-[13px]">
                         <span className="text-[var(--label-2)] tabular-nums">
                           {lp.paid}/{lp.term} months paid{lp.monthsLeft ? ` · ${lp.monthsLeft} to go` : ''}
+                          {lp.endDate ? ` · ends ${lp.endDate.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}` : ''}
                         </span>
                         {lp.unpaid > 0 && (
                           <span className="font-semibold text-[#ff3b30]">
@@ -770,18 +777,18 @@ function StatementSheet({ a, s, reading, data, onClose, onNew, onImport }: { a: 
   const catTotal = Object.values(byCat).reduce((x, y) => x + y, 0)
   const chosen = s ? s.transactions.filter((_, i) => pick[i]) : []
   return (
-    <BottomSheet open={!!a} onOpenChange={(o) => !o && onClose()} snapPoints={[0.94]} className="ios-sheet lg:max-w-[560px]" title={a ? `${a.name} statement` : ''} description="Read by Claude. The PDF isn’t saved, only the breakdown.">
+    <BottomSheet open={!!a} onOpenChange={(o) => !o && onClose()} snapPoints={[0.94]} className="ios-sheet lg:max-w-[560px]" title={a ? `${a.name} statement` : ''} description="Read by AI. The PDF isn’t saved, only the breakdown.">
       <div className="space-y-4 pb-10">
         {reading ? (
           <div className="flex items-center gap-3 py-8">
             <span className="size-6 animate-spin rounded-full border-2 border-[#34c759] border-t-transparent" />
-            <span className="text-[16px]">Claude is reading your statement… this takes about 30 seconds.</span>
+            <span className="text-[16px]">AI is reading your statement… this takes about 30 seconds.</span>
           </div>
         ) : !s ? (
           <p className="py-6 text-[15px] text-[var(--label-2)]">No statement yet.</p>
         ) : !s.readable ? (
           <div className="space-y-3 py-4">
-            <p className="text-[16px]">That didn’t look like a statement Claude could read.</p>
+            <p className="text-[16px]">That didn’t look like a statement AI could read.</p>
             <button onClick={onNew} className="text-[16px] font-semibold text-[#007aff]">Try another PDF</button>
           </div>
         ) : (
@@ -1034,7 +1041,7 @@ function AiCheck({ analysis: a, analyzing, onAnalyze, signedIn, canRun, onApply 
     return (
       <div className="flex items-center gap-3 p-4">
         <span className="size-5 animate-spin rounded-full border-2 border-[#34c759] border-t-transparent" />
-        <span className="text-[16px]">Claude is looking at your money…</span>
+        <span className="text-[16px]">AI is looking at your money…</span>
       </div>
     )
   const button = (label: string) => (
@@ -1045,7 +1052,7 @@ function AiCheck({ analysis: a, analyzing, onAnalyze, signedIn, canRun, onApply 
   if (!a)
     return (
       <div className="p-4">
-        <p className="text-[16px] leading-snug">Once your accounts, income, bills and some spending are in, Claude can check your money health and give you a personal plan with budgets.</p>
+        <p className="text-[16px] leading-snug">Once your accounts, income, bills and some spending are in, AI can check your money health and give you a personal plan with budgets.</p>
         {button('✨ Analyze my money')}
         {!signedIn && <p className="mt-2 text-[13px] text-[var(--label-2)]">Sign in (Settings) to use this.</p>}
       </div>
@@ -1258,6 +1265,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
   const [owner, setOwner] = useState('')
   const [payer, setPayer] = useState<'me' | 'owner'>('me')
   const [paidMonths, setPaidMonths] = useState('')
+  const [endMonth, setEndMonth] = useState('')
   useEffect(() => {
     if (!open) return
     setName(a?.name ?? '')
@@ -1276,6 +1284,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
     setOwner(a?.owner ?? '')
     setPayer(a?.payer ?? 'me')
     setPaidMonths(a?.paidMonths ? String(a.paidMonths) : '')
+    setEndMonth(a?.endMonth ?? '')
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const presets = MY_ACCOUNTS
   return (
@@ -1387,8 +1396,8 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
         )}
         {kind === 'loan' && (
           <div className="flex gap-3">
-            <Field label="Total months">
-              <input inputMode="numeric" value={term} onChange={(e) => setTerm(e.target.value.replace(/\D/g, ''))} placeholder="e.g. 12" className={inputCls} />
+            <Field label="Last payment month">
+              <input type="month" value={endMonth} onChange={(e) => setEndMonth(e.target.value)} className={inputCls} />
             </Field>
             <Field label="Months already paid">
               <input inputMode="numeric" value={paidMonths} onChange={(e) => setPaidMonths(e.target.value.replace(/\D/g, ''))} placeholder="e.g. 3" className={inputCls} />
@@ -1412,7 +1421,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
         <motion.button
           whileTap={{ scale: 0.97 }}
           disabled={!name.trim()}
-          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' || kind === 'loan' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, ...(kind === 'credit' && parseFloat(cashback) > 0 ? { cashbackStart: parseFloat(cbStart) || 0, cashbackSince: cbStart !== (a?.cashbackStart ? String(a.cashbackStart) : '') || !a?.cashbackSince ? Math.floor(Date.now() / 60000) * 60000 : a.cashbackSince, cashbackDay: cbDay ? Math.min(31, Math.max(1, parseInt(cbDay))) : undefined } : {}), color, interest: !isOwed(kind) ? parseFloat(interest) || undefined : undefined, main: !isOwed(kind) && main, monthly: kind === 'loan' ? parseFloat(monthly) || undefined : undefined, term: kind === 'loan' ? parseInt(term) || undefined : undefined, paidMonths: kind === 'loan' ? parseInt(paidMonths) || undefined : undefined, owner: kind === 'loan' ? owner.trim() || undefined : undefined, payer: kind === 'loan' && owner.trim() ? payer : undefined, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || 1)) : kind === 'credit' && dueDay ? Math.min(31, Math.max(1, parseInt(dueDay))) : undefined })}
+          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' || kind === 'loan' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, ...(kind === 'credit' && parseFloat(cashback) > 0 ? { cashbackStart: parseFloat(cbStart) || 0, cashbackSince: cbStart !== (a?.cashbackStart ? String(a.cashbackStart) : '') || !a?.cashbackSince ? Math.floor(Date.now() / 60000) * 60000 : a.cashbackSince, cashbackDay: cbDay ? Math.min(31, Math.max(1, parseInt(cbDay))) : undefined } : {}), color, interest: !isOwed(kind) ? parseFloat(interest) || undefined : undefined, main: !isOwed(kind) && main, monthly: kind === 'loan' ? parseFloat(monthly) || undefined : undefined, term: kind === 'loan' && !endMonth ? parseInt(term) || undefined : undefined, endMonth: kind === 'loan' ? endMonth || undefined : undefined, paidMonths: kind === 'loan' ? parseInt(paidMonths) || undefined : undefined, owner: kind === 'loan' ? owner.trim() || undefined : undefined, payer: kind === 'loan' && owner.trim() ? payer : undefined, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || 1)) : kind === 'credit' && dueDay ? Math.min(31, Math.max(1, parseInt(dueDay))) : undefined })}
           className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40"
           style={{ background: GREEN }}
         >

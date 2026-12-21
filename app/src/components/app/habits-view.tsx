@@ -5,7 +5,6 @@ import { FITNESS_ITEMS, SIMBANG_GABI, dateOf, keyOf } from '@/lib/store'
 import type { Energy, FitnessProfile } from '@/lib/workouts'
 import { StepsCard, WorkoutPick } from './fitness'
 import { SleepCard } from './sleep'
-import { WeeklyRecap } from './weekly-recap'
 import type { SleepSession } from '@/lib/sleep'
 import { CHECK_LOOK, ChecklistCard } from './checklist-card'
 import { LargeTitle, Section, haptic } from './ios'
@@ -164,9 +163,6 @@ export function HabitsView({
     <div className="space-y-6">
       <LargeTitle eyebrow="Rest, faith and fitness, one day at a time" title="Habits" />
 
-      <Section title="This week" footer="Monday to today. Resets every Monday.">
-        <WeeklyRecap checks={checks} todayKey={todayKey} steps={steps} stepGoal={profile?.stepGoal ?? 8000} workoutTarget={profile?.days ?? 3} sleep={sleep} journalSleep={journalSleep} />
-      </Section>
 
       {achievements && <Section title="Achievements">{achievements}</Section>}
 

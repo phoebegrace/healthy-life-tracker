@@ -11,7 +11,7 @@ export const isMoney = (e: Entry) => e.foodId === MONEY_ACCOUNT || e.foodId === 
 export type AccountKind = 'cash' | 'bank' | 'ewallet' | 'credit' | 'loan'
 /** Credit cards and loans hold what you owe, not money you have. */
 export const isOwed = (k: AccountKind) => k === 'credit' || k === 'loan'
-export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number; term?: number; paidMonths?: number; since?: number; owner?: string; payer?: 'me' | 'owner' }
+export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number; term?: number; paidMonths?: number; since?: number; owner?: string; payer?: 'me' | 'owner'; endMonth?: string }
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
 /** covered: paid by someone else (e.g. parents), so it never touches your balances or spending. */
 export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string; covered?: boolean; installments?: number }
@@ -626,7 +626,14 @@ export function loanProgress(a: Account, txs: Tx[], now = new Date()) {
   const paidMonthKeys = new Set(pays.map((t) => monthKey(t.at)))
   const paid = (a.paidMonths ?? 0) + paidMonthKeys.size
   const left = balanceOf(a, txs)
-  const term = a.term ?? (a.monthly ? paid + Math.ceil(Math.max(0, left) / a.monthly) : 0)
+  // With an end month, the months left run from the next due date to that month.
+  const nextOffset = paidMonthKeys.has(monthKey(now)) || now.getDate() > (a.dueDay || 1) ? 1 : 0
+  let fromEnd: number | null = null
+  if (a.endMonth) {
+    const [ey, em] = a.endMonth.split('-').map(Number)
+    fromEnd = Math.max(0, (ey - now.getFullYear()) * 12 + (em - 1 - now.getMonth()) - nextOffset + 1)
+  }
+  const term = fromEnd != null ? paid + fromEnd : a.term ?? (a.monthly ? paid + Math.ceil(Math.max(0, left) / a.monthly) : 0)
   // Missed months: from the month it was added up to now (this month only once its due day has passed).
   let unpaid = 0
   if (a.dueDay && left > 0) {
@@ -641,7 +648,17 @@ export function loanProgress(a: Account, txs: Tx[], now = new Date()) {
     }
   }
   const paidThisMonth = paidMonthKeys.has(monthKey(now))
-  return { paid, term, monthsLeft: Math.max(0, term - paid), unpaid, paidThisMonth, left }
+  // Last payment date: the next due date, plus the months still to go.
+  let endDate: Date | null = null
+  const ml = Math.max(0, term - paid)
+  if (a.endMonth) {
+    const [ey, em] = a.endMonth.split('-').map(Number)
+    endDate = new Date(ey, em - 1, Math.min(a.dueDay || 1, 28))
+  } else if (ml > 0) {
+    const due = a.dueDay || 1
+    endDate = new Date(now.getFullYear(), now.getMonth() + nextOffset + ml - 1, Math.min(due, 28))
+  }
+  return { paid, term, monthsLeft: ml, unpaid, paidThisMonth, left, endDate }
 }
 
 /* ───────── installments (SPayLater and other pay-later lines) ───────── */

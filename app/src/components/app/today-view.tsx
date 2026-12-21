@@ -5,12 +5,11 @@ import { useMemo, type ReactNode } from 'react'
 import { GlassCounter } from '@/components/liquid-glass'
 import { GUIDE_KCAL } from '@/lib/foods'
 import { MEALS, fmt, groupByMeal, timeOf, type MealId } from '@/lib/meals'
-import { CHECK_ITEMS, FITNESS_ITEMS, WATER_GOAL, dateOf, keyOf, type CheckItem, type Entry } from '@/lib/store'
+import { WATER_GOAL, dateOf, keyOf, type Entry } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { DieCut } from './die-cut'
 import { IOS, IOSButton, IconSquare, LargeTitle, Rings, Row, Section, haptic } from './ios'
 import { WaterCard, glassesText } from './water-card'
-import { ChecklistCard } from './checklist-card'
 import { TiltCard } from './fx'
 
 export function TodayView({
@@ -28,7 +27,6 @@ export function TodayView({
   onSettings,
   water,
   onWater,
-  checks,
   signedIn,
   skin,
 }: {
@@ -71,7 +69,7 @@ export function TodayView({
     <div className="space-y-7">
       <LargeTitle
         eyebrow={sel.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
-        title={isToday ? 'Today' : sel.toLocaleDateString('en-US', { weekday: 'long' })}
+        title={isToday ? 'Food' : sel.toLocaleDateString('en-US', { weekday: 'long' })}
         trailing={
           <>
             <motion.button whileTap={{ scale: 0.9 }} onClick={onOpenMonth} className="ios-icon-btn" aria-label="Open month calendar">
@@ -155,7 +153,7 @@ export function TodayView({
           </Section>
         )}
 
-        <Section title="Add Food" footer="Photos are cut out into stickers on your phone. Claude names the food once you’re signed in.">
+        <Section title="Add Food" footer="Photos are cut out into stickers on your phone. AI names the food once you’re signed in.">
           <div className="p-4">
             <IOSButton icon={<Camera className="size-[19px]" />} onClick={onCamera} className="w-full">
               Snap Food
@@ -176,17 +174,7 @@ export function TodayView({
           <WaterCard glasses={glasses} onChange={onWater} />
         </Section>
 
-        <Section title="Checklist">
-          <ChecklistCard
-            items={[...(CHECK_ITEMS as unknown as CheckItem[]), ...FITNESS_ITEMS]}
-            isDone={(item) => checks.isDone(selectedKey, item)}
-            streak={(item) => checks.streak(selectedKey, item)}
-            onToggle={(item) => checks.toggle(selectedKey, item)}
-            teeth
-          />
-        </Section>
-
-        {skin && <Section title="Skincare">{skin}</Section>}
+        {skin}
 
         {/* Meals list */}
         <Section title="Meals" action={<button onClick={onQuick} className="text-[17px] text-[#007aff]">Add</button>}>
@@ -220,12 +208,12 @@ export function TodayView({
           })}
         </Section>
 
-        {/* Highlights: Claude's latest tip */}
+        {/* Highlights: AI latest tip */}
         {latestTip?.ai && (
           <Section title="Highlights">
             <button onClick={() => onOpen(latestTip)} className="block w-full p-4 text-left">
               <p className="flex items-center gap-1.5 text-[15px] font-semibold text-[#af52de]">
-                <Sparkles className="size-4" /> Claude
+                <Sparkles className="size-4" /> AI
               </p>
               <p className="mt-1.5 text-[17px] leading-snug">{latestTip.ai.recommendation}</p>
               <p className="mt-2 text-[14px] text-[var(--label-2)]">About {latestTip.name} · {timeOf(latestTip.createdAt)}</p>

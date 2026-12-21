@@ -356,7 +356,7 @@ function FaceScan({ scan, scanning, onScan, signedIn, checks, dateKey }: { scan:
         </div>
       ) : (
         <div>
-          <p className="text-[16px] leading-snug">{scan && !scan.is_face ? 'Couldn’t find a face in that photo. Try a front-facing selfie.' : 'Take a selfie and Claude looks at your skin today: pimples, oil, dryness, redness and marks. Then it picks tonight’s routine from your own products.'}</p>
+          <p className="text-[16px] leading-snug">{scan && !scan.is_face ? 'Couldn’t find a face in that photo. Try a front-facing selfie.' : 'Take a selfie and AI looks at your skin today: pimples, oil, dryness, redness and marks. Then it picks tonight’s routine from your own products.'}</p>
           <motion.button whileTap={{ scale: 0.97 }} onClick={pick} disabled={!signedIn} className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-[12px] py-3 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: PINK }}>
             <Camera className="size-5" /> Scan my face
           </motion.button>
