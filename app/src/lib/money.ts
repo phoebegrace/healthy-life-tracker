@@ -11,7 +11,7 @@ export const isMoney = (e: Entry) => e.foodId === MONEY_ACCOUNT || e.foodId === 
 export type AccountKind = 'cash' | 'bank' | 'ewallet' | 'credit' | 'loan'
 /** Credit cards and loans hold what you owe, not money you have. */
 export const isOwed = (k: AccountKind) => k === 'credit' || k === 'loan'
-export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number }
+export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number }
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
 /** covered: paid by someone else (e.g. parents), so it never touches your balances or spending. */
 export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string; covered?: boolean }
@@ -34,6 +34,7 @@ export const MY_ACCOUNTS: Omit<Account, 'id'>[] = [
   { name: 'Maya', kind: 'ewallet', color: '#34c759', opening: 0 },
   { name: 'ShopeePay', kind: 'ewallet', color: '#ee4d2d', opening: 0 },
   { name: 'Wise', kind: 'bank', color: '#9fe870', opening: 0 },
+  { name: 'MariBank Credit', kind: 'credit', color: '#ff6a00', opening: 0, cashback: 2 },
 ]
 
 /** The account to use when none is named: the main one, else the first non-credit one. */
@@ -86,7 +87,7 @@ const parse = <T,>(e: Entry): T | null => {
 }
 
 const MY_ORDER = (n: string) => {
-  const i = ['maribank', 'gcash', 'gotyme', 'pnb', 'maya', 'shopeepay', 'wise'].indexOf(n.toLowerCase())
+  const i = ['maribank', 'gcash', 'gotyme', 'pnb', 'maya', 'shopeepay', 'wise', 'maribank credit'].indexOf(n.toLowerCase())
   return i < 0 ? 99 : i
 }
 
@@ -285,6 +286,14 @@ export function recos(d: MoneyData, now = new Date()): Reco[] {
 
   if (!d.accounts.length) return [{ emoji: '👋', title: 'Start with your accounts', body: 'Add where your money is (cash, bank, GCash, cards) so tips can be based on your real numbers.', tone: 'tip' }]
 
+  // Cashback
+  const cbCards = d.accounts.filter((a) => a.kind === 'credit' && a.cashback)
+  if (cbCards.length) {
+    const cb = cashbackOf(d, now)
+    const c = cbCards[0]
+    out.push({ emoji: '💸', title: cb.thisMonth ? `About ${peso(cb.thisMonth)} cashback this month` : `${c.name} gives ${c.cashback}% back`, body: `Charge planned spending you'd pay anyway (groceries, bills, subscriptions) to ${c.name}, then pay the full balance before the due date. Cashback is only worth it if you never pay interest.`, tone: 'tip' })
+  }
+
   // Credit cards
   for (const a of d.accounts.filter((x) => x.kind === 'credit')) {
     const owed = balanceOf(a, d.txs)
@@ -395,8 +404,10 @@ export function moneySummary(d: MoneyData, now = new Date()): string {
   const lines: string[] = [`Today: ${now.toDateString()}`]
   const t = totals(d)
   lines.push(`Totals: have ₱${t.have}, owe ₱${t.owe}, net ₱${t.net}`)
+  const cbk = cashbackOf(d, now)
+  if (cbk.total) lines.push(`Estimated card cashback: ₱${cbk.thisMonth} this month, ₱${cbk.total} total`)
   lines.push('\nAccounts:')
-  for (const a of d.accounts) lines.push(`- ${a.name} (${KIND_LOOK[a.kind].label}${a.main ? ', main' : ''}): ${isOwed(a.kind) ? 'owed' : 'balance'} ₱${balanceOf(a, d.txs)}${a.limit ? `, limit ₱${a.limit}` : ''}${a.monthly ? `, pays ₱${a.monthly}/month on day ${a.dueDay}` : ''}`)
+  for (const a of d.accounts) lines.push(`- ${a.name} (${KIND_LOOK[a.kind].label}${a.main ? ', main' : ''}): ${isOwed(a.kind) ? 'owed' : 'balance'} ₱${balanceOf(a, d.txs)}${a.limit ? `, limit ₱${a.limit}` : ''}${a.monthly ? `, pays ₱${a.monthly}/month on day ${a.dueDay}` : ''}${a.cashback ? `, ${a.cashback}% cashback` : ''}`)
   const inc = d.bills.filter((b) => b.kind === 'income')
   lines.push('\nRegular income:')
   for (const b of inc) lines.push(`- ${b.name}: ₱${b.amount} ${b.weekday != null ? `every week on ${WEEKDAYS[b.weekday]}${b.orNextDay ? ' or the day after' : ''} (about ₱${Math.round((b.amount * 52) / 12)}/month)` : `on day ${(b.days ?? [b.dueDay]).join(' & ')}`} into ${d.accounts.find((a) => a.id === b.account)?.name ?? 'main'}`)
@@ -440,4 +451,28 @@ export function goalPace(g: Goal, now = new Date()) {
   if (!g.by || left === 0) return { left, weeks: 0, perWeek: 0 }
   const weeks = Math.max(1, Math.ceil((new Date(g.by).getTime() - now.getTime()) / (7 * 86_400_000)))
   return { left, weeks, perWeek: Math.ceil(left / weeks) }
+}
+
+/* ───────── cashback ───────── */
+
+/** Estimated cashback from card spending: per card, this month and all time. */
+export function cashbackOf(d: MoneyData, now = new Date()) {
+  const month = monthKey(now)
+  const cards = d.accounts.filter((a) => a.kind === 'credit' && a.cashback)
+  let thisMonth = 0
+  let total = 0
+  const byCard: Record<string, number> = {}
+  for (const a of cards) {
+    for (const t of d.txs) {
+      if (t.account !== a.id || t.kind !== 'expense' || t.covered) continue
+      const cb = (t.amount * (a.cashback ?? 0)) / 100
+      total += cb
+      if (monthKey(t.at) === month) {
+        thisMonth += cb
+        byCard[a.id] = (byCard[a.id] ?? 0) + cb
+      }
+    }
+  }
+  const r = (n: number) => Math.round(n * 100) / 100
+  return { thisMonth: r(thisMonth), total: r(total), byCard }
 }

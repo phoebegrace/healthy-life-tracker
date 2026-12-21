@@ -11,6 +11,7 @@ import {
   MY_BILLS,
   GOAL_PRESETS,
   goalPace,
+  cashbackOf,
   type Goal,
   mainAccount,
   balanceOf,
@@ -60,6 +61,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
   const [goalSheet, setGoalSheet] = useState<null | { g?: Goal }>(null)
   const [addTo, setAddTo] = useState<Goal | null>(null)
   const t = totals(data)
+  const cb = cashbackOf(data)
   const month = monthKey(new Date())
   const sum = monthSummary(data.txs, month)
   const bills = billStatus(data.bills, data.txs, new Date(), data.accounts)
@@ -87,7 +89,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
       <div className="mx-4 rounded-[20px] p-5 text-white" style={{ background: 'linear-gradient(135deg,#1c7c54,#0f5132)' }}>
         <p className="text-[14px] opacity-80">Total money you have</p>
         <p className="text-[36px] leading-tight font-bold tabular-nums">{peso(t.have)}</p>
-        <div className="mt-3 flex gap-4 text-[14px]">
+        <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 text-[14px] [&>span]:whitespace-nowrap">
           <span>
             <span className="opacity-75">Owed</span>
             <br />
@@ -98,8 +100,15 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
             <br />
             <span className="text-[17px] font-semibold tabular-nums">{peso(t.net)}</span>
           </span>
+          {cb.total > 0 && (
+            <span>
+              <span className="opacity-75">Cashback</span>
+              <br />
+              <span className="text-[17px] font-semibold tabular-nums">{peso(cb.thisMonth)}</span>
+            </span>
+          )}
           <span>
-            <span className="opacity-75">Spent in {monthName}</span>
+            <span className="opacity-75">Spent in {monthName.slice(0, 3)}</span>
             <br />
             <span className="text-[17px] font-semibold tabular-nums">{peso(sum.spent)}</span>
           </span>
@@ -178,6 +187,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                     <span className="text-[13px] text-[var(--label-2)]">
                       {KIND_LOOK[a.kind].label}
                       {a.kind === 'credit' && a.limit ? ` · ${peso(Math.max(0, a.limit - b))} available` : ''}
+                      {a.cashback ? ` · ${a.cashback}% back${cb.byCard[a.id] ? ` (${peso(cb.byCard[a.id])} this month)` : ''}` : ''}
                       {a.kind === 'loan' && a.monthly ? ` · ${peso(a.monthly)}/mo${b > 0 && a.monthly ? ` · ~${Math.ceil(b / a.monthly)} months left` : ''}` : ''}
                       {a.kind === 'loan' && b <= 0 ? ' · Paid off 🎉' : ''}
                     </span>
@@ -194,9 +204,9 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
           </div>
         ) : (
           <div className="p-4">
-            <p className="text-[16px]">Add your accounts in one tap: MariBank (main), GCash, GoTyme, PNB, Maya, ShopeePay and Wise. Then tap each one to enter its balance.</p>
+            <p className="text-[16px]">Add your accounts in one tap: MariBank (main), GCash, GoTyme, PNB, Maya, ShopeePay, Wise and MariBank Credit (2% cashback). Then tap each one to enter its balance.</p>
             <motion.button whileTap={{ scale: 0.97 }} onClick={() => actions.addMany(MY_ACCOUNTS)} className="mt-3 w-full rounded-[12px] py-3 text-[17px] font-semibold text-white" style={{ background: GREEN }}>
-              Add my 7 accounts
+              Add my accounts
             </motion.button>
             <button onClick={() => setAcct({})} className="mt-2 w-full py-1.5 text-[15px] text-[#007aff]">
               Or add one at a time
@@ -601,6 +611,10 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
         <Field label={kind === 'income' ? 'Into' : 'From'}>
           <Chips value={account} onChange={setAccount} options={opts} />
         </Field>
+        {(() => {
+          const card = data.accounts.find((a) => a.id === account)
+          return kind === 'expense' && card?.cashback && n > 0 ? <p className="-mt-2 text-[14px] font-semibold text-[#248a3d]">💸 About {peso(Math.round(n * card.cashback) / 100)} cashback ({card.cashback}%)</p> : null
+        })()}
         {(kind === 'transfer' || kind === 'payment') && (
           <Field label="To">
             <Chips value={to} onChange={setTo} options={opts.filter((o) => o.v !== account && (kind !== 'payment' || isOwed(data.accounts.find((a) => a.id === o.v)?.kind ?? 'cash')))} />
@@ -643,6 +657,7 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
   const [main, setMain] = useState(false)
   const [monthly, setMonthly] = useState('')
   const [dueDay, setDueDay] = useState('')
+  const [cashback, setCashback] = useState('')
   useEffect(() => {
     if (!open) return
     setName(a?.name ?? '')
@@ -653,6 +668,7 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
     setMain(!!a?.main)
     setMonthly(a?.monthly ? String(a.monthly) : '')
     setDueDay(a?.dueDay ? String(a.dueDay) : '')
+    setCashback(a?.cashback ? String(a.cashback) : '')
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const presets = MY_ACCOUNTS
   return (
@@ -668,6 +684,7 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
                   setKind(p.kind)
                   setColor(p.color)
                   setMain(!!p.main)
+                  setCashback(p.cashback ? String(p.cashback) : '')
                 }}
                 className="rounded-full bg-black/[.05] px-3.5 py-2 text-[15px]"
               >
@@ -686,9 +703,14 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
           <input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value.replace(/[^0-9.\-]/g, ''))} placeholder="0" className={inputCls} />
         </Field>
         {kind === 'credit' && (
-          <Field label="Credit limit (optional)">
-            <input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 30000" className={inputCls} />
-          </Field>
+          <div className="flex gap-3">
+            <Field label="Credit limit (optional)">
+              <input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 30000" className={inputCls} />
+            </Field>
+            <Field label="Cashback %">
+              <input inputMode="decimal" value={cashback} onChange={(e) => setCashback(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 2" className={inputCls} />
+            </Field>
+          </div>
         )}
         <div className="flex gap-2.5">
           {ACCOUNT_COLORS.map((c) => (
@@ -717,7 +739,7 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
         <motion.button
           whileTap={{ scale: 0.97 }}
           disabled={!name.trim()}
-          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' ? parseFloat(limit) || undefined : undefined, color, main: !isOwed(kind) && main, monthly: kind === 'loan' ? parseFloat(monthly) || undefined : undefined, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || 1)) : undefined })}
+          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, color, main: !isOwed(kind) && main, monthly: kind === 'loan' ? parseFloat(monthly) || undefined : undefined, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || 1)) : undefined })}
           className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40"
           style={{ background: GREEN }}
         >
