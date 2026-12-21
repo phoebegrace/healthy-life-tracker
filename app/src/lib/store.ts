@@ -344,6 +344,8 @@ export const SPIRITUAL_ITEMS: CheckItem[] = []
 export const FITNESS_ITEMS: CheckItem[] = [{ id: 'workout', label: 'Workout', hint: 'Move your body', done: 'Worked out today' }]
 /** Simbang Gabi: the nine dawn Masses, December 16 to 24. */
 export const SIMBANG_GABI = 'simbang-gabi'
+/** When the dawn Mass starts (used in AI tips). */
+export const SIMBANG_TIME = '4:30 AM'
 
 const CHECKS_KEY = 'hlt:checks:v1'
 const CHECKS_AT_KEY = 'hlt:checks-at:v1'

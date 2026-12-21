@@ -217,3 +217,36 @@ export async function readReceipt(photo: Blob): Promise<import('./money').Receip
   }
   return out as import('./money').ReceiptReading
 }
+
+export type ChatMsg = { role: 'user' | 'assistant'; content: string }
+
+/** Asks the in-app assistant a question about your own data (signed in only). */
+export async function chatAsk(context: string, messages: ChatMsg[]): Promise<string> {
+  if (!supabase) throw new ReadError('signed-out')
+  const { data: out, error } = await supabase.functions.invoke('chat', { body: { context: context.slice(0, 60000), messages: messages.slice(-20) } })
+  if (error) {
+    let code = 'claude'
+    const res = (error as { context?: Response }).context
+    if (res && typeof res.json === 'function') code = (await res.json().catch(() => ({})))?.error ?? code
+    else if (error.name === 'FunctionsFetchError') code = 'offline'
+    if (res && res.status === 404) code = 'not-deployed'
+    throw new ReadError(code)
+  }
+  return (out as { reply: string }).reply
+}
+
+/** A short message for a failed chat reply. */
+export function chatErrorMessage(err: unknown): string {
+  if (err instanceof ReadError) {
+    switch (err.message) {
+      case 'signed-out': return 'Sign in (Settings) to chat.'
+      case 'not-allowed': return 'AI isn’t turned on for this account yet.'
+      case 'busy': return 'Lots of questions at once. Try again in a minute.'
+      case 'offline': return 'You’re offline. Try again when you’re connected.'
+      case 'no-key': case 'bad-key': return 'AI isn’t set up on the server yet.'
+      case 'not-deployed': return 'Chat isn’t switched on on the server yet.'
+      default: return 'Couldn’t get an answer right now. Try again.'
+    }
+  }
+  return 'Couldn’t get an answer right now. Try again.'
+}

@@ -1,4 +1,4 @@
-import { ChevronDown, Eye, EyeOff, RefreshCw, Settings } from 'lucide-react'
+import { ChevronDown, Eye, EyeOff, RefreshCw, Settings, Sparkles } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 
@@ -38,7 +38,7 @@ const AREA: Record<Highlights['areas'][number]['area'], { emoji: string; label: 
 }
 const STATUS = { good: '#34c759', okay: '#ff9f0a', watch: '#ff3b30' }
 
-export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, recap, checklist, skin, onSettings, work, updating = [], nudges = [], workTasks }: { workTasks?: ReactNode; nudges?: Nudge[]; work?: string; updating?: Area[]; stats: HomeStats; highlights: Highlights | null; loading: boolean; onRefresh: () => void; signedIn: boolean; go: Go; recap: ReactNode; checklist: ReactNode; skin: ReactNode; onSettings: () => void }) {
+export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, recap, checklist, skin, onSettings, work, updating = [], nudges = [], workTasks, onAsk }: { onAsk?: () => void; workTasks?: ReactNode; nudges?: Nudge[]; work?: string; updating?: Area[]; stats: HomeStats; highlights: Highlights | null; loading: boolean; onRefresh: () => void; signedIn: boolean; go: Go; recap: ReactNode; checklist: ReactNode; skin: ReactNode; onSettings: () => void }) {
   const h = new Date().getHours()
   const hello = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
   const [range, setRange] = useState<'day' | 'week'>('day')
@@ -83,9 +83,16 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
         eyebrow={`${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${work ? ` · ${work}` : ''}`}
         title={hello}
         trailing={
-          <motion.button whileTap={{ scale: 0.9 }} onClick={onSettings} className="ios-icon-btn" aria-label="Settings">
-            <Settings className="size-[20px]" />
-          </motion.button>
+          <>
+            {onAsk && (
+              <motion.button whileTap={{ scale: 0.9 }} onClick={onAsk} className="ios-icon-btn" aria-label="Ask AI" style={{ color: '#af52de' }}>
+                <Sparkles className="size-[20px]" />
+              </motion.button>
+            )}
+            <motion.button whileTap={{ scale: 0.9 }} onClick={onSettings} className="ios-icon-btn" aria-label="Settings">
+              <Settings className="size-[20px]" />
+            </motion.button>
+          </>
         }
       />
 

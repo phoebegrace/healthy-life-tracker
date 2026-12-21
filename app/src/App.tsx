@@ -16,6 +16,7 @@ import { TodayView } from '@/components/app/today-view'
 import { Section, haptic } from '@/components/app/ios'
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { Toaster, toast } from '@/components/motion/animated-toast-stack'
+import { ChatSheet } from '@/components/app/chat-sheet'
 import { foodById } from '@/lib/foods'
 import { MEALS, MEAL_TIME, groupByMeal, mealOf, type MealId } from '@/lib/meals'
 import { readReceipt, dailyHighlights, analyzeMoney, readStatement, readSkin, aiErrorMessage, canRead, readFood, type FoodReading } from '@/lib/ai'
@@ -527,9 +528,9 @@ export default function App() {
   }, [hlEntry])
   const [hlLoading, setHlLoading] = useState(false)
   const [hlUpdating, setHlUpdating] = useState<Area[]>([])
-  const hlInput = () => ({ todayKey, entries, water, isDone: checks.isDone, steps, sleep: sleepByDay, notes, money, stepGoal: profile?.stepGoal ?? 8000, level: `${journalLevel.level} (${journalLevel.name})`, me: aboutMe })
+  const hlInput = () => ({ todayKey, entries, water, isDone: checks.isDone, steps, sleep: sleepByDay, sessions: sleep, notes, money, stepGoal: profile?.stepGoal ?? 8000, level: `${journalLevel.level} (${journalLevel.name})`, me: aboutMe })
   // What each area's data looks like right now. Only areas whose data changed get rewritten.
-  const areaNow = useMemo(() => areaSummaries(hlInput()), [entries, water, checks, steps, sleepByDay, notes, money, todayKey, journalLevel.level, profile?.stepGoal, me, latestKg]) // eslint-disable-line react-hooks/exhaustive-deps
+  const areaNow = useMemo(() => areaSummaries(hlInput()), [entries, water, checks, steps, sleepByDay, sleep, notes, money, todayKey, journalLevel.level, profile?.stepGoal, me, latestKg]) // eslint-disable-line react-hooks/exhaustive-deps
   const hlRef = useRef<Highlights | null>(null)
   hlRef.current = highlights
   const saveHl = (h: Highlights) => {
@@ -600,6 +601,19 @@ export default function App() {
   }, [ready, session, highlights, todayKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [quickOpen, setQuickOpen] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
+  /** Everything the chat can see, built fresh for each question. */
+  const chatContext = () => {
+    const open = work.tasks.filter((t) => !t.done)
+    const proj = (id: string) => work.projects.find((p) => p.id === id)
+    const workText = open.length
+      ? open
+          .slice(0, 60)
+          .map((t) => { const p = proj(t.project); const c = p && work.clients.find((x) => x.id === p.client); return `- ${t.title} (${[c?.name, p?.name].filter(Boolean).join(' · ')})${t.due ? `, due ${t.due}` : ''}${t.priority === 'high' ? ', high priority' : ''}` })
+          .join('\n')
+      : 'No open tasks.'
+    return `${daySummary(hlInput())}\n\nMoney details:\n${moneySummary(money)}\n\nWork, open tasks:\n${workText}`
+  }
   const receiptEntries = useMemo(() => allEntries.filter((e) => e.foodId === 'money-tx' && e.hasPhoto), [allEntries])
   const receiptRef = useRef<HTMLInputElement>(null)
   const receiptGalleryRef = useRef<HTMLInputElement>(null)
@@ -923,6 +937,7 @@ export default function App() {
                 loading={hlLoading}
                 onRefresh={() => void runHighlights()}
                 updating={hlUpdating}
+                onAsk={() => setChatOpen(true)}
                 workTasks={<WorkToday data={work} onToggle={(t) => workActions.saveTask({ ...t, done: !t.done, doneAt: t.done ? undefined : Date.now() })} onOpen={() => go('work')} />}
                 nudges={nudges}
                 signedIn={!!session}
@@ -1144,6 +1159,7 @@ export default function App() {
       <UnlockPopup a={popup[0] ?? null} onClose={() => setPopup((p) => p.slice(1))} />
       <SkinSurveySheet open={skinSurveyOpen} onOpenChange={setSkinSurveyOpen} profile={skinProfile} onSave={saveSkin} />
       <StepsSetupSheet open={stepsHelpOpen} onOpenChange={setStepsHelpOpen} />
+      <ChatSheet open={chatOpen} onClose={() => setChatOpen(false)} context={chatContext} signedIn={!!session} />
       <Toaster position="top-center" />
     </div>
   )

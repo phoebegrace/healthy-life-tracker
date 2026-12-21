@@ -1,6 +1,6 @@
 /* A plain-text summary of the day for Claude's highlights. Names and numbers only. */
 import { CONCERNS, concernItem } from './skincare'
-import { BRUSH_MEALS, CHECK_ITEMS, SIMBANG_GABI, WATER_GOAL, brushId, dateOf, extrasOf, keyOf, type Entry } from './store'
+import { BRUSH_MEALS, CHECK_ITEMS, SIMBANG_GABI, SIMBANG_TIME, WATER_GOAL, brushId, dateOf, extrasOf, keyOf, type Entry } from './store'
 import { billStatus, monthKey, monthSummary, peso, totals, type MoneyData } from './money'
 import { GUIDE_KCAL } from './foods'
 
@@ -24,6 +24,7 @@ type In = {
   isDone: (k: string, item: string) => boolean
   steps: Record<string, number>
   sleep: Record<string, number>
+  sessions?: { start: number; end: number; mins: number; dateKey: string; nap?: boolean }[]
   notes: Record<string, Entry>
   money: MoneyData
   stepGoal: number
@@ -57,7 +58,24 @@ export function areaSummaries(x: In): Record<Area, string> {
   const skinStreak = days.filter((k) => x.isDone(k, 'skin-am') && x.isDone(k, 'skin-pm')).length
   const skin = `Skin today: morning routine ${am ? 'done' : 'not yet'}, night ${pm ? 'done' : 'not yet'}, sunscreen ${sunscreen ? 'yes' : 'not yet'}. Skin check: ${concerns.join(', ') || 'none'}. Full skincare days in last 3: ${skinStreak}.`
   const fitness = `Workouts last 3 days: ${days.filter((k) => x.isDone(k, 'workout')).length}. Steps: ${days.map((k) => x.steps[k] ?? 0).join(', ')} (today first; goal ${x.stepGoal}).`
-  const sleep = `Sleep last 3 days (minutes, today first): ${days.map((k) => x.sleep[k] ?? 0).join(', ')}. Goal about 7 hours.`
+  const hm = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  const dur = (m: number) => `${Math.floor(m / 60)}h ${m % 60}m`
+  const sleepDays = days.map((k, i) => {
+    const s = (x.sessions ?? []).filter((v) => v.dateKey === k).sort((a, b) => a.start - b.start)
+    const night = s.filter((v) => !v.nap).reduce((n, v) => n + v.mins, 0)
+    const naps = s.filter((v) => v.nap)
+    const label = i === 0 ? 'Today' : i === 1 ? 'Yesterday' : '2 days ago'
+    if (!s.length) return `${label}: ${x.sleep[k] ? `${dur(x.sleep[k])} (hours typed in Journal)` : 'not logged'}`
+    return `${label}: night sleep ${night ? `${dur(night)} (${s.filter((v) => !v.nap).map((v) => `${hm(v.start)}–${hm(v.end)}`).join(', ')})` : 'none logged'}${naps.length ? `; naps ${naps.map((v) => `${dur(v.mins)} at ${hm(v.start)}`).join(', ')}` : ''}; total ${dur(x.sleep[k] ?? 0)}`
+  })
+  // Simbang Gabi (Dec 16–24): dawn Mass means an early wake-up, so short nights plus naps are expected that week.
+  const td = dateOf(x.todayKey)
+  const sgSeason = td.getMonth() === 11 && td.getDate() >= 15 && td.getDate() <= 24
+  const sgNights = sgSeason ? Array.from({ length: 9 }, (_, i) => keyOf(new Date(td.getFullYear(), 11, 16 + i))).filter((k) => x.isDone(k, SIMBANG_GABI)).length : 0
+  const sgLine = sgSeason && sgNights
+    ? ` Simbang Gabi: the user goes to the ${SIMBANG_TIME} dawn Mass (Dec 16–24) and has gone ${sgNights} of 9 times, so they wake very early; split sleep (short night plus a nap) is normal this week. ${td.getDate() < 24 ? `There is Mass again tomorrow at ${SIMBANG_TIME}, so bedtime tonight should allow for that early wake-up.` : 'Today is the last one.'}`
+    : ''
+  const sleep = `Sleep, last 3 days (a day's sleep is filed under the day the user woke up): ${sleepDays.join(' | ')}. Naps count toward the day's total. Goal about 7 hours a day.${sgLine}`
   const ticks = CHECK_ITEMS.filter((c) => x.isDone(x.todayKey, c.id)).map((c) => c.label as string)
   const brushed = BRUSH_MEALS.filter((m) => x.isDone(x.todayKey, brushId(m))).length
   let habits = `Habits today: ${ticks.join(', ') || 'none ticked'}; brushed ${brushed}/3. Simbang Gabi tonight: ${x.isDone(x.todayKey, SIMBANG_GABI) ? 'done' : 'not ticked'}. Level: ${x.level}.`
