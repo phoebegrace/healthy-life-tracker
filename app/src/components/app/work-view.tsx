@@ -1,10 +1,10 @@
-import { BookOpen, Briefcase, Camera, Check, ChevronLeft, ChevronRight, Flag, Gamepad2, Home, Lightbulb, MoreHorizontal, Music, Palette, Plus, Rocket, ShoppingBag, Star, Trash2, type LucideIcon } from 'lucide-react'
+import { BookOpen, Briefcase, Camera, Check, ChevronLeft, ChevronRight, ExternalLink, Flag, Lightbulb as Idea, Link2, ArrowRight, Gamepad2, Home, Lightbulb, MoreHorizontal, Music, Palette, Plus, Rocket, ShoppingBag, Star, Trash2, type LucideIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { shrinkPhoto } from '@/lib/store'
-import { CLIENT_COLORS, DEFAULT_FOLDER, FOLDER_ICONS, dueLabel, isDueToday, isOverdue, newWorkId, progress, todayISO, type Client, type Folder, type Project, type Task, type WorkData } from '@/lib/work'
+import { CLIENT_COLORS, DEFAULT_FOLDER, FOLDER_ICONS, STATUS, fullUrl, hostOf, dueLabel, isDueToday, isOverdue, newWorkId, progress, todayISO, type Client, type Folder, type Project, type Task, type WorkData } from '@/lib/work'
 import { LargeTitle, Section, haptic } from './ios'
 
 export type WorkActions = {
@@ -215,7 +215,7 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
         {project ? (
           <motion.div key={`p-${project.id}`} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} className="space-y-5">
             <BackBar label={client?.name ?? 'Work'} onBack={() => (client ? go({ folder: client.folder, client: client.id }) : go({}))} onMore={() => setProjectSheet(project)} />
-            <ProjectPage project={project} client={client} photos={photos} tasks={tasksOf(project.id)} onToggle={toggle} onAdd={(t) => actions.saveTask(t)} onOpenTask={setTaskSheet} />
+            <ProjectPage project={project} client={client} photos={photos} tasks={tasksOf(project.id)} onToggle={toggle} onAdd={(t) => actions.saveTask(t)} onOpenTask={setTaskSheet} onSave={(p) => actions.saveProject(p)} onEdit={() => setProjectSheet(project)} />
           </motion.div>
         ) : client ? (
           <motion.div key={`c-${client.id}`} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} className="space-y-5">
@@ -251,7 +251,11 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center gap-2">
                             <span className={`truncate text-[16px] font-semibold ${p.status === 'done' ? 'text-[var(--label-2)] line-through' : ''}`}>{p.name}</span>
-                            {p.status === 'paused' && <span className="rounded-full bg-black/[.06] px-1.5 text-[11px] font-semibold text-[var(--label-2)]">PAUSED</span>}
+                            {p.status !== 'active' && p.status !== 'done' && (
+                              <span className="shrink-0 rounded-full px-1.5 text-[11px] font-semibold uppercase" style={{ background: `${STATUS[p.status]?.color ?? '#8e8e93'}1f`, color: STATUS[p.status]?.color ?? '#8e8e93' }}>
+                                {STATUS[p.status]?.label ?? p.status}
+                              </span>
+                            )}
                           </span>
                           <span className="mt-0.5 block text-[13px] text-[var(--label-2)]">
                             {pr.total ? `${pr.done}/${pr.total} done` : 'No tasks yet'}
@@ -566,7 +570,7 @@ function TaskRow({ t, sub, color = '#007aff', onToggle, onOpen }: { t: Task; sub
   )
 }
 
-function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTask }: { project: Project; client?: Client; photos: Record<string, string>; tasks: Task[]; onToggle: (t: Task) => void; onAdd: (t: Task) => void; onOpenTask: (t: Task) => void }) {
+function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTask, onSave, onEdit }: { onSave: (p: Project) => void; onEdit: () => void; project: Project; client?: Client; photos: Record<string, string>; tasks: Task[]; onToggle: (t: Task) => void; onAdd: (t: Task) => void; onOpenTask: (t: Task) => void }) {
   const [text, setText] = useState('')
   const [due, setDue] = useState('')
   const [showDone, setShowDone] = useState(false)
@@ -591,10 +595,12 @@ function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTa
         <div className="min-w-0 flex-1">
           {client && <p className="text-[13px] font-semibold text-[var(--label-2)]">{client.name}</p>}
           <h1 className="text-[26px] leading-tight font-bold">{project.name}</h1>
-          <p className="text-[14px] text-[var(--label-2)]">
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[14px] text-[var(--label-2)]">
+            <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: `${(STATUS[project.status] ?? STATUS.active).color}1f`, color: (STATUS[project.status] ?? STATUS.active).color }}>
+              {(STATUS[project.status] ?? STATUS.active).label}
+            </span>
             {pr.total ? `${pr.done} of ${pr.total} done` : 'No tasks yet'}
             {project.due ? ` · due ${dueLabel(project.due)}` : ''}
-            {project.status !== 'active' ? ` · ${project.status}` : ''}
           </p>
         </div>
       </div>
@@ -603,7 +609,41 @@ function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTa
           <Bar pct={pr.pct} color={color} />
         </div>
       )}
-      {project.note && <p className="mx-4 text-[15px] leading-snug">{project.note}</p>}
+      <Section
+        title="Details"
+        action={
+          <button onClick={onEdit} className="text-[15px] font-semibold text-[#007aff]">
+            Edit
+          </button>
+        }
+      >
+        {project.note ? (
+          <p className="px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap">{project.note}</p>
+        ) : (
+          <button onClick={onEdit} className="w-full px-4 py-3 text-left text-[15px] text-[var(--label-2)]">
+            What it is, the goal, who it’s for… Tap to add.
+          </button>
+        )}
+        {(project.links ?? []).length > 0 && (
+          <div className="divide-y divide-black/[.06] border-t border-black/[.06]">
+            {project.links!.map((l) => (
+              <a key={l.id} href={fullUrl(l.url)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 px-4 py-3 active:bg-black/[.04]">
+                <span className="grid size-8 shrink-0 place-items-center rounded-[8px] bg-[#007aff]/10 text-[#007aff]">
+                  <Link2 className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold">{l.label || hostOf(l.url)}</span>
+                  <span className="block truncate text-[12.5px] text-[var(--label-2)]">{hostOf(l.url)}</span>
+                </span>
+                <ExternalLink className="size-4 shrink-0 text-[var(--label-2)]" />
+              </a>
+            ))}
+          </div>
+        )}
+        <button onClick={onEdit} className="flex w-full items-center gap-1 border-t border-black/[.06] px-4 py-2.5 text-[14px] font-semibold text-[#007aff]">
+          <Plus className="size-4" /> {(project.links ?? []).length ? 'Add or edit links' : 'Add a link (site, Figma, Drive…)'}
+        </button>
+      </Section>
 
       <Section title="Tasks">
         <div className="flex items-center gap-2 border-b border-black/[.06] px-4 py-2.5">
@@ -649,6 +689,7 @@ function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTa
           </>
         )}
       </Section>
+      <FuturePlans project={project} onSave={onSave} onToTask={(text) => onAdd({ id: newWorkId('wt'), project: project.id, title: text, done: false, order: Date.now() })} />
     </>
   )
 }
@@ -793,7 +834,7 @@ function ProjectSheet({ value, photos, count, onClose, onSave, onDelete }: { val
     }
   }, [value])
   return (
-    <BottomSheet open={!!value} onOpenChange={(o) => !o && onClose()} snapPoints={[0.85]} className="ios-sheet lg:max-w-[480px]" title={value?.id ? 'Edit project' : 'New project'}>
+    <BottomSheet open={!!value} onOpenChange={(o) => !o && onClose()} snapPoints={[0.92]} className="ios-sheet lg:max-w-[480px]" title={value?.id ? 'Edit project' : 'New project'}>
       <div className="space-y-4 pb-10">
         <input autoFocus={!value?.id} className={field} value={d.name ?? ''} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="e.g. Website redesign" />
         <div className="grid grid-cols-2 gap-2">
@@ -801,23 +842,43 @@ function ProjectSheet({ value, photos, count, onClose, onSave, onDelete }: { val
             <span className="mb-1 block text-[13px] text-[var(--label-2)]">Due (optional)</span>
             <input type="date" className={field} value={d.due ?? ''} onChange={(e) => setD({ ...d, due: e.target.value || undefined })} />
           </label>
-          <div>
-            <span className="mb-1 block text-[13px] text-[var(--label-2)]">Status</span>
-            <div className="flex rounded-[10px] bg-black/[.05] p-[3px]">
-              {(['active', 'paused', 'done'] as const).map((s) => (
-                <button key={s} onClick={() => setD({ ...d, status: s })} className={`flex-1 rounded-[8px] py-1.5 text-[13px] font-semibold capitalize ${d.status === s ? 'bg-white shadow-sm' : 'text-[var(--label-2)]'}`}>
-                  {s}
-                </button>
-              ))}
-            </div>
+        </div>
+        <div>
+          <span className="mb-1.5 block text-[13px] text-[var(--label-2)]">Status</span>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(STATUS) as (keyof typeof STATUS)[]).map((s) => (
+              <button key={s} onClick={() => setD({ ...d, status: s })} className={`rounded-full px-3 py-1.5 text-[14px] font-semibold ${d.status === s ? 'text-white' : 'bg-black/[.05]'}`} style={d.status === s ? { background: STATUS[s].color } : undefined}>
+                {STATUS[s].label}
+              </button>
+            ))}
           </div>
         </div>
-        <textarea className={`${field} min-h-[70px]`} value={d.note ?? ''} onChange={(e) => setD({ ...d, note: e.target.value || undefined })} placeholder="Notes, links, brief (optional)" />
+        <label className="block">
+          <span className="mb-1 block text-[13px] text-[var(--label-2)]">Details</span>
+          <textarea className={`${field} min-h-[90px]`} value={d.note ?? ''} onChange={(e) => setD({ ...d, note: e.target.value || undefined })} placeholder="What it is, the goal, who it’s for, the brief…" />
+        </label>
+        <div>
+          <span className="mb-1 block text-[13px] text-[var(--label-2)]">Links</span>
+          <div className="space-y-2">
+            {(d.links ?? []).map((l, i) => (
+              <div key={l.id} className="flex gap-2">
+                <input className={`${field} w-[38%]`} value={l.label} onChange={(e) => setD({ ...d, links: d.links!.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} placeholder="Label" />
+                <input className={field} inputMode="url" autoCapitalize="none" value={l.url} onChange={(e) => setD({ ...d, links: d.links!.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) })} placeholder="https://…" />
+                <button onClick={() => setD({ ...d, links: d.links!.filter((_, j) => j !== i) })} aria-label="Remove link" className="shrink-0 px-1 text-[#ff3b30]">
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+          <button onClick={() => setD({ ...d, links: [...(d.links ?? []), { id: newWorkId('wk'), label: '', url: '' }] })} className="mt-2 flex items-center gap-1 text-[15px] font-semibold text-[#007aff]">
+            <Plus className="size-4" /> Add a link
+          </button>
+        </div>
         <div>
           <p className="mb-1.5 text-[13px] text-[var(--label-2)]">Project logo (optional, else the client’s)</p>
           <LogoPicker current={logo?.url ?? (d.logo ? photos[d.logo] : undefined)} color="#8e8e93" name={d.name ?? ''} onPick={(blob, url) => setLogo({ blob, url })} />
         </div>
-        <SaveButton disabled={!d.name?.trim()} onClick={() => onSave({ id: d.id ?? newWorkId('wp'), client: d.client ?? '', name: d.name!.trim(), status: d.status ?? 'active', due: d.due, logo: d.logo, note: d.note, order: d.order ?? count }, logo?.blob ?? null)}>
+        <SaveButton disabled={!d.name?.trim()} onClick={() => onSave({ id: d.id ?? newWorkId('wp'), client: d.client ?? '', name: d.name!.trim(), status: d.status ?? 'active', due: d.due, logo: d.logo, note: d.note, order: d.order ?? count, links: (d.links ?? []).filter((l) => l.url.trim()).map((l) => ({ ...l, label: l.label.trim(), url: l.url.trim() })), plans: d.plans }, logo?.blob ?? null)}>
           {value?.id ? 'Save' : 'Create project'}
         </SaveButton>
         {value?.id && <DeleteButton label="Delete project and its tasks" onConfirm={() => onDelete(value as Project)} />}
@@ -856,5 +917,57 @@ function TaskSheet({ value, onClose, onSave, onDelete }: { value: Task | null; o
         </div>
       )}
     </BottomSheet>
+  )
+}
+
+/** Ideas for later. Each can become a task with one tap. */
+function FuturePlans({ project, onSave, onToTask }: { project: Project; onSave: (p: Project) => void; onToTask: (text: string) => void }) {
+  const [text, setText] = useState('')
+  const plans = project.plans ?? []
+  const add = () => {
+    const v = text.trim()
+    if (!v) return
+    haptic(5)
+    onSave({ ...project, plans: [...plans, { id: newWorkId('wn'), text: v }] })
+    setText('')
+  }
+  return (
+    <Section title="Future plans" footer="Ideas for later. Tap the arrow to turn one into a task.">
+      <div className="flex items-center gap-2 border-b border-black/[.06] px-4 py-2.5">
+        <Idea className="size-5 shrink-0 text-[#ff9500]" />
+        <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Add an idea or next phase" enterKeyHint="done" className="min-w-0 flex-1 bg-transparent py-1 text-[16px] outline-none" />
+        {text.trim() && (
+          <button onClick={add} className="shrink-0 rounded-full bg-[#ff9500] px-3 py-1 text-[14px] font-semibold text-white">
+            Add
+          </button>
+        )}
+      </div>
+      {plans.length === 0 ? (
+        <p className="px-4 py-3 text-[15px] text-[var(--label-2)]">Nothing planned yet.</p>
+      ) : (
+        <ul className="divide-y divide-black/[.06]">
+          {plans.map((pl) => (
+            <li key={pl.id} className="flex items-start gap-3 px-4 py-2.5">
+              <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[#ff9500]" />
+              <span className="min-w-0 flex-1 text-[15px] leading-snug">{pl.text}</span>
+              <button
+                onClick={() => {
+                  haptic()
+                  onToTask(pl.text)
+                  onSave({ ...project, plans: plans.filter((x) => x.id !== pl.id) })
+                }}
+                aria-label="Make it a task"
+                className="grid size-7 shrink-0 place-items-center rounded-full bg-[#007aff]/10 text-[#007aff]"
+              >
+                <ArrowRight className="size-4" />
+              </button>
+              <button onClick={() => onSave({ ...project, plans: plans.filter((x) => x.id !== pl.id) })} aria-label="Remove idea" className="grid size-7 shrink-0 place-items-center text-[var(--label-2)]">
+                <Trash2 className="size-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
   )
 }

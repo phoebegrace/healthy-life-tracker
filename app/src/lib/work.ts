@@ -9,7 +9,27 @@ export const WORK_LOGO = 'work-logo'
 
 export type Folder = { id: string; name: string; emoji: string; order: number; logo?: string }
 export type Client = { id: string; folder: string; name: string; color: string; logo?: string; note?: string; order: number }
-export type Project = { id: string; client: string; name: string; status: 'active' | 'paused' | 'done'; due?: string; logo?: string; note?: string; order: number }
+export type ProjectStatus = 'planning' | 'active' | 'review' | 'paused' | 'done'
+export type ProjectLink = { id: string; label: string; url: string }
+/** `note` holds the project details. `plans` are future ideas, not tasks yet. */
+export type Project = { id: string; client: string; name: string; status: ProjectStatus; due?: string; logo?: string; note?: string; order: number; links?: ProjectLink[]; plans?: { id: string; text: string }[] }
+
+export const STATUS: Record<ProjectStatus, { label: string; color: string }> = {
+  planning: { label: 'Planning', color: '#af52de' },
+  active: { label: 'In progress', color: '#007aff' },
+  review: { label: 'In review', color: '#ff9500' },
+  paused: { label: 'Paused', color: '#8e8e93' },
+  done: { label: 'Done', color: '#34c759' },
+}
+/** Makes "example.com" into a link you can open. */
+export const fullUrl = (u: string) => (/^[a-z]+:\/\//i.test(u.trim()) ? u.trim() : `https://${u.trim()}`)
+export const hostOf = (u: string) => {
+  try {
+    return new URL(fullUrl(u)).hostname.replace(/^www\./, '')
+  } catch {
+    return u
+  }
+}
 export type Task = { id: string; project: string; title: string; done: boolean; doneAt?: number; due?: string; priority?: 'high' | 'normal'; note?: string; order: number }
 
 export type WorkData = { folders: Folder[]; clients: Client[]; projects: Project[]; tasks: Task[] }
