@@ -128,6 +128,7 @@ export const PROJECT_CATEGORIES: { id: string; label: string; icon: string; colo
   { id: 'marketing', label: 'Marketing', icon: 'trend', color: '#34c759' },
   { id: 'shop', label: 'Shop', icon: 'bag', color: '#a2845e' },
   { id: 'school', label: 'School', icon: 'school', color: '#0a84ff' },
+  { id: 'community', label: 'Community', icon: 'users', color: '#ff9f0a' },
 ]
 export const categoryOf = (c?: string) => (c ? PROJECT_CATEGORIES.find((x) => x.id === c) ?? { id: c, label: c, icon: 'folder', color: '#8e8e93' } : null)
 

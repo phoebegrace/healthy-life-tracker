@@ -1,4 +1,4 @@
-import { ArrowUpDown, ChevronDown, Clapperboard, Gamepad2 as Game, Globe, GraduationCap, Megaphone, Newspaper, Smartphone, TrendingUp, Tv, Folder as FolderGlyph, BookOpen, Briefcase, Camera, Check, ChevronLeft, ChevronRight, ExternalLink, Flag, Lightbulb as Idea, Link2, ArrowRight, Gamepad2, Home, Lightbulb, MoreHorizontal, Music, Palette, Plus, Rocket, ShoppingBag, Star, Trash2, type LucideIcon } from 'lucide-react'
+import { Users, ArrowUpDown, ChevronDown, Clapperboard, Gamepad2 as Game, Globe, GraduationCap, Megaphone, Newspaper, Smartphone, TrendingUp, Tv, Folder as FolderGlyph, BookOpen, Briefcase, Camera, Check, ChevronLeft, ChevronRight, ExternalLink, Flag, Lightbulb as Idea, Link2, ArrowRight, Gamepad2, Home, Lightbulb, MoreHorizontal, Music, Palette, Plus, Rocket, ShoppingBag, Star, Trash2, type LucideIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -18,7 +18,7 @@ export type WorkActions = {
   deleteTask: (t: Task) => void
 }
 
-const ICONS: Record<string, LucideIcon> = { globe: Globe, game: Game, phone: Smartphone, megaphone: Megaphone, clapper: Clapperboard, tv: Tv, news: Newspaper, trend: TrendingUp, school: GraduationCap, folder: FolderGlyph, briefcase: Briefcase, rocket: Rocket, palette: Palette, gamepad: Gamepad2, music: Music, book: BookOpen, bag: ShoppingBag, lightbulb: Lightbulb, home: Home, star: Star }
+const ICONS: Record<string, LucideIcon> = { users: Users, globe: Globe, game: Game, phone: Smartphone, megaphone: Megaphone, clapper: Clapperboard, tv: Tv, news: Newspaper, trend: TrendingUp, school: GraduationCap, folder: FolderGlyph, briefcase: Briefcase, rocket: Rocket, palette: Palette, gamepad: Gamepad2, music: Music, book: BookOpen, bag: ShoppingBag, lightbulb: Lightbulb, home: Home, star: Star }
 export const FolderIcon = ({ name, className = 'size-4' }: { name: string; className?: string }) => {
   const I = ICONS[name] ?? Briefcase
   return <I className={className} strokeWidth={2.2} />
