@@ -1,6 +1,7 @@
 import { ChevronRight, Loader2, type LucideIcon } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 import { cn } from '@/lib/utils'
 import { SuccessCheck, TextsReveal } from './fx'
@@ -29,9 +30,13 @@ export function LargeTitle({ eyebrow, title, trailing }: { eyebrow?: ReactNode; 
   }, [])
   return (
     <>
-      <div className={cn('ios-navbar lg:hidden', scrolled && 'is-scrolled')} aria-hidden={!scrolled}>
-        <span className="text-[17px] font-semibold">{title}</span>
-      </div>
+      {/* Rendered on the page body so an animated parent can never move it off the top of the screen (iPhone). */}
+      {createPortal(
+        <div className={cn('ios-navbar lg:hidden', scrolled && 'is-scrolled')} aria-hidden={!scrolled}>
+          <span className="text-[17px] font-semibold">{title}</span>
+        </div>,
+        document.body,
+      )}
       <header className="flex items-end justify-between gap-3 px-1 pt-1">
         <TextsReveal
           key={title}
