@@ -272,11 +272,7 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
                               </span>
                             )}
                           </span>
-                          <span className="mt-0.5 block text-[13px] text-[var(--label-2)]">
-                            {pr.total ? `${pr.done}/${pr.total} done` : 'No tasks yet'}
-                            {late ? <span className="text-[#ff3b30]"> · {late} late</span> : null}
-                            {p.due ? ` · due ${dueLabel(p.due, today)}` : ''}
-                          </span>
+                          <SubLine p={p} late={late} today={today} />
                           {pr.total > 0 && (
                             <span className="mt-1.5 block">
                               <Bar pct={pr.pct} color={client.color} />
@@ -373,11 +369,7 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
                               </span>
                             )}
                           </span>
-                          <span className="block text-[13px] text-[var(--label-2)]">
-                            {pr.total ? `${pr.done}/${pr.total} done` : 'No tasks yet'}
-                            {late ? <span className="text-[#ff3b30]"> · {late} late</span> : null}
-                            {p.due ? ` · due ${dueLabel(p.due, today)}` : ''}
-                          </span>
+                          <SubLine p={p} late={late} today={today} />
                           {pr.total > 0 && (
                             <span className="mt-1.5 block">
                               <Bar pct={pr.pct} color="#007aff" />
@@ -621,8 +613,13 @@ function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTa
             <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: `${(STATUS[project.status] ?? STATUS.active).color}1f`, color: (STATUS[project.status] ?? STATUS.active).color }}>
               {(STATUS[project.status] ?? STATUS.active).label}
             </span>
-            {pr.total ? `${pr.done} of ${pr.total} done` : 'No tasks yet'}
-            {project.due ? ` · due ${dueLabel(project.due)}` : ''}
+            {liveLink(project) && (
+              <a href={fullUrl(liveLink(project)!.url)} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 items-center gap-1 font-semibold text-[#007aff]">
+                <Link2 className="size-3.5 shrink-0" />
+                <span className="truncate">{hostOf(liveLink(project)!.url)}</span>
+              </a>
+            )}
+            {project.due ? <span>· due {dueLabel(project.due)}</span> : null}
           </p>
         </div>
       </div>
@@ -1070,5 +1067,34 @@ function ProjectNotes({ project, onSave }: { project: Project; onSave: (p: Proje
         </ul>
       )}
     </Section>
+  )
+}
+
+/** The link to show for a project: one labelled live/site/website, else the first. */
+const liveLink = (p: Project) => (p.links ?? []).find((l) => /live|site|web|prod|app|store|page/i.test(l.label)) ?? (p.links ?? [])[0]
+
+/** Under a project's name: its live link (tap to open), plus late and due notes. */
+function SubLine({ p, late, today }: { p: Project; late: number; today: string }) {
+  const link = liveLink(p)
+  if (!link && !late && !p.due) return null
+  return (
+    <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[13px] text-[var(--label-2)]">
+      {link && (
+        <span
+          role="link"
+          tabIndex={0}
+          onClick={(e) => {
+            e.stopPropagation()
+            window.open(fullUrl(link.url), '_blank', 'noopener')
+          }}
+          className="inline-flex min-w-0 items-center gap-1 font-semibold text-[#007aff]"
+        >
+          <Link2 className="size-3.5 shrink-0" />
+          <span className="truncate">{hostOf(link.url)}</span>
+        </span>
+      )}
+      {late ? <span className="shrink-0 text-[#ff3b30]">{link ? '· ' : ''}{late} late</span> : null}
+      {p.due ? <span className="shrink-0">{link || late ? '· ' : ''}due {dueLabel(p.due, today)}</span> : null}
+    </span>
   )
 }
