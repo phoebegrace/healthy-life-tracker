@@ -11,7 +11,7 @@ export const isMoney = (e: Entry) => e.foodId === MONEY_ACCOUNT || e.foodId === 
 export type AccountKind = 'cash' | 'bank' | 'ewallet' | 'credit' | 'loan'
 /** Credit cards and loans hold what you owe, not money you have. */
 export const isOwed = (k: AccountKind) => k === 'credit' || k === 'loan'
-export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number; term?: number; paidMonths?: number; since?: number; owner?: string; payer?: 'me' | 'owner'; endMonth?: string; startMonth?: string; ongoing?: boolean; billsUntil?: string; share?: SharePerson[]; parts?: LoanPart[]; months?: Record<string, number> }
+export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number; term?: number; paidMonths?: number; since?: number; owner?: string; payer?: 'me' | 'owner'; endMonth?: string; startMonth?: string; ongoing?: boolean; billsUntil?: string; share?: SharePerson[]; balanceAt?: number; parts?: LoanPart[]; months?: Record<string, number> }
 
 /** One loan inside a lending account (e.g. several SLoan loans, each with its own due date). `months` holds amounts you logged for specific months (YYYY-MM). */
 export type LoanPart = { id: string; name: string; monthly: number; dueDay: number; startMonth?: string; term?: number; endMonth?: string; paidMonths?: number; since?: number; months?: Record<string, number> }
@@ -159,7 +159,8 @@ export function moneyOf(entries: Entry[]): MoneyData {
     if (e.foodId === MONEY_ACCOUNT) {
       const a = parse<Account>(e)
       // MariBank savings earns 3.25% p.a. unless she set her own rate.
-      if (a) accounts.push({ ...a, id: e.id, since: e.createdAt, interest: a.interest ?? (a.kind === 'bank' && a.name.toLowerCase() === 'maribank' ? 3.25 : undefined) })
+      // balanceAt: when the balance was typed. Older accounts use the last time they were saved.
+      if (a) accounts.push({ ...a, id: e.id, since: e.createdAt, balanceAt: a.balanceAt ?? e.updatedAt ?? e.createdAt, interest: a.interest ?? (a.kind === 'bank' && a.name.toLowerCase() === 'maribank' ? 3.25 : undefined) })
     } else if (e.foodId === MONEY_TX) {
       const t = parse<Tx>(e)
       if (t) txs.push({ ...t, id: e.id })
@@ -254,7 +255,10 @@ export function balanceOf(a: Account, txs: Tx[]): number {
   if (s != null) return s
   let b = a.opening
   const credit = isOwed(a.kind)
+  // The balance you typed already includes anything dated before you typed it (like past payments read from a statement).
+  const base = a.kind === 'loan' ? 0 : a.balanceAt ?? 0
   for (const t of txs) {
+    if (t.at < base) continue
     if (t.covered) {
       // Paid by someone else: only the loan or card it went to changes.
       if (t.to === a.id && t.kind === 'payment') b += credit ? -t.amount : t.amount
