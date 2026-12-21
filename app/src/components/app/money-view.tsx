@@ -1075,11 +1075,13 @@ function ShareRow({ b, data, actions }: { b: Bill; data: MoneyData; actions: Mon
   const s = shareStatus(b, data.txs)
   const [open, setOpen] = useState<string | null>(null)
   const [amt, setAmt] = useState('')
+  const [to, setTo] = useState('')
+  const banks = data.accounts.filter((a) => !isOwed(a.kind))
   const monthName = (k: string) => new Date(k + '-01T00:00').toLocaleDateString('en-US', { month: 'short', year: k.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric' })
   const log = (p: (typeof s.people)[number], v: number) => {
     if (!(v > 0)) return
     haptic(5)
-    actions.addTx({ kind: 'income', amount: v, account: mainAccount(data.accounts)?.id ?? '', category: 'shares', note: `${p.name} · ${b.name} share`, at: Date.now(), bill: shareKey(b.id, p.name) })
+    actions.addTx({ kind: 'income', amount: v, account: to || mainAccount(data.accounts)?.id || '', category: 'shares', note: `${p.name} · ${b.name} share`, at: Date.now(), bill: shareKey(b.id, p.name) })
     setOpen(null)
   }
   return (
@@ -1099,12 +1101,14 @@ function ShareRow({ b, data, actions }: { b: Bill; data: MoneyData; actions: Mon
                 <span className={`block text-[13px] ${p.owe > 0 ? 'text-[#ff9500]' : 'text-[#248a3d]'}`}>
                   {p.owe > 0 ? `Owes ${peso(p.owe)} · ${p.behind} month${p.behind === 1 ? '' : 's'}` : p.ahead > 0 ? `Paid ahead through ${monthName(p.through)} · ${p.ahead} month${p.ahead === 1 ? '' : 's'}` : `Paid for ${monthName(p.through)}`}
                 </span>
-                {p.lastTx && <span className="block text-[12px] text-[var(--label-2)]">Last paid {peso(p.lastTx.amount)} · {new Date(p.lastTx.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>}
+                {p.lastTx && <span className="block text-[12px] text-[var(--label-2)]">Last paid {peso(p.lastTx.amount)} · {new Date(p.lastTx.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}{(() => { const acc = data.accounts.find((a) => a.id === p.lastTx!.account); return acc ? ` · to ${acc.name}` : '' })()}</span>}
               </span>
               <button
                 onClick={() => {
                   setOpen(open === p.name ? null : p.name)
                   setAmt(String(p.owe > 0 ? p.owe : p.lastAmount ?? p.amount))
+                  // Same bank as their last payment, else your main account.
+                  setTo(p.lastTx?.account && banks.some((a) => a.id === p.lastTx!.account) ? p.lastTx.account : mainAccount(data.accounts)?.id ?? '')
                 }}
                 className={`shrink-0 rounded-full px-3 py-1.5 text-[14px] font-semibold ${open === p.name ? 'bg-black/[.06]' : 'bg-[#34c759] text-white'}`}
               >
@@ -1127,6 +1131,19 @@ function ShareRow({ b, data, actions }: { b: Bill; data: MoneyData; actions: Mon
                       </button>
                     ))}
                 </div>
+                {banks.length > 0 && (
+                  <div>
+                    <p className="mb-1 text-[12px] text-[var(--label-2)]">Went to</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {banks.map((a) => (
+                        <button key={a.id} onClick={() => setTo(a.id)} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] ${to === a.id ? 'font-semibold text-white' : 'bg-black/[.05]'}`} style={to === a.id ? { background: a.color } : undefined}>
+                          {to !== a.id && <span className="size-2 rounded-full" style={{ background: a.color }} />}
+                          {a.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="flex gap-2">
                   <input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="₱" aria-label="Amount they paid" className="min-w-0 flex-1 rounded-[8px] bg-black/[.05] px-2.5 py-2 text-[16px] outline-none" />
                   <motion.button whileTap={{ scale: 0.95 }} disabled={!(parseFloat(amt) > 0)} onClick={() => log(p, parseFloat(amt))} className="rounded-[8px] bg-[#34c759] px-3.5 text-[15px] font-semibold text-white disabled:opacity-40">
@@ -1144,7 +1161,6 @@ function ShareRow({ b, data, actions }: { b: Bill; data: MoneyData; actions: Mon
           </div>
         ))}
       </div>
-      <p className="mt-1 text-[11px] text-[var(--label-2)]">Payments go to {mainAccount(data.accounts)?.name ?? 'your main account'}.</p>
     </div>
   )
 }
