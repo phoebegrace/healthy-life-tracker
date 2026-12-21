@@ -23,7 +23,9 @@ export function JournalView({
   level,
   sleepSessions = [],
   onSetSleep,
+  receipts = [],
 }: {
+  receipts?: Entry[]
   sleepSessions?: SleepSession[]
   onSetSleep?: (start: number, end: number, replaceId?: string) => void
   /** Food saves (journal notes and other non-food entries are passed separately). */
@@ -52,7 +54,7 @@ export function JournalView({
     return m
   }, [entries])
   const ids = useMemo(() => [...CHECK_ITEMS.map((c) => c.id as string), ...FITNESS_ITEMS.map((c) => c.id), SIMBANG_GABI, ...BRUSH_MEALS.map(brushId), 'skin-am', 'skin-pm'], [])
-  const hasStuff = (k: string) => !!foodByDay[k] || !!notes[k] || (water[k] ?? 0) > 0 || (steps[k] ?? 0) > 0 || (sleep[k] ?? 0) > 0 || ids.some((id) => checks.isDone(k, id))
+  const hasStuff = (k: string) => receipts.some((e) => e.dateKey === k) || !!foodByDay[k] || !!notes[k] || (water[k] ?? 0) > 0 || (steps[k] ?? 0) > 0 || (sleep[k] ?? 0) > 0 || ids.some((id) => checks.isDone(k, id))
 
   const cells = useMemo(() => {
     const first = month.getDay()
@@ -159,6 +161,7 @@ export function JournalView({
           photos={photos}
           onOpen={onOpen}
           onSaveNote={onSaveNote}
+          gallery={[...(foodByDay[picked] ?? []).filter((e) => e.hasPhoto).map((e) => ({ id: e.id, label: e.name, kind: 'food' as const })), ...receipts.filter((e) => e.dateKey === picked).map((e) => ({ id: e.id, label: `${e.name} · ₱${e.portion.toLocaleString('en-PH')}`, kind: 'receipt' as const }))]}
           night={sleepSessions.filter((s) => s.dateKey === picked && !s.nap).sort((a, b) => b.end - b.start - (a.end - a.start))[0]}
           onSetSleep={onSetSleep}
         />

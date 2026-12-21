@@ -18,7 +18,7 @@ import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { Toaster, toast } from '@/components/motion/animated-toast-stack'
 import { foodById } from '@/lib/foods'
 import { MEALS, MEAL_TIME, groupByMeal, mealOf, type MealId } from '@/lib/meals'
-import { dailyHighlights, analyzeMoney, readStatement, readSkin, aiErrorMessage, canRead, readFood, type FoodReading } from '@/lib/ai'
+import { readReceipt, dailyHighlights, analyzeMoney, readStatement, readSkin, aiErrorMessage, canRead, readFood, type FoodReading } from '@/lib/ai'
 import { useReminders } from '@/lib/reminders'
 import { makeSticker, preloadCutout } from '@/lib/cutout'
 import { flySticker, revealOnScroll } from '@/lib/motion'
@@ -29,6 +29,8 @@ import { MoneyAutomateSheet, MoneyView, type MoneyActions } from '@/components/a
 import { AchievementsCard, UnlockPopup } from '@/components/app/achievements'
 import { statementId, type StatementReading, MONEY_ANALYSIS, moneySummary, type MoneyAnalysis, MONEY_BUDGET, goalEntry, accountEntry, billEntry, findAccount, guessCategory, mainAccount, moneyOf, txEntry } from '@/lib/money'
 import { HomeView, type HomeStats } from '@/components/app/home-view'
+import { ReceiptSheet, type ReceiptSave } from '@/components/app/receipt-sheet'
+import { catOf, type ReceiptReading } from '@/lib/money'
 import { WeeklyRecap } from '@/components/app/weekly-recap'
 import { ChecklistCard } from '@/components/app/checklist-card'
 import { HIGHLIGHTS, daySummary, type Highlights } from '@/lib/highlights'
@@ -409,6 +411,48 @@ export default function App() {
   }, [view, ready, session, highlights, todayKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [quickOpen, setQuickOpen] = useState(false)
+  const receiptEntries = useMemo(() => allEntries.filter((e) => e.foodId === 'money-tx' && e.hasPhoto), [allEntries])
+  const receiptRef = useRef<HTMLInputElement>(null)
+  const [receipt, setReceipt] = useState<{ blob: Blob; url: string; reading: ReceiptReading | null; loading: boolean } | null>(null)
+  const onReceiptFile = async (file?: File | null) => {
+    if (!file) return
+    if (!session) {
+      toast.error('Sign in (Settings) to read receipts')
+      return
+    }
+    const blob = await shrinkPhoto(file, 1600)
+    const url = URL.createObjectURL(blob)
+    setReceipt({ blob, url, reading: null, loading: true })
+    try {
+      const r = await readReceipt(blob)
+      setReceipt((cur) => (cur && cur.url === url ? { ...cur, reading: r, loading: false } : cur))
+    } catch (err) {
+      toast.error(aiErrorMessage(err))
+      setReceipt(null)
+    }
+  }
+  const saveReceipt = (s: ReceiptSave) => {
+    if (!receipt?.reading) return
+    const r = receipt.reading
+    const byCat: Record<string, number> = {}
+    for (const i of r.items) byCat[i.category] = (byCat[i.category] ?? 0) + i.amount
+    const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1])
+    const base = `tx-rc-${s.at.toString(36)}`
+    if (s.split && cats.length > 1) {
+      // Scale category amounts so they add up to the real total (after discounts and tax).
+      const sum = cats.reduce((x, [, v]) => x + v, 0) || 1
+      cats.forEach(([c, v], i) => {
+        const amount = Math.round(((v / sum) * r.total) * 100) / 100
+        const e = { ...txEntry({ kind: 'expense', amount, account: s.account, category: c, note: `${r.merchant || 'Receipt'} · ${catOf(c).label}`, at: s.at }, `${base}-${i}`), hasPhoto: i === 0 }
+        void add(e, i === 0 ? receipt.blob : null)
+      })
+    } else {
+      const e = { ...txEntry({ kind: 'expense', amount: r.total, account: s.account, category: cats[0]?.[0] ?? 'other', note: r.merchant || 'Receipt', at: s.at }, base), hasPhoto: true }
+      void add(e, receipt.blob)
+    }
+    toast.success(`🧾 ₱${r.total.toLocaleString('en-PH')} saved`, { description: `${r.merchant || 'Receipt'} · photo kept in your Journal` })
+    setReceipt(null)
+  }
   const [moneyQuick, setMoneyQuick] = useState<{ kind: 'expense' | 'income'; n: number } | null>(null)
   const [popup, setPopup] = useState<Achievement[]>([])
   useEffect(() => {
@@ -649,7 +693,7 @@ export default function App() {
               />
             )}
             {view === 'journal' && (
-              <JournalView entries={entries} photos={photos} todayKey={todayKey} onOpen={setDetail} notes={notes} steps={steps} sleep={sleepByDay} water={water} checks={checks} onSaveNote={saveNote} onAchievements={() => go('achievements')} level={journalLevel} sleepSessions={sleep} onSetSleep={(s, e, replace) => { const ne = sessionEntry(s, e, false); if (replace) update(replace, { note: ne.note, portion: ne.portion, name: ne.name, dateKey: ne.dateKey, createdAt: ne.createdAt }); else void add(ne, null); toast.success('Sleep saved') }} />
+              <JournalView entries={entries} photos={photos} todayKey={todayKey} onOpen={setDetail} notes={notes} steps={steps} sleep={sleepByDay} water={water} checks={checks} onSaveNote={saveNote} onAchievements={() => go('achievements')} level={journalLevel} receipts={receiptEntries} sleepSessions={sleep} onSetSleep={(s, e, replace) => { const ne = sessionEntry(s, e, false); if (replace) update(replace, { note: ne.note, portion: ne.portion, name: ne.name, dateKey: ne.dateKey, createdAt: ne.createdAt }); else void add(ne, null); toast.success('Sleep saved') }} />
             )}
             {view === 'habits' && <HabitsView checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} sleep={sleep} onAddSleep={addSleep} onRemoveSleep={remove} onLogSleep={() => setLogSleepOpen(true)} journalSleep={journalSleep} syncedAt={stepsSyncedAt} />}
             {view === 'money' && <MoneyView data={money} actions={moneyActions} onAutomate={() => setAutomateOpen(true)} analysis={moneyAnalysis} analyzing={analyzing} onAnalyze={runAnalysis} signedIn={!!session} statements={statements} readingStatement={readingStatement} onReadStatement={onReadStatement} onImportStatement={onImportStatement} quick={moneyQuick} />}
@@ -773,11 +817,14 @@ export default function App() {
           toast(`Removed ${e.name}`)
         }}
       />
+      <input ref={receiptRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void onReceiptFile(e.target.files?.[0]); e.target.value = '' }} />
+      <ReceiptSheet open={!!receipt} url={receipt?.url ?? null} reading={receipt?.reading ?? null} loading={!!receipt?.loading} accounts={money.accounts} onSave={saveReceipt} onClose={() => setReceipt(null)} />
       <BottomSheet open={quickOpen} onOpenChange={setQuickOpen} snapPoints={['auto']} className="ios-sheet lg:max-w-[480px]" title="Quick add">
         <div className="grid grid-cols-3 gap-2.5 pb-10">
           {(
             [
               ['📸', 'Snap food', () => camera()],
+              ['🧾', 'Receipt', () => receiptRef.current?.click()],
               ['🖼️', 'Food photo', () => gallery()],
               ['🍽', 'Quick food', () => { setAddMeal(mealOf(Date.now())); setSheetOpen(true) }],
               ['💸', 'Spending', () => { go('money'); setMoneyQuick({ kind: 'expense', n: Date.now() }) }],

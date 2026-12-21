@@ -51,7 +51,10 @@ export function DayCard({
   onSaveNote,
   night,
   onSetSleep,
+  photos = {},
+  gallery = [],
 }: {
+  gallery?: { id: string; label: string; kind: 'food' | 'receipt' }[]
   night?: { id: string; start: number; end: number }
   onSetSleep?: (start: number, end: number, replaceId?: string) => void
   dateKey: string
@@ -70,6 +73,7 @@ export function DayCard({
   const mood = note?.name ?? ''
   const extras = extrasOf(note)
   const [editing, setEditing] = useState(false)
+  const [zoom, setZoom] = useState<string | null>(null)
   const hhmm = (t: number) => {
     const x = new Date(t)
     return `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`
@@ -211,6 +215,36 @@ export function DayCard({
           ))}
         </div>
       )}
+      {gallery.filter((g) => photos[g.id]).length > 0 && !editing && (
+        <div className="px-4 pb-4">
+          <p className="mb-1.5 text-[12px] font-semibold tracking-wide text-[var(--label-2)] uppercase">Photos</p>
+          <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
+            {gallery
+              .filter((g) => photos[g.id])
+              .map((g) => (
+                <button key={g.id} onClick={() => setZoom(g.id)} className="relative shrink-0">
+                  <img src={photos[g.id]} alt={g.label} className="size-[76px] rounded-[12px] object-cover shadow-[0_2px_8px_rgba(0,0,0,.12)]" />
+                  <span className="absolute bottom-1 left-1 rounded-full bg-black/55 px-1.5 text-[10px] font-semibold text-white">{g.kind === 'receipt' ? '🧾' : '🍽'}</span>
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
+      <AnimatePresence>
+        {zoom && photos[zoom] && (
+          <motion.button
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setZoom(null)}
+            className="fixed inset-0 z-[90] grid place-items-center bg-black/80 p-5"
+            aria-label="Close photo"
+          >
+            <img src={photos[zoom]} alt="" className="max-h-[80vh] max-w-full rounded-[16px] object-contain" />
+            <span className="absolute bottom-[max(24px,env(safe-area-inset-bottom))] text-[15px] font-semibold text-white">{gallery.find((g) => g.id === zoom)?.label}</span>
+          </motion.button>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

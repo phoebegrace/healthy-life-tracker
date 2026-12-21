@@ -717,3 +717,18 @@ export function alreadyLogged(line: StatementTx, accountId: string, txs: Tx[]) {
   const t = new Date(line.date).getTime()
   return txs.some((x) => (x.account === accountId || x.to === accountId) && Math.abs(x.amount - line.amount) < 0.01 && Math.abs(x.at - t) < 3 * 86_400_000)
 }
+
+/* ───────── receipts ───────── */
+
+export type ReceiptReading = {
+  is_receipt: boolean
+  merchant: string
+  date: string
+  time: string
+  total: number
+  items: { name: string; amount: number; category: string }[]
+  discounts: number
+  payment: string
+  summary: string
+  tip: string
+}

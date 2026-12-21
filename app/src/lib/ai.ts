@@ -200,3 +200,20 @@ export async function dailyHighlights(summary: string): Promise<import('./highli
   }
   return out as import('./highlights').Highlights
 }
+
+/** Reads a receipt photo and breaks down the spending (signed in only). */
+export async function readReceipt(photo: Blob): Promise<import('./money').ReceiptReading> {
+  if (!supabase) throw new ReadError('signed-out')
+  const image = await blobToBase64(photo)
+  const media_type = photo.type === 'image/png' ? 'image/png' : 'image/jpeg'
+  const { data: out, error } = await supabase.functions.invoke('read-receipt', { body: { image, media_type } })
+  if (error) {
+    let code = 'claude'
+    const res = (error as { context?: Response }).context
+    if (res && typeof res.json === 'function') code = (await res.json().catch(() => ({})))?.error ?? code
+    else if (error.name === 'FunctionsFetchError') code = 'offline'
+    if (res && res.status === 404) code = 'not-deployed'
+    throw new ReadError(code)
+  }
+  return out as import('./money').ReceiptReading
+}
