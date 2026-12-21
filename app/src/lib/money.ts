@@ -11,7 +11,7 @@ export const isMoney = (e: Entry) => e.foodId === MONEY_ACCOUNT || e.foodId === 
 export type AccountKind = 'cash' | 'bank' | 'ewallet' | 'credit' | 'loan'
 /** Credit cards and loans hold what you owe, not money you have. */
 export const isOwed = (k: AccountKind) => k === 'credit' || k === 'loan'
-export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number; term?: number; paidMonths?: number; since?: number; owner?: string; payer?: 'me' | 'owner'; endMonth?: string; startMonth?: string; ongoing?: boolean; billsUntil?: string; parts?: LoanPart[]; months?: Record<string, number> }
+export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number; term?: number; paidMonths?: number; since?: number; owner?: string; payer?: 'me' | 'owner'; endMonth?: string; startMonth?: string; ongoing?: boolean; billsUntil?: string; share?: SharePerson[]; parts?: LoanPart[]; months?: Record<string, number> }
 
 /** One loan inside a lending account (e.g. several SLoan loans, each with its own due date). `months` holds amounts you logged for specific months (YYYY-MM). */
 export type LoanPart = { id: string; name: string; monthly: number; dueDay: number; startMonth?: string; term?: number; endMonth?: string; paidMonths?: number; since?: number; months?: Record<string, number> }
@@ -601,6 +601,7 @@ export function moneySummary(d: MoneyData, now = new Date()): string {
     } else {
       const extra = [a.ongoing ? 'ongoing, no end month (amount changes each month)' : '', a.term ? `${a.term} months in all` : '', a.endMonth ? `last payment ${a.endMonth}` : '', sched(a.months) ? `amounts by month (they differ each month): ${sched(a.months)}` : ''].filter(Boolean)
       if (extra.length) lines.push(`  ${a.name}: ${extra.join(', ')}`)
+      if (a.share?.length) lines.push(`  ${a.name} is shared: ${a.share.map((p) => `${p.name} pays ₱${p.amount}/month of it`).join(', ')}`)
     }
   }
   const inc = d.bills.filter((b) => b.kind === 'income')
@@ -706,6 +707,11 @@ export function sharePersonStatus(b: Bill, p: SharePerson, txs: Tx[], now = new 
   return { ...p, through, owesSince: gap > 0 ? shiftMonth(through, 1) : null, ahead: Math.max(0, -gap), behind: Math.max(0, gap), owe, paid: gap <= 0, lastTx: last, lastAmount: last?.amount }
 }
 
+/** A loan someone else chips in for, as a bill (so sharing works the same as for bills). */
+export const loanShareBill = (a: Account): Bill => ({ id: `loanbill-${a.id}`, name: a.name, amount: dueFor(a, monthKey(new Date()), a.monthly ?? 0), dueDay: a.dueDay ?? 0, category: 'loans', loan: a.id, since: a.since, share: a.share })
+/** Every shared bill and shared loan. */
+export const sharedBills = (d: { bills: Bill[]; accounts: Account[] }): Bill[] => [...d.bills.filter((b) => b.share?.length), ...d.accounts.filter((a) => a.kind === 'loan' && a.share?.length).map(loanShareBill)]
+
 export const shareKey = (billId: string, name: string) => `share:${billId}:${name.toLowerCase()}`
 
 /** Who has paid their share of a bill this month. */
@@ -749,7 +755,7 @@ export function monthForecast(d: MoneyData, now = new Date()) {
     const pc = pendingCashback(a, d.txs, now)
     if (pc?.pending && pc.next && pc.next <= endOfMonth) incoming.push({ label: `${a.name} cashback`, amount: pc.pending })
   }
-  for (const b of d.bills) if (b.share?.length) for (const p of shareStatus(b, d.txs, now).people) if (p.owe > 0) incoming.push({ label: `${p.name} (${b.name})`, amount: p.owe })
+  for (const b of sharedBills(d)) for (const p of shareStatus(b, d.txs, now).people) if (p.owe > 0) incoming.push({ label: `${p.name} (${b.name})`, amount: p.owe })
   const daysLeft = endOfMonth.getDate() - now.getDate()
   for (const a of d.accounts) {
     const i = interestOf(a, balanceOf(a, d.txs))

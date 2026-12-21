@@ -14,6 +14,8 @@ import {
   goalPace,
   cashbackOf,
   shareStatus,
+  loanShareBill,
+  sharedBills,
   pendingCashback,
   monthForecast,
   interestOf,
@@ -432,7 +434,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
       <Section title="Dues summary" footer="Bills, subscriptions and loans you pay yourself this month. Parents’ and others’ payments aren’t counted.">
         <DuesSummary data={data} />
       </Section>
-      <OwedToYou data={data} onOpen={(b) => setDuesTab(b.category === 'subscriptions' ? 'subs' : 'bills')} />
+      <OwedToYou data={data} onOpen={(b) => setDuesTab(b.loan ? 'loans' : b.category === 'subscriptions' ? 'subs' : 'bills')} />
           <div className="mx-4 flex gap-1.5">
             {([['bills', 'Bills', billsOnly.length], ['subs', 'Subs', subsOnly.length], ['loans', 'Loans', loans.length + loanBills.length]] as const).map(([id, label, n]) => (
               <button key={id} onClick={() => setDuesTab(id)} className={`flex-1 rounded-[12px] px-2 py-2 text-[14px] font-semibold ${duesTab === id ? 'bg-[var(--label)] text-white' : 'bg-black/[.05]'}`}>
@@ -571,6 +573,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                       </p>
                     </>
                   )}
+                  {!a.parts?.length && a.share?.length ? <ShareRow b={loanShareBill(a)} data={data} actions={actions} /> : null}
                   <InstallmentBreakdown a={a} data={data} onAdd={() => setTxOpen({ kind: 'expense', account: a.id, category: 'shopping', note: '' })} />
                 </div>
               )
@@ -1049,7 +1052,7 @@ function DuesSummary({ data }: { data: MoneyData }) {
   const varying = own.filter((b) => !b.parents && !b.amount).map((b) => b.name)
   const byParents = own.filter((b) => b.parents).map((b) => (b.amount ? `${b.name} ${peso(b.amount * (period === 'year' && (b.repeat ?? 'monthly') === 'monthly' ? 12 : 1))}` : b.name))
   const total = v.bills + v.subs + v.loans
-  const shares = data.bills.reduce((x, b) => x + (b.share ?? []).reduce((yy, p) => yy + p.amount, 0), 0) * (period === 'year' ? 12 : 1)
+  const shares = sharedBills(data).reduce((x, b) => x + (b.share ?? []).reduce((yy, p) => yy + p.amount, 0), 0) * (period === 'year' ? 12 : 1)
   const next = items.filter((s) => !s.paid && s.bill.dueDay).sort((a, b) => a.daysLeft - b.daysLeft)[0]
   const switcher = (
     <div className="flex rounded-full bg-black/[.05] p-0.5 text-[13px] font-semibold">
@@ -1105,7 +1108,7 @@ function DuesSummary({ data }: { data: MoneyData }) {
           </div>
         ))}
       </div>
-      {shares > 0 && <p className="mt-2 text-[13px] text-[var(--label-2)]"><Glyph e="🤝" /> Friends chip in {peso(shares)} {period === 'year' ? 'a year' : 'a month'} for shared subscriptions.</p>}
+      {shares > 0 && <p className="mt-2 text-[13px] text-[var(--label-2)]"><Glyph e="🤝" /> Others chip in {peso(shares)} {period === 'year' ? 'a year' : 'a month'} for shared bills and loans.</p>}
       {period === 'year' && <p className="mt-2 text-[13px] text-[var(--label-2)]">Monthly bills ×12, yearly bills once, card balances once, and loans only for the months still left to pay. Already paid this month isn’t counted for loans.</p>}
       {period === 'month' && next && (
         <p className="mt-2 text-[14px]">
@@ -1490,6 +1493,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
   const [monthAmts, setMonthAmts] = useState<Record<string, string>>({})
   const [ongoing, setOngoing] = useState(false)
   const [billsUntil, setBillsUntil] = useState('')
+  const [loanShare, setLoanShare] = useState<ShareDraft[]>([])
   const [parts, setParts] = useState<LoanPart[]>([])
   const [endMonth, setEndMonth] = useState('')
   useEffect(() => {
@@ -1520,6 +1524,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
     setStartMonth(a?.startMonth ?? old?.start ?? '')
     setOngoing(!!a?.ongoing)
     setBillsUntil(a?.billsUntil ?? '')
+    setLoanShare((a?.share ?? []).map((p) => ({ name: p.name, amount: String(p.amount), paidUntil: p.paidUntil, since: p.since })))
     setMonthAmts(Object.fromEntries(Object.entries(a?.months ?? {}).map(([k, v]) => [k, String(v)])))
     if (old) setTerm(String(old.term))
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -1689,6 +1694,13 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
               </Field>
             )}
             {owner && <p className="-mt-2 text-[13px] leading-snug text-[var(--label-2)]">Not counted as your debt. {payer === 'me' ? `What you pay shows as Family spending.` : `Tracked only; it never comes out of your accounts.`}</p>}
+            {!parts.length && (
+              <div>
+                <span className="mb-1 block text-[13px] font-semibold text-[var(--label-2)] uppercase">Shared with (optional)</span>
+                <p className="mb-1.5 text-[12.5px] leading-snug text-[var(--label-2)]">Someone who pays you part of this loan each month.</p>
+                <SharePeopleEditor share={loanShare} setShare={setLoanShare} total={parseFloat(monthly) || 0} />
+              </div>
+            )}
           </>
         )}
         {kind === 'loan' && !parts.length && !ongoing && (
@@ -1730,7 +1742,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
         <motion.button
           whileTap={{ scale: 0.97 }}
           disabled={!name.trim()}
-          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' || kind === 'loan' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, ...(kind === 'credit' && parseFloat(cashback) > 0 ? { cashbackStart: parseFloat(cbStart) || 0, cashbackSince: cbStart !== (a?.cashbackStart ? String(a.cashbackStart) : '') || !a?.cashbackSince ? Math.floor(Date.now() / 60000) * 60000 : a.cashbackSince, cashbackDay: cbDay ? Math.min(31, Math.max(1, parseInt(cbDay))) : undefined } : {}), color, interest: !isOwed(kind) ? parseFloat(interest) || undefined : undefined, main: !isOwed(kind) && main, monthly: kind === 'loan' && !ongoing ? parseFloat(monthly) || undefined : undefined, term: kind === 'loan' && !ongoing ? parseInt(term) || undefined : undefined, endMonth: kind === 'loan' && !ongoing ? endMonth || undefined : undefined, startMonth: kind === 'loan' && !parts.length && !ongoing ? startMonth || undefined : undefined, ongoing: kind === 'loan' && !parts.length && ongoing ? true : undefined, billsUntil: kind === 'loan' && !parts.length && ongoing ? billsUntil || undefined : undefined, paidMonths: kind === 'loan' && !ongoing ? parseInt(paidMonths) || undefined : undefined, owner: kind === 'loan' ? owner.trim() || undefined : undefined, payer: kind === 'loan' && owner.trim() ? payer : undefined, parts: kind === 'loan' && parts.length ? parts.filter((x) => x.dueDay > 0).map((x) => ({ ...x, name: x.name.trim() || 'Loan' })) : undefined, months: kind === 'loan' && !parts.length ? (() => { const m = Object.fromEntries(Object.entries(monthAmts).filter(([, v]) => parseFloat(v) > 0).map(([k, v]) => [k, parseFloat(v)])); return Object.keys(m).length ? m : undefined })() : a?.months, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || parts[0]?.dueDay || 1)) : kind === 'credit' && dueDay ? Math.min(31, Math.max(1, parseInt(dueDay))) : undefined })}
+          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' || kind === 'loan' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, ...(kind === 'credit' && parseFloat(cashback) > 0 ? { cashbackStart: parseFloat(cbStart) || 0, cashbackSince: cbStart !== (a?.cashbackStart ? String(a.cashbackStart) : '') || !a?.cashbackSince ? Math.floor(Date.now() / 60000) * 60000 : a.cashbackSince, cashbackDay: cbDay ? Math.min(31, Math.max(1, parseInt(cbDay))) : undefined } : {}), color, interest: !isOwed(kind) ? parseFloat(interest) || undefined : undefined, main: !isOwed(kind) && main, monthly: kind === 'loan' && !ongoing ? parseFloat(monthly) || undefined : undefined, term: kind === 'loan' && !ongoing ? parseInt(term) || undefined : undefined, endMonth: kind === 'loan' && !ongoing ? endMonth || undefined : undefined, startMonth: kind === 'loan' && !parts.length && !ongoing ? startMonth || undefined : undefined, ongoing: kind === 'loan' && !parts.length && ongoing ? true : undefined, billsUntil: kind === 'loan' && !parts.length && ongoing ? billsUntil || undefined : undefined, share: kind === 'loan' && !parts.length ? (() => { const s = loanShare.filter((p) => p.name.trim() && parseFloat(p.amount) > 0).map((p) => ({ name: p.name.trim(), amount: parseFloat(p.amount), ...(p.paidUntil ? { paidUntil: p.paidUntil } : {}), since: p.since ?? Date.now() })); return s.length ? s : undefined })() : undefined, paidMonths: kind === 'loan' && !ongoing ? parseInt(paidMonths) || undefined : undefined, owner: kind === 'loan' ? owner.trim() || undefined : undefined, payer: kind === 'loan' && owner.trim() ? payer : undefined, parts: kind === 'loan' && parts.length ? parts.filter((x) => x.dueDay > 0).map((x) => ({ ...x, name: x.name.trim() || 'Loan' })) : undefined, months: kind === 'loan' && !parts.length ? (() => { const m = Object.fromEntries(Object.entries(monthAmts).filter(([, v]) => parseFloat(v) > 0).map(([k, v]) => [k, parseFloat(v)])); return Object.keys(m).length ? m : undefined })() : a?.months, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || parts[0]?.dueDay || 1)) : kind === 'credit' && dueDay ? Math.min(31, Math.max(1, parseInt(dueDay))) : undefined })}
           className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40"
           style={{ background: GREEN }}
         >
@@ -1823,26 +1835,7 @@ function BillSheet({ open, b, presetCat, onClose, onSave, onDelete, onConvert }:
         </label>
         <div>
           <span className="mb-1 block text-[13px] font-semibold text-[var(--label-2)] uppercase">Shared with (optional)</span>
-          <div className="space-y-2">
-            {share.map((p, i) => (
-              <div key={i} className="space-y-1.5">
-              <div className="grid grid-cols-[minmax(0,1fr)_120px_40px] gap-2">
-                <input value={p.name} onChange={(e) => setShare(share.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder="Name" className={`${inputCls} min-w-0`} />
-                <input inputMode="decimal" value={p.amount} onChange={(e) => setShare(share.map((x, j) => (j === i ? { ...x, amount: decimalText(e.target.value) } : x)))} placeholder="₱ they pay" className={`${inputCls} min-w-0`} />
-                <button aria-label="Remove person" onClick={() => setShare(share.filter((_, j) => j !== i))} className="grid place-items-center text-[#ff3b30]">
-                  <Trash2 className="size-4" />
-                </button>
-              </div>
-              <SharePaidPick amount={parseFloat(p.amount) || 0} value={p.paidUntil} onChange={(v) => setShare(share.map((x, j) => (j === i ? { ...x, paidUntil: v, since: Date.now() } : x)))} />
-              </div>
-            ))}
-            <button onClick={() => setShare([...share, { name: '', amount: '' }])} className="text-[15px] font-semibold text-[#007aff]">
-              + Add person
-            </button>
-            {share.length > 0 && parseFloat(amount) > 0 && (
-              <p className="text-[13px] text-[var(--label-2)]">Your part: {peso(Math.max(0, parseFloat(amount) - share.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0)))}</p>
-            )}
-          </div>
+          <SharePeopleEditor share={share} setShare={setShare} total={parseFloat(amount) || 0} />
         </div>
         <Field label="Category">
           <Chips value={category} onChange={setCategory} options={CATEGORIES.filter((c) => !c.income).map((c) => ({ v: c.id, label: `${c.label}` }))} />
@@ -2300,11 +2293,11 @@ const monthLong = (k: string) => new Date(k + '-01T00:00').toLocaleDateString('e
 
 /** Everyone who's behind on their share, across all shared bills. */
 function OwedToYou({ data, onOpen }: { data: MoneyData; onOpen: (b: Bill) => void }) {
-  const rows = data.bills.flatMap((b) => (b.share?.length ? shareStatus(b, data.txs).people.filter((p) => p.owe > 0).map((p) => ({ b, p })) : [])).sort((x, y) => y.p.owe - x.p.owe)
+  const rows = sharedBills(data).flatMap((b) => shareStatus(b, data.txs).people.filter((p) => p.owe > 0).map((p) => ({ b, p }))).sort((x, y) => y.p.owe - x.p.owe)
   if (!rows.length) return null
   const total = rows.reduce((s, r) => s + r.p.owe, 0)
   return (
-    <Section title="Friends owe you" action={<span className="text-[17px] font-semibold text-[#ff9500] tabular-nums">{peso(total)}</span>} footer="Tap one to log a payment under its bill.">
+    <Section title="Owed to you" action={<span className="text-[17px] font-semibold text-[#ff9500] tabular-nums">{peso(total)}</span>} footer="Tap one to log a payment under its bill or loan.">
       <div className="divide-y divide-black/[.06]">
         {rows.map(({ b, p }) => (
           <button key={b.id + p.name} onClick={() => onOpen(b)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
@@ -2446,6 +2439,31 @@ function OngoingMonthsEditor({ values, onChange, initialUntil, onUntil }: { valu
         <span className="text-[var(--label-2)]">{list.length} month{list.length === 1 ? '' : 's'}</span>
         <span className="font-semibold">Total {peso(total)}</span>
       </div>
+    </div>
+  )
+}
+
+type ShareDraft = { name: string; amount: string; paidUntil?: string; since?: number }
+/** People who pay part of a bill or loan: name, their monthly part, and whether they've paid. */
+function SharePeopleEditor({ share, setShare, total }: { share: ShareDraft[]; setShare: (s: ShareDraft[]) => void; total: number }) {
+  return (
+    <div className="space-y-2">
+      {share.map((p, i) => (
+        <div key={i} className="space-y-1.5">
+          <div className="grid grid-cols-[minmax(0,1fr)_120px_40px] gap-2">
+            <input value={p.name} onChange={(e) => setShare(share.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder="Name" className={`${inputCls} min-w-0`} />
+            <input inputMode="decimal" value={p.amount} onChange={(e) => setShare(share.map((x, j) => (j === i ? { ...x, amount: decimalText(e.target.value) } : x)))} placeholder="₱ they pay" className={`${inputCls} min-w-0`} />
+            <button type="button" aria-label="Remove person" onClick={() => setShare(share.filter((_, j) => j !== i))} className="grid place-items-center text-[#ff3b30]">
+              <Trash2 className="size-4" />
+            </button>
+          </div>
+          <SharePaidPick amount={parseFloat(p.amount) || 0} value={p.paidUntil} onChange={(v) => setShare(share.map((x, j) => (j === i ? { ...x, paidUntil: v, since: Date.now() } : x)))} />
+        </div>
+      ))}
+      <button type="button" onClick={() => setShare([...share, { name: '', amount: '' }])} className="text-[15px] font-semibold text-[#007aff]">
+        + Add person
+      </button>
+      {share.length > 0 && total > 0 && <p className="text-[13px] text-[var(--label-2)]">Your part: {peso(Math.max(0, total - share.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0)))} a month</p>}
     </div>
   )
 }
