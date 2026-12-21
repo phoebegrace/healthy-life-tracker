@@ -79,7 +79,13 @@ export function ChatSheet({ open, onClose, context, signedIn }: { open: boolean;
           <AnimatePresence initial={false}>
             {msgs.map((m, i) => (
               <motion.div key={i} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <p className={`max-w-[85%] rounded-[18px] px-3.5 py-2 text-[16px] leading-snug whitespace-pre-wrap ${m.role === 'user' ? 'rounded-br-[6px] bg-[#007aff] text-white' : 'rounded-bl-[6px] bg-black/[.06]'}`}>{m.content}</p>
+                {m.role === 'user' ? (
+                  <p className="max-w-[85%] rounded-[18px] rounded-br-[6px] bg-[#007aff] px-3.5 py-2 text-[16px] leading-snug whitespace-pre-wrap text-white">{m.content}</p>
+                ) : (
+                  <div className="max-w-[88%] rounded-[18px] rounded-bl-[6px] bg-black/[.06] px-3.5 py-2.5 text-[16px] leading-snug">
+                    <Reply text={m.content} />
+                  </div>
+                )}
               </motion.div>
             ))}
           </AnimatePresence>
@@ -125,4 +131,45 @@ export function ChatSheet({ open, onClose, context, signedIn }: { open: boolean;
       </div>
     </BottomSheet>
   )
+}
+
+/** **bold** inside a line. */
+function Inline({ s }: { s: string }) {
+  const parts = s.split(/(\*\*[^*]+\*\*)/g)
+  return <>{parts.map((p, i) => (p.startsWith('**') && p.endsWith('**') ? <strong key={i} className="font-semibold">{p.slice(2, -2)}</strong> : <span key={i}>{p}</span>))}</>
+}
+
+/** The assistant's answer: first line stands out, bold labels become small headings, "• " lines become a tidy list. */
+function Reply({ text }: { text: string }) {
+  const lines = text.replace(/^#+\s*/gm, '').split('\n').map((l) => l.trimEnd())
+  const out: import('react').ReactNode[] = []
+  let list: string[] = []
+  const flush = () => {
+    if (!list.length) return
+    out.push(
+      <ul key={`ul${out.length}`} className="mt-1 space-y-1">
+        {list.map((l, i) => (
+          <li key={i} className="flex gap-2">
+            <span className="mt-[9px] size-1.5 shrink-0 rounded-full bg-[var(--label-2)]" />
+            <span className="min-w-0"><Inline s={l} /></span>
+          </li>
+        ))}
+      </ul>,
+    )
+    list = []
+  }
+  let first = true
+  for (const l of lines) {
+    const t = l.trim()
+    if (!t) { flush(); continue }
+    const bullet = t.match(/^(?:[•\-*]|\d+[.)])\s+(.*)$/)
+    if (bullet) { list.push(bullet[1]); first = false; continue }
+    flush()
+    const label = t.match(/^\*\*([^*]+)\*\*:?$/)
+    if (label) out.push(<p key={`h${out.length}`} className="mt-2.5 text-[13px] font-semibold tracking-wide text-[var(--label-2)] uppercase">{label[1].replace(/:$/, '')}</p>)
+    else out.push(<p key={`p${out.length}`} className={first ? 'font-semibold' : 'mt-1.5'}><Inline s={t} /></p>)
+    first = false
+  }
+  flush()
+  return <>{out}</>
 }
