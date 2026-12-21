@@ -7,12 +7,15 @@ import {
   ACCOUNT_COLORS,
   CATEGORIES,
   KIND_LOOK,
+  MY_ACCOUNTS,
+  mainAccount,
   balanceOf,
   billStatus,
   catOf,
   monthKey,
   monthSummary,
   peso,
+  recos,
   totals,
   type Account,
   type AccountKind,
@@ -34,6 +37,7 @@ export type MoneyActions = {
   saveBill: (b: Omit<Bill, 'id'>, id?: string) => void
   deleteBill: (id: string) => void
   saveBudgets: (b: Record<string, number>) => void
+  addMany: (a: Omit<Account, 'id'>[]) => void
 }
 
 export function MoneyView({ data, actions, onAutomate }: { data: MoneyData; actions: MoneyActions; onAutomate: () => void }) {
@@ -111,6 +115,22 @@ export function MoneyView({ data, actions, onAutomate }: { data: MoneyData; acti
         ))}
       </div>
 
+      <Section title="Tips for you" footer="Based on what you’ve logged. General money tips, not professional financial advice.">
+        <ul className="divide-y divide-black/[.06]">
+          {recos(data).map((r) => (
+            <li key={r.title} className="flex gap-3 px-4 py-3">
+              <span className="grid size-[34px] shrink-0 place-items-center rounded-[9px] text-[18px]" style={{ background: r.tone === 'warn' ? '#ff3b3018' : r.tone === 'good' ? '#34c75922' : '#007aff14' }}>
+                {r.emoji}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] leading-snug font-semibold">{r.title}</span>
+                <span className="mt-0.5 block text-[14px] leading-snug text-[var(--label-2)]">{r.body}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
       <Section
         title="Accounts"
         action={
@@ -131,7 +151,10 @@ export function MoneyView({ data, actions, onAutomate }: { data: MoneyData; acti
                     {KIND_LOOK[a.kind].emoji}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[17px] leading-tight">{a.name}</span>
+                    <span className="block text-[17px] leading-tight">
+                      {a.name}
+                      {a.main && <span className="ml-1.5 rounded-full bg-[#34c759]/15 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-[#248a3d]">MAIN</span>}
+                    </span>
                     <span className="text-[13px] text-[var(--label-2)]">
                       {KIND_LOOK[a.kind].label}
                       {credit && a.limit ? ` · ${peso(Math.max(0, a.limit - b))} available` : ''}
@@ -149,10 +172,13 @@ export function MoneyView({ data, actions, onAutomate }: { data: MoneyData; acti
           </div>
         ) : (
           <div className="p-4">
-            <p className="text-[16px]">Start by adding where your money is: cash, your bank, GCash or Maya, and any credit card.</p>
-            <motion.button whileTap={{ scale: 0.97 }} onClick={() => setAcct({})} className="mt-3 w-full rounded-[12px] py-3 text-[17px] font-semibold text-white" style={{ background: GREEN }}>
-              Add your first account
+            <p className="text-[16px]">Add your accounts in one tap: MariBank (main), GCash, GoTyme, PNB, Maya, ShopeePay and Wise. Then tap each one to enter its balance.</p>
+            <motion.button whileTap={{ scale: 0.97 }} onClick={() => actions.addMany(MY_ACCOUNTS)} className="mt-3 w-full rounded-[12px] py-3 text-[17px] font-semibold text-white" style={{ background: GREEN }}>
+              Add my 7 accounts
             </motion.button>
+            <button onClick={() => setAcct({})} className="mt-2 w-full py-1.5 text-[15px] text-[#007aff]">
+              Or add one at a time
+            </button>
           </div>
         )}
       </Section>
@@ -324,8 +350,7 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
     const k = init.kind
     setKind(k)
     setAmount(init.bill ? String(init.bill.amount) : '')
-    const normal = data.accounts.filter((a) => a.kind !== 'credit')
-    setAccount(init.bill?.account ?? (normal[0] ?? data.accounts[0])?.id ?? '')
+    setAccount(init.bill?.account ?? mainAccount(data.accounts)?.id ?? '')
     setTo(k === 'payment' ? data.accounts.find((a) => a.kind === 'credit')?.id ?? '' : '')
     setCategory(init.bill?.category ?? (k === 'income' ? 'salary' : 'food'))
     setNote(init.bill?.name ?? '')
@@ -397,6 +422,7 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
   const [opening, setOpening] = useState('')
   const [limit, setLimit] = useState('')
   const [color, setColor] = useState(ACCOUNT_COLORS[0])
+  const [main, setMain] = useState(false)
   useEffect(() => {
     if (!open) return
     setName(a?.name ?? '')
@@ -404,8 +430,9 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
     setOpening(a ? String(a.opening) : '')
     setLimit(a?.limit ? String(a.limit) : '')
     setColor(a?.color ?? ACCOUNT_COLORS[Math.floor(Math.random() * ACCOUNT_COLORS.length)])
+    setMain(!!a?.main)
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-  const presets = ['Cash', 'GCash', 'Maya', 'BDO', 'BPI', 'Metrobank', 'Credit card']
+  const presets = MY_ACCOUNTS
   return (
     <BottomSheet open={open} onOpenChange={(o) => !o && onClose()} snapPoints={[0.9]} className="ios-sheet lg:max-w-[520px]" title={a ? 'Edit account' : 'Add account'} description="Only names and amounts. Never enter card or account numbers.">
       <div className="space-y-5 pb-10">
@@ -413,14 +440,16 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
           <div className="flex flex-wrap gap-2">
             {presets.map((p) => (
               <button
-                key={p}
+                key={p.name}
                 onClick={() => {
-                  setName(p)
-                  setKind(p === 'Cash' ? 'cash' : p === 'GCash' || p === 'Maya' ? 'ewallet' : p === 'Credit card' ? 'credit' : 'bank')
+                  setName(p.name)
+                  setKind(p.kind)
+                  setColor(p.color)
+                  setMain(!!p.main)
                 }}
                 className="rounded-full bg-black/[.05] px-3.5 py-2 text-[15px]"
               >
-                {p}
+                {p.name}
               </button>
             ))}
           </div>
@@ -444,10 +473,19 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
             <button key={c} aria-label={`Color ${c}`} onClick={() => setColor(c)} className="size-8 rounded-full" style={{ background: c, outline: color === c ? `3px solid ${c}55` : undefined, outlineOffset: 2 }} />
           ))}
         </div>
+        {kind !== 'credit' && (
+          <label className="flex items-center justify-between rounded-[12px] bg-black/[.04] px-3.5 py-3">
+            <span>
+              <span className="block text-[16px]">Main account</span>
+              <span className="text-[13px] text-[var(--label-2)]">Picked first for expenses and automatic logging</span>
+            </span>
+            <input type="checkbox" checked={main} onChange={(e) => setMain(e.target.checked)} className="size-6 accent-[#34c759]" />
+          </label>
+        )}
         <motion.button
           whileTap={{ scale: 0.97 }}
           disabled={!name.trim()}
-          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' ? parseFloat(limit) || undefined : undefined, color })}
+          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' ? parseFloat(limit) || undefined : undefined, color, main: kind !== 'credit' && main })}
           className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40"
           style={{ background: GREEN }}
         >

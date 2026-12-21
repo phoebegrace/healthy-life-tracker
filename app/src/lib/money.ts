@@ -8,7 +8,7 @@ export const MONEY_BUDGET = 'money-budget'
 export const isMoney = (e: Entry) => e.foodId === MONEY_ACCOUNT || e.foodId === MONEY_TX || e.foodId === MONEY_BILL || e.foodId === MONEY_BUDGET
 
 export type AccountKind = 'cash' | 'bank' | 'ewallet' | 'credit'
-export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number }
+export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean }
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
 export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string }
 export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number }
@@ -19,6 +19,20 @@ export const KIND_LOOK: Record<AccountKind, { label: string; emoji: string }> = 
   ewallet: { label: 'E-wallet', emoji: '📱' },
   credit: { label: 'Credit card', emoji: '💳' },
 }
+
+/** Phoebe's accounts. MariBank is the main one. */
+export const MY_ACCOUNTS: Omit<Account, 'id'>[] = [
+  { name: 'MariBank', kind: 'bank', color: '#ff6a00', opening: 0, main: true },
+  { name: 'GCash', kind: 'ewallet', color: '#007aff', opening: 0 },
+  { name: 'GoTyme', kind: 'bank', color: '#00b2a9', opening: 0 },
+  { name: 'PNB', kind: 'bank', color: '#1f3f8f', opening: 0 },
+  { name: 'Maya', kind: 'ewallet', color: '#34c759', opening: 0 },
+  { name: 'ShopeePay', kind: 'ewallet', color: '#ee4d2d', opening: 0 },
+  { name: 'Wise', kind: 'bank', color: '#9fe870', opening: 0 },
+]
+
+/** The account to use when none is named: the main one, else the first non-credit one. */
+export const mainAccount = (accounts: Account[]) => accounts.find((a) => a.main) ?? accounts.find((a) => a.kind !== 'credit') ?? accounts[0]
 
 export const ACCOUNT_COLORS = ['#007aff', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#5ac8fa', '#ffcc00', '#8e8e93']
 
@@ -54,6 +68,11 @@ const parse = <T,>(e: Entry): T | null => {
   }
 }
 
+const MY_ORDER = (n: string) => {
+  const i = ['maribank', 'gcash', 'gotyme', 'pnb', 'maya', 'shopeepay', 'wise'].indexOf(n.toLowerCase())
+  return i < 0 ? 99 : i
+}
+
 export type MoneyData = { accounts: Account[]; txs: Tx[]; bills: Bill[]; budgets: Record<string, number> }
 
 export function moneyOf(entries: Entry[]): MoneyData {
@@ -77,7 +96,7 @@ export function moneyOf(entries: Entry[]): MoneyData {
       budgetAt = e.updatedAt ?? e.createdAt
     }
   }
-  accounts.sort((a, b) => a.name.localeCompare(b.name))
+  accounts.sort((a, b) => Number(!!b.main) - Number(!!a.main) || MY_ORDER(a.name) - MY_ORDER(b.name) || a.name.localeCompare(b.name))
   txs.sort((a, b) => b.at - a.at)
   bills.sort((a, b) => a.dueDay - b.dueDay)
   return { accounts, txs, bills, budgets }
@@ -165,7 +184,7 @@ export function guessCategory(note: string): string {
     [/sm |savemore|puregold|robinsons super|7-?eleven|ministop|grocery|market/, 'groceries'],
     [/grab|angkas|joyride|jeep|lrt|mrt|taxi|gas|petron|shell|caltex|toll|autosweep|easytrip/, 'transport'],
     [/meralco|maynilad|manila water|pldt|globe|smart|converge|dito|load|electric|water bill|internet/, 'bills'],
-    [/shopee|lazada|zalora|uniqlo|h&m|shein/, 'shopping'],
+    [/shopee|lazada|zalora|uniqlo|h&m|shein|tiktok shop/, 'shopping'],
     [/watsons|belo|ordinary|skincare|salon|lash/, 'beauty'],
     [/mercury|drug|pharmacy|clinic|hospital|doctor/, 'health'],
     [/netflix|spotify|youtube|apple\.com|icloud|weverse|disney|claude|chatgpt/, 'subscriptions'],
@@ -173,4 +192,107 @@ export function guessCategory(note: string): string {
   ]
   for (const [re, cat] of rules) if (re.test(s)) return cat
   return 'other'
+}
+
+/* ───────── tips ───────── */
+
+export type Reco = { emoji: string; title: string; body: string; tone: 'warn' | 'good' | 'tip' }
+
+/** Plain budgeting tips worked out from the numbers. General guidance, not financial advice. */
+export function recos(d: MoneyData, now = new Date()): Reco[] {
+  const out: Reco[] = []
+  const t = totals(d)
+  const month = monthKey(now)
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 15)
+  const cur = monthSummary(d.txs, month)
+  const last = monthSummary(d.txs, monthKey(prev))
+  const day = now.getDate()
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  const firstTx = d.txs.length ? d.txs[d.txs.length - 1].at : now.getTime()
+  const daysTracked = Math.max(1, Math.round((now.getTime() - firstTx) / 86_400_000) + 1)
+  // Only estimate a month once there's a real month (or 2+ weeks) of data, so one big buy doesn't skew it.
+  const monthly = last.spent > 0 && daysTracked >= 28 ? last.spent : daysTracked >= 14 && cur.spent > 0 ? (cur.spent / Math.min(day, daysTracked)) * 30 : 0
+
+  if (!d.accounts.length) return [{ emoji: '👋', title: 'Start with your accounts', body: 'Add where your money is (cash, bank, GCash, cards) so tips can be based on your real numbers.', tone: 'tip' }]
+
+  // Credit cards
+  for (const a of d.accounts.filter((x) => x.kind === 'credit')) {
+    const owed = balanceOf(a, d.txs)
+    if (owed <= 0) continue
+    const util = a.limit ? owed / a.limit : 0
+    if (a.limit && util > 0.3)
+      out.push({ emoji: '💳', title: `${a.name} is ${Math.round(util * 100)}% used`, body: `Try to keep cards under 30% of the limit (${peso(a.limit * 0.3)} here). It keeps interest small and looks better on your credit record.`, tone: 'warn' })
+    else out.push({ emoji: '💳', title: `Pay ${a.name} in full`, body: `You owe ${peso(owed)}. Paying the full statement balance (not just the minimum) by the due date avoids interest, which is charged monthly and adds up fast.`, tone: 'tip' })
+  }
+
+  // Bills soon and whether there's money for them
+  const due = billStatus(d.bills, d.txs, now).filter((b) => b.soon || b.overdue)
+  if (due.length) {
+    const amt = due.reduce((s, b) => s + b.bill.amount, 0)
+    out.push({ emoji: '🧾', title: due.some((b) => b.overdue) ? 'Overdue bill' : 'Bills due soon', body: `${due.map((b) => b.bill.name).join(', ')}: ${peso(amt)} total.${t.have < amt ? ' Your balance is lower than this, so plan for it now.' : ' Pay early so late fees never happen.'}`, tone: 'warn' })
+  }
+
+  // Budgets
+  for (const [c, cap] of Object.entries(d.budgets)) {
+    const spent = cur.byCat[c] ?? 0
+    if (spent > cap) out.push({ emoji: '🚨', title: `Over your ${catOf(c).label} budget`, body: `${peso(spent)} of ${peso(cap)}. Pause this category for the rest of the month if you can, or move the extra from another budget.`, tone: 'warn' })
+    else if (spent > cap * 0.8 && day < daysInMonth - 3) out.push({ emoji: '⚠️', title: `${catOf(c).label} budget almost used`, body: `${peso(cap - spent)} left for ${daysInMonth - day} more days, about ${peso((cap - spent) / (daysInMonth - day))} a day.`, tone: 'warn' })
+  }
+
+  // Spending pace vs last month
+  if (cur.spent > 0 && last.spent > 0 && day >= 7) {
+    const pace = (cur.spent / day) * daysInMonth
+    if (pace > last.spent * 1.15) out.push({ emoji: '📈', title: 'Spending faster than last month', body: `At this pace you'll spend about ${peso(Math.round(pace))} this month, vs ${peso(last.spent)} last month.`, tone: 'warn' })
+    else if (pace < last.spent * 0.9) out.push({ emoji: '🎉', title: 'Spending less than last month', body: `On track for about ${peso(Math.round(pace))}, down from ${peso(last.spent)}. Move the difference to savings so it doesn't disappear.`, tone: 'good' })
+  }
+
+  // Biggest category
+  const top = Object.entries(cur.byCat).sort((a, b) => b[1] - a[1])[0]
+  const expenseCount = d.txs.filter((x) => x.kind === 'expense' && monthKey(x.at) === month).length
+  if (top && cur.spent >= 1000 && expenseCount >= 6 && top[1] / cur.spent > 0.4) {
+    const ideas: Record<string, string> = {
+      food: 'Bringing baon or cooking 2 days a week usually cuts this a lot.',
+      shopping: 'Try a 48-hour rule: wait two days before buying anything that isn’t a need.',
+      transport: 'Grouping errands into one trip, or commuting on some days, can help.',
+      fun: 'Set a fixed monthly amount for K-pop and fun, and stop when it’s used.',
+      beauty: 'Finish products before buying new ones. Your shelf already covers your routine.',
+    }
+    out.push({ emoji: catOf(top[0]).emoji, title: `${catOf(top[0]).label} is ${Math.round((top[1] / cur.spent) * 100)}% of your spending`, body: ideas[top[0]] ?? 'Look at the last few entries here to see what you could skip or swap.', tone: 'tip' })
+  }
+
+  // Subscriptions
+  const subs = d.txs.filter((x) => x.kind === 'expense' && x.category === 'subscriptions' && now.getTime() - x.at < 35 * 86_400_000)
+  const subBills = d.bills.filter((b) => b.category === 'subscriptions')
+  const subTotal = subs.reduce((s, x) => s + x.amount, 0) || subBills.reduce((s, b) => s + b.amount, 0)
+  if (subTotal >= 300) out.push({ emoji: '🔁', title: `${peso(subTotal)} a month on subscriptions`, body: `That's ${peso(subTotal * 12)} a year. Cancel any you haven't used in the last 2 weeks, or share a family plan.`, tone: 'tip' })
+
+  // Savings rate
+  if (cur.earned > 0) {
+    const rate = (cur.earned - cur.spent) / cur.earned
+    if (rate < 0.2) out.push({ emoji: '🐷', title: `Saving ${Math.max(0, Math.round(rate * 100))}% of your income`, body: `A common guide is 50/30/20: about half for needs, 30% for wants, 20% for savings. 20% of this month's income is ${peso(cur.earned * 0.2)}. Moving it out right when you get paid makes it easier.`, tone: 'tip' })
+    else out.push({ emoji: '🌟', title: `Saving ${Math.round(rate * 100)}% of your income`, body: 'That beats the usual 20% guide. Keep it up.', tone: 'good' })
+  }
+
+  // Emergency fund
+  if (monthly > 0) {
+    const target = monthly * 3
+    if (t.have < target) out.push({ emoji: '🛟', title: 'Build an emergency fund', body: `Aim for 3–6 months of expenses, about ${peso(Math.round(target))} to start. You have ${peso(Math.max(0, t.have))} (${Math.round((Math.max(0, t.have) / target) * 100)}%). Keep it in a separate account you don't spend from.`, tone: 'tip' })
+    else out.push({ emoji: '🛟', title: 'Emergency fund looks healthy', body: `You have about ${(t.have / monthly).toFixed(1)} months of expenses. Nice cushion.`, tone: 'good' })
+  }
+
+  if (!monthly && daysTracked < 14) out.push({ emoji: '🛟', title: 'Emergency fund', body: 'A good first goal is 3–6 months of expenses saved in an account you don’t spend from. After 2 weeks of logging, this tip shows your exact target.', tone: 'tip' })
+
+  // Low balances
+  for (const a of d.accounts.filter((x) => x.kind !== 'credit')) {
+    const b = balanceOf(a, d.txs)
+    if (b < 0) out.push({ emoji: '❗', title: `${a.name} is below zero`, body: 'An entry may be missing (like income or a transfer in), or the starting balance needs updating. Tap the account to fix it.', tone: 'warn' })
+  }
+
+  if (!Object.keys(d.budgets).length && (last.spent > 0 || expenseCount >= 5))
+    out.push({ emoji: '🎯', title: 'Set monthly budgets', body: 'Tap “Budgets” and give your top categories a limit. A good start is a little under what you spent last month.', tone: 'tip' })
+
+  if (daysTracked < 14) out.push({ emoji: '📒', title: 'Keep logging for 2 weeks', body: 'Tips get more accurate the more you log. Even small things like ₱20 snacks add up.', tone: 'tip' })
+
+  const order = { warn: 0, tip: 1, good: 2 }
+  return out.sort((a, b) => order[a.tone] - order[b.tone]).slice(0, 6)
 }

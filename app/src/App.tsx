@@ -28,7 +28,7 @@ import { FITNESS_PROFILE, SKIN_PROFILE, SKIN_SCAN, JOURNAL_NOTE, STEPS, dateOf, 
 import type { FitnessProfile } from '@/lib/workouts'
 import { MoneyAutomateSheet, MoneyView, type MoneyActions } from '@/components/app/money-view'
 import { AchievementsCard, UnlockPopup } from '@/components/app/achievements'
-import { MONEY_BUDGET, accountEntry, billEntry, findAccount, guessCategory, moneyOf, txEntry } from '@/lib/money'
+import { MONEY_BUDGET, accountEntry, billEntry, findAccount, guessCategory, mainAccount, moneyOf, txEntry } from '@/lib/money'
 import { ACHIEVEMENTS, ACHIEVEMENTS_SEEN, unlocked, type Achievement, type Ctx } from '@/lib/achievements'
 
 type View = 'today' | 'journal' | 'habits' | 'skin' | 'money' | 'insights'
@@ -182,6 +182,8 @@ export default function App() {
     },
     deleteTx: (id) => remove(id),
     saveAccount: (a, id) => {
+      // Only one main account at a time.
+      if (a.main) for (const o of money.accounts) if (o.main && o.id !== id) update(o.id, { note: JSON.stringify({ ...o, main: false }) })
       const e = accountEntry(a, id)
       if (id) update(id, { note: e.note, name: e.name })
       else void add(e, null)
@@ -193,6 +195,11 @@ export default function App() {
       else void add(e, null)
     },
     deleteBill: (id) => remove(id),
+    addMany: (list) => {
+      const have = new Set(money.accounts.map((a) => a.name.toLowerCase()))
+      list.filter((a) => !have.has(a.name.toLowerCase())).forEach((a, i) => void add(accountEntry(a, `acct-${Date.now().toString(36)}-${i}`), null))
+      toast.success('Accounts added', { description: 'Tap each one to enter its balance.' })
+    },
     saveBudgets: (b) => saveMeta('money-budgets', '0000-01-01', MONEY_BUDGET, { note: JSON.stringify(b), name: 'Budgets' }),
   }
   // Spending sent in by a Shortcut: ?spend=250&from=GCash&note=Jollibee  or  ?income=500&to=BDO
@@ -208,7 +215,7 @@ export default function App() {
     const amount = Math.round(parseFloat((spend ?? income ?? '').replace(/[^0-9.]/g, '')) * 100) / 100
     if (!(amount > 0)) return
     const note = (q.get('note') ?? '').slice(0, 120)
-    const acct = findAccount(money.accounts, q.get(spend != null ? 'from' : 'to')) ?? money.accounts.find((a) => a.kind !== 'credit') ?? money.accounts[0]
+    const acct = findAccount(money.accounts, q.get(spend != null ? 'from' : 'to')) ?? mainAccount(money.accounts)
     if (!acct) {
       toast.error('Add an account in Money first', { description: 'Then automatic logging can work.' })
       setView('money')
