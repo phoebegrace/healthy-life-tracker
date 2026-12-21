@@ -19,7 +19,7 @@ import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { Toaster, toast } from '@/components/motion/animated-toast-stack'
 import { foodById } from '@/lib/foods'
 import { MEALS, MEAL_TIME, groupByMeal, mealOf, type MealId } from '@/lib/meals'
-import { readSkin, aiErrorMessage, canRead, readFood, type FoodReading } from '@/lib/ai'
+import { analyzeMoney, readSkin, aiErrorMessage, canRead, readFood, type FoodReading } from '@/lib/ai'
 import { useReminders } from '@/lib/reminders'
 import { makeSticker, preloadCutout } from '@/lib/cutout'
 import { flySticker, revealOnScroll } from '@/lib/motion'
@@ -28,7 +28,7 @@ import { FITNESS_PROFILE, SKIN_PROFILE, SKIN_SCAN, JOURNAL_NOTE, STEPS, dateOf, 
 import type { FitnessProfile } from '@/lib/workouts'
 import { MoneyAutomateSheet, MoneyView, type MoneyActions } from '@/components/app/money-view'
 import { AchievementsCard, UnlockPopup } from '@/components/app/achievements'
-import { MONEY_BUDGET, accountEntry, billEntry, findAccount, guessCategory, mainAccount, moneyOf, txEntry } from '@/lib/money'
+import { MONEY_ANALYSIS, moneySummary, type MoneyAnalysis, MONEY_BUDGET, accountEntry, billEntry, findAccount, guessCategory, mainAccount, moneyOf, txEntry } from '@/lib/money'
 import { ACHIEVEMENTS, ACHIEVEMENTS_SEEN, unlocked, type Achievement, type Ctx } from '@/lib/achievements'
 
 type View = 'today' | 'journal' | 'habits' | 'skin' | 'money' | 'insights'
@@ -175,6 +175,27 @@ export default function App() {
   /* ───────── money ───────── */
   const money = useMemo(() => moneyOf(allEntries), [allEntries])
   const [automateOpen, setAutomateOpen] = useState(false)
+  const [analyzing, setAnalyzing] = useState(false)
+  const analysisEntry = allEntries.find((e) => e.id === MONEY_ANALYSIS)
+  const moneyAnalysis = useMemo<MoneyAnalysis | null>(() => {
+    try {
+      return analysisEntry ? JSON.parse(analysisEntry.note) : null
+    } catch {
+      return null
+    }
+  }, [analysisEntry])
+  const runAnalysis = async () => {
+    setAnalyzing(true)
+    try {
+      const r = await analyzeMoney(moneySummary(money))
+      saveMeta(MONEY_ANALYSIS, '0000-01-01', MONEY_ANALYSIS, { note: JSON.stringify({ ...r, at: Date.now() }), name: 'Money check' })
+      toast.success('Money check ready')
+    } catch (err) {
+      toast.error(aiErrorMessage(err))
+    } finally {
+      setAnalyzing(false)
+    }
+  }
   const moneyActions: MoneyActions = {
     addTx: (tx) => {
       void add(txEntry(tx), null)
@@ -481,7 +502,7 @@ export default function App() {
               <JournalView entries={entries} photos={photos} todayKey={todayKey} onOpen={setDetail} notes={notes} steps={steps} sleep={sleepByDay} water={water} checks={checks} onSaveNote={saveNote} />
             )}
             {view === 'habits' && <HabitsView checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} sleep={sleep} onAddSleep={addSleep} onRemoveSleep={remove} onLogSleep={() => setLogSleepOpen(true)} syncedAt={stepsSyncedAt} achievements={<AchievementsCard ctx={achCtx} />} />}
-            {view === 'money' && <MoneyView data={money} actions={moneyActions} onAutomate={() => setAutomateOpen(true)} />}
+            {view === 'money' && <MoneyView data={money} actions={moneyActions} onAutomate={() => setAutomateOpen(true)} analysis={moneyAnalysis} analyzing={analyzing} onAnalyze={runAnalysis} signedIn={!!session} />}
             {view === 'skin' && <SkinView checks={checks} todayKey={todayKey} profile={skinProfile} onSurvey={() => setSkinSurveyOpen(true)} scan={skinScan} scanning={scanning} onScan={scanFace} signedIn={!!session} />}
             {view === 'insights' && (
               <InsightsView

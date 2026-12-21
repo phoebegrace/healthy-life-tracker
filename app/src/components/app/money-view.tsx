@@ -14,6 +14,9 @@ import {
   catOf,
   monthKey,
   monthSummary,
+  incomeStatus,
+  expectedMonthlyIncome,
+  isOwed,
   peso,
   recos,
   totals,
@@ -21,6 +24,7 @@ import {
   type AccountKind,
   type Bill,
   type MoneyData,
+  type MoneyAnalysis,
   type Tx,
   type TxKind,
 } from '@/lib/money'
@@ -40,15 +44,17 @@ export type MoneyActions = {
   addMany: (a: Omit<Account, 'id'>[]) => void
 }
 
-export function MoneyView({ data, actions, onAutomate }: { data: MoneyData; actions: MoneyActions; onAutomate: () => void }) {
-  const [txOpen, setTxOpen] = useState<null | { kind: TxKind; bill?: Bill }>(null)
+export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAnalyze, signedIn }: { data: MoneyData; actions: MoneyActions; onAutomate: () => void; analysis: MoneyAnalysis | null; analyzing: boolean; onAnalyze: () => void; signedIn: boolean }) {
+  const [txOpen, setTxOpen] = useState<null | { kind: TxKind; bill?: Bill; billKey?: string; amount?: number; account?: string; to?: string; note?: string; category?: string }>(null)
   const [acct, setAcct] = useState<null | { a?: Account }>(null)
   const [bill, setBill] = useState<null | { b?: Bill }>(null)
   const [budgetOpen, setBudgetOpen] = useState(false)
   const t = totals(data)
   const month = monthKey(new Date())
   const sum = monthSummary(data.txs, month)
-  const bills = billStatus(data.bills, data.txs)
+  const bills = billStatus(data.bills, data.txs, new Date(), data.accounts)
+  const paydays = incomeStatus(data.bills, data.txs)
+  const [incomeSheet, setIncomeSheet] = useState<null | { b?: Bill }>(null)
   const monthName = new Date().toLocaleDateString('en-US', { month: 'long' })
   const budgetCats = Object.entries(data.budgets).filter(([, v]) => v > 0)
   const recent = data.txs.slice(0, 25)
@@ -73,7 +79,7 @@ export function MoneyView({ data, actions, onAutomate }: { data: MoneyData; acti
         <p className="text-[36px] leading-tight font-bold tabular-nums">{peso(t.have)}</p>
         <div className="mt-3 flex gap-4 text-[14px]">
           <span>
-            <span className="opacity-75">Credit owed</span>
+            <span className="opacity-75">Owed</span>
             <br />
             <span className="text-[17px] font-semibold tabular-nums">{peso(t.owe)}</span>
           </span>
@@ -115,6 +121,10 @@ export function MoneyView({ data, actions, onAutomate }: { data: MoneyData; acti
         ))}
       </div>
 
+      <Section title="Claude’s money check" footer="Claude reads names and amounts only, never account numbers. General budgeting guidance, not professional financial advice.">
+        <AiCheck analysis={analysis} analyzing={analyzing} onAnalyze={onAnalyze} signedIn={signedIn} canRun={data.accounts.length > 0} onApply={(b) => actions.saveBudgets(Object.fromEntries(b.filter((x) => x.amount > 0).map((x) => [x.category, Math.round(x.amount)])))} />
+      </Section>
+
       <Section title="Tips for you" footer="Based on what you’ve logged. General money tips, not professional financial advice.">
         <ul className="divide-y divide-black/[.06]">
           {recos(data).map((r) => (
@@ -144,7 +154,7 @@ export function MoneyView({ data, actions, onAutomate }: { data: MoneyData; acti
           <div className="divide-y divide-black/[.06]">
             {data.accounts.map((a) => {
               const b = balanceOf(a, data.txs)
-              const credit = a.kind === 'credit'
+              const credit = isOwed(a.kind)
               return (
                 <button key={a.id} onClick={() => setAcct({ a })} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
                   <span className="grid size-[34px] place-items-center rounded-[9px] text-[18px]" style={{ background: `${a.color}22` }}>
@@ -157,14 +167,16 @@ export function MoneyView({ data, actions, onAutomate }: { data: MoneyData; acti
                     </span>
                     <span className="text-[13px] text-[var(--label-2)]">
                       {KIND_LOOK[a.kind].label}
-                      {credit && a.limit ? ` · ${peso(Math.max(0, a.limit - b))} available` : ''}
+                      {a.kind === 'credit' && a.limit ? ` · ${peso(Math.max(0, a.limit - b))} available` : ''}
+                      {a.kind === 'loan' && a.monthly ? ` · ${peso(a.monthly)}/mo${b > 0 && a.monthly ? ` · ~${Math.ceil(b / a.monthly)} months left` : ''}` : ''}
+                      {a.kind === 'loan' && b <= 0 ? ' · Paid off 🎉' : ''}
                     </span>
                   </span>
                   <span className="text-right">
                     <span className="block text-[17px] font-semibold tabular-nums" style={{ color: credit ? (b > 0 ? '#ff3b30' : 'var(--label)') : b < 0 ? '#ff3b30' : 'var(--label)' }}>
                       {peso(b)}
                     </span>
-                    {credit && <span className="text-[12px] text-[var(--label-2)]">owed</span>}
+                    {credit && <span className="text-[12px] text-[var(--label-2)]">{a.kind === 'loan' ? 'left' : 'owed'}</span>}
                   </span>
                 </button>
               )
@@ -184,19 +196,56 @@ export function MoneyView({ data, actions, onAutomate }: { data: MoneyData; acti
       </Section>
 
       <Section
-        title="Bills this month"
+        title="Income this month"
+        action={
+          <button onClick={() => setIncomeSheet({})} className="text-[17px] text-[#007aff]">
+            Add
+          </button>
+        }
+        footer={paydays.length ? `Expected ${peso(expectedMonthlyIncome(data.bills))} a month. Tap “Received” when it lands.` : 'Your salary, freelance clients and other regular income.'}
+      >
+        {paydays.length ? (
+          <div className="divide-y divide-black/[.06]">
+            {paydays.map((p) => (
+              <div key={p.key} className="flex items-center gap-3 px-4 py-3">
+                <button onClick={() => setIncomeSheet({ b: p.bill })} className="min-w-0 flex-1 text-left">
+                  <span className="block text-[17px] leading-tight">
+                    {catOf(p.bill.category).emoji} {p.bill.name}
+                  </span>
+                  <span className="text-[13px]" style={{ color: p.received ? GREEN : p.daysLeft < 0 ? '#ff9500' : 'var(--label-2)' }}>
+                    {p.received ? 'Received ✓' : p.daysLeft < 0 ? `Expected on the ${ordinal(p.day)}, not marked yet` : p.daysLeft === 0 ? 'Payday today' : `Payday on the ${ordinal(p.day)} · in ${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'}`}
+                  </span>
+                </button>
+                <span className="text-[16px] tabular-nums text-[#248a3d]">{peso(p.bill.amount, true)}</span>
+                {!p.received && (
+                  <motion.button whileTap={{ scale: 0.94 }} onClick={() => (data.accounts.length ? setTxOpen({ kind: 'income', billKey: p.key, amount: p.bill.amount, account: p.bill.account, note: p.bill.name, category: p.bill.category }) : setAcct({}))} className="rounded-full px-3 py-1.5 text-[14px] font-semibold text-white" style={{ background: GREEN }}>
+                    Received
+                  </motion.button>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <button onClick={() => setIncomeSheet({})} className="w-full p-4 text-left text-[16px] text-[#007aff]">
+            + Add income
+          </button>
+        )}
+      </Section>
+
+      <Section
+        title="Bills, subscriptions & loans"
         action={
           <button onClick={() => setBill({})} className="text-[17px] text-[#007aff]">
             Add
           </button>
         }
-        footer={bills.length ? 'Tap “Pay” to record the payment. Overdue bills cost points.' : 'Rent, internet, phone, subscriptions, credit card due dates…'}
+        footer={bills.length ? 'Tap “Pay” to record it. Loans come from your loan accounts. Overdue bills cost points.' : 'Rent, internet, phone, subscriptions. Add loans as an account (type Loan) with a monthly payment.'}
       >
         {bills.length ? (
           <div className="divide-y divide-black/[.06]">
             {bills.map(({ bill: b, paid, daysLeft, overdue, soon, nextMonth }) => (
               <div key={b.id} className="flex items-center gap-3 px-4 py-3">
-                <button onClick={() => setBill({ b })} className="min-w-0 flex-1 text-left">
+                <button onClick={() => (b.loan ? setAcct({ a: data.accounts.find((x) => x.id === b.loan) }) : setBill({ b }))} className="min-w-0 flex-1 text-left">
                   <span className="block text-[17px] leading-tight">
                     {catOf(b.category).emoji} {b.name}
                   </span>
@@ -206,7 +255,7 @@ export function MoneyView({ data, actions, onAutomate }: { data: MoneyData; acti
                 </button>
                 <span className="text-[16px] tabular-nums">{peso(b.amount)}</span>
                 {!paid && !nextMonth && (
-                  <motion.button whileTap={{ scale: 0.94 }} onClick={() => (data.accounts.length ? setTxOpen({ kind: 'expense', bill: b }) : setAcct({}))} className="rounded-full px-3.5 py-1.5 text-[15px] font-semibold text-white" style={{ background: BLUE }}>
+                  <motion.button whileTap={{ scale: 0.94 }} onClick={() => (data.accounts.length ? setTxOpen(b.loan ? { kind: 'payment', bill: b, amount: b.amount, to: b.loan, note: `${b.name} payment` } : { kind: 'expense', bill: b }) : setAcct({}))} className="rounded-full px-3.5 py-1.5 text-[15px] font-semibold text-white" style={{ background: BLUE }}>
                     Pay
                   </motion.button>
                 )}
@@ -304,7 +353,87 @@ export function MoneyView({ data, actions, onAutomate }: { data: MoneyData; acti
       <TxSheet open={!!txOpen} init={txOpen} data={data} onClose={() => setTxOpen(null)} onSave={(t) => { actions.addTx(t); setTxOpen(null) }} />
       <AccountSheet open={!!acct} a={acct?.a} onClose={() => setAcct(null)} onSave={(a) => { actions.saveAccount(a, acct?.a?.id); setAcct(null) }} onDelete={acct?.a ? () => { actions.deleteAccount(acct.a!.id); setAcct(null) } : undefined} />
       <BillSheet open={!!bill} b={bill?.b} onClose={() => setBill(null)} onSave={(b) => { actions.saveBill(b, bill?.b?.id); setBill(null) }} onDelete={bill?.b ? () => { actions.deleteBill(bill.b!.id); setBill(null) } : undefined} />
+      <IncomeSheet open={!!incomeSheet} b={incomeSheet?.b} accounts={data.accounts} onClose={() => setIncomeSheet(null)} onSave={(b) => { actions.saveBill(b, incomeSheet?.b?.id); setIncomeSheet(null) }} onDelete={incomeSheet?.b ? () => { actions.deleteBill(incomeSheet.b!.id); setIncomeSheet(null) } : undefined} />
       <BudgetSheet open={budgetOpen} budgets={data.budgets} onClose={() => setBudgetOpen(false)} onSave={(b) => { actions.saveBudgets(b); setBudgetOpen(false) }} />
+    </div>
+  )
+}
+
+function AiCheck({ analysis: a, analyzing, onAnalyze, signedIn, canRun, onApply }: { analysis: MoneyAnalysis | null; analyzing: boolean; onAnalyze: () => void; signedIn: boolean; canRun: boolean; onApply: (b: MoneyAnalysis['budgets']) => void }) {
+  if (analyzing)
+    return (
+      <div className="flex items-center gap-3 p-4">
+        <span className="size-5 animate-spin rounded-full border-2 border-[#34c759] border-t-transparent" />
+        <span className="text-[16px]">Claude is looking at your money…</span>
+      </div>
+    )
+  const button = (label: string) => (
+    <motion.button whileTap={{ scale: 0.97 }} disabled={!signedIn || !canRun} onClick={onAnalyze} className="mt-3 w-full rounded-[12px] py-3 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
+      {label}
+    </motion.button>
+  )
+  if (!a)
+    return (
+      <div className="p-4">
+        <p className="text-[16px] leading-snug">Once your accounts, income, bills and some spending are in, Claude can check your money health and give you a personal plan with budgets.</p>
+        {button('✨ Analyze my money')}
+        {!signedIn && <p className="mt-2 text-[13px] text-[var(--label-2)]">Sign in (Settings) to use this.</p>}
+      </div>
+    )
+  const color = a.score >= 70 ? GREEN : a.score >= 45 ? '#ff9500' : '#ff3b30'
+  return (
+    <div className="p-4">
+      <div className="flex items-center gap-3.5">
+        <div className="relative size-[60px] shrink-0">
+          <svg viewBox="0 0 60 60" className="size-full -rotate-90">
+            <circle cx="30" cy="30" r="25" fill="none" stroke={color} strokeOpacity={0.18} strokeWidth="7" />
+            <motion.circle cx="30" cy="30" r="25" fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" strokeDasharray={157} initial={{ strokeDashoffset: 157 }} animate={{ strokeDashoffset: 157 * (1 - a.score / 100) }} />
+          </svg>
+          <span className="absolute inset-0 grid place-items-center text-[17px] font-bold">{Math.round(a.score)}</span>
+        </div>
+        <p className="text-[16px] leading-snug font-semibold">{a.headline}</p>
+      </div>
+      {a.wins.length > 0 && (
+        <ul className="mt-3 space-y-1">
+          {a.wins.map((w) => (
+            <li key={w} className="text-[14px] leading-snug">✅ {w}</li>
+          ))}
+        </ul>
+      )}
+      {a.concerns.length > 0 && (
+        <ul className="mt-2 space-y-1">
+          {a.concerns.map((w) => (
+            <li key={w} className="text-[14px] leading-snug">⚠️ {w}</li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-4 mb-1.5 text-[13px] font-semibold tracking-wide text-[var(--label-2)] uppercase">Your plan</p>
+      <ol className="space-y-2.5">
+        {a.actions.map((x, i) => (
+          <li key={x.title} className="flex gap-2.5">
+            <span className="grid size-6 shrink-0 place-items-center rounded-full text-[13px] font-bold text-white" style={{ background: GREEN }}>
+              {i + 1}
+            </span>
+            <span>
+              <span className="block text-[15px] leading-snug font-semibold">{x.title}</span>
+              <span className="block text-[14px] leading-snug text-[var(--label-2)]">{x.detail}</span>
+              {x.impact && <span className="block text-[13px] font-semibold text-[#248a3d]">{x.impact}</span>}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {a.savings_plan && <p className="mt-3 rounded-[12px] bg-[#34c759]/10 px-3 py-2.5 text-[14px] leading-snug">🐷 {a.savings_plan}</p>}
+      {a.budgets.length > 0 && (
+        <div className="mt-3 rounded-[12px] bg-black/[.035] p-3">
+          <p className="text-[14px] font-semibold">Suggested monthly budgets</p>
+          <p className="mt-1 text-[14px] leading-snug text-[var(--label-2)]">{a.budgets.map((b) => `${catOf(b.category).emoji} ${catOf(b.category).label} ${peso(b.amount)}`).join(' · ')}</p>
+          <button onClick={() => onApply(a.budgets)} className="mt-2 text-[15px] font-semibold text-[#007aff]">
+            Use these budgets
+          </button>
+        </div>
+      )}
+      <p className="mt-3 text-[12px] text-[var(--label-2)]">Checked {a.at ? new Date(a.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}</p>
+      {button('Check again')}
     </div>
   )
 }
@@ -337,7 +466,7 @@ const toLocalInput = (t: number) => {
   return d.toISOString().slice(0, 16)
 }
 
-function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: { kind: TxKind; bill?: Bill } | null; data: MoneyData; onClose: () => void; onSave: (t: Omit<Tx, 'id'>) => void }) {
+function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: { kind: TxKind; bill?: Bill; billKey?: string; amount?: number; account?: string; to?: string; note?: string; category?: string } | null; data: MoneyData; onClose: () => void; onSave: (t: Omit<Tx, 'id'>) => void }) {
   const [kind, setKind] = useState<TxKind>('expense')
   const [amount, setAmount] = useState('')
   const [account, setAccount] = useState('')
@@ -349,11 +478,11 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
     if (!open || !init) return
     const k = init.kind
     setKind(k)
-    setAmount(init.bill ? String(init.bill.amount) : '')
-    setAccount(init.bill?.account ?? mainAccount(data.accounts)?.id ?? '')
-    setTo(k === 'payment' ? data.accounts.find((a) => a.kind === 'credit')?.id ?? '' : '')
-    setCategory(init.bill?.category ?? (k === 'income' ? 'salary' : 'food'))
-    setNote(init.bill?.name ?? '')
+    setAmount(init.amount != null ? String(init.amount) : init.bill ? String(init.bill.amount) : '')
+    setAccount(init.account ?? init.bill?.account ?? mainAccount(data.accounts)?.id ?? '')
+    setTo(init.to ?? (k === 'payment' ? data.accounts.find((a) => isOwed(a.kind))?.id ?? '' : ''))
+    setCategory(init.category ?? init.bill?.category ?? (k === 'income' ? 'salary' : 'food'))
+    setNote(init.note ?? init.bill?.name ?? '')
     setWhen(toLocalInput(Date.now()))
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const n = parseFloat(amount.replace(/,/g, ''))
@@ -361,9 +490,9 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
   const cats = CATEGORIES.filter((c) => (kind === 'income' ? c.income : !c.income))
   const opts = data.accounts.map((a) => ({ v: a.id, label: `${KIND_LOOK[a.kind].emoji} ${a.name}` }))
   return (
-    <BottomSheet open={open} onOpenChange={(o) => !o && onClose()} snapPoints={[0.92]} className="ios-sheet lg:max-w-[520px]" title={init?.bill ? `Pay ${init.bill.name}` : 'Add money entry'}>
+    <BottomSheet open={open} onOpenChange={(o) => !o && onClose()} snapPoints={[0.92]} className="ios-sheet lg:max-w-[520px]" title={init?.bill ? `Pay ${init.bill.name}` : init?.billKey ? `Received: ${init.note}` : 'Add money entry'}>
       <div className="space-y-5 pb-10">
-        {!init?.bill && (
+        {!init?.bill && !init?.billKey && (
           <Chips
             value={kind}
             onChange={setKind}
@@ -385,7 +514,7 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
         </Field>
         {(kind === 'transfer' || kind === 'payment') && (
           <Field label="To">
-            <Chips value={to} onChange={setTo} options={opts.filter((o) => o.v !== account && (kind !== 'payment' || data.accounts.find((a) => a.id === o.v)?.kind === 'credit'))} />
+            <Chips value={to} onChange={setTo} options={opts.filter((o) => o.v !== account && (kind !== 'payment' || isOwed(data.accounts.find((a) => a.id === o.v)?.kind ?? 'cash')))} />
           </Field>
         )}
         {(kind === 'expense' || kind === 'income') && (
@@ -404,7 +533,7 @@ function TxSheet({ open, init, data, onClose, onSave }: { open: boolean; init: {
           disabled={!valid}
           onClick={() => {
             haptic()
-            onSave({ kind, amount: Math.round(n * 100) / 100, account, to: kind === 'transfer' || kind === 'payment' ? to : undefined, category: kind === 'transfer' || kind === 'payment' ? 'other' : category, note: note.trim(), at: new Date(when).getTime() || Date.now(), bill: init?.bill?.id })
+            onSave({ kind, amount: Math.round(n * 100) / 100, account, to: kind === 'transfer' || kind === 'payment' ? to : undefined, category: kind === 'transfer' || kind === 'payment' ? 'other' : category, note: note.trim(), at: new Date(when).getTime() || Date.now(), bill: init?.billKey ?? init?.bill?.id })
           }}
           className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40"
           style={{ background: GREEN }}
@@ -423,6 +552,8 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
   const [limit, setLimit] = useState('')
   const [color, setColor] = useState(ACCOUNT_COLORS[0])
   const [main, setMain] = useState(false)
+  const [monthly, setMonthly] = useState('')
+  const [dueDay, setDueDay] = useState('')
   useEffect(() => {
     if (!open) return
     setName(a?.name ?? '')
@@ -431,6 +562,8 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
     setLimit(a?.limit ? String(a.limit) : '')
     setColor(a?.color ?? ACCOUNT_COLORS[Math.floor(Math.random() * ACCOUNT_COLORS.length)])
     setMain(!!a?.main)
+    setMonthly(a?.monthly ? String(a.monthly) : '')
+    setDueDay(a?.dueDay ? String(a.dueDay) : '')
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const presets = MY_ACCOUNTS
   return (
@@ -460,7 +593,7 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
         <Field label="Type">
           <Chips value={kind} onChange={setKind} options={(Object.keys(KIND_LOOK) as AccountKind[]).map((k) => ({ v: k, label: `${KIND_LOOK[k].emoji} ${KIND_LOOK[k].label}` }))} />
         </Field>
-        <Field label={kind === 'credit' ? 'Amount you owe right now' : 'Balance right now'}>
+        <Field label={kind === 'credit' ? 'Amount you owe right now' : kind === 'loan' ? 'Amount left to pay' : 'Balance right now'}>
           <input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value.replace(/[^0-9.\-]/g, ''))} placeholder="0" className={inputCls} />
         </Field>
         {kind === 'credit' && (
@@ -473,7 +606,17 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
             <button key={c} aria-label={`Color ${c}`} onClick={() => setColor(c)} className="size-8 rounded-full" style={{ background: c, outline: color === c ? `3px solid ${c}55` : undefined, outlineOffset: 2 }} />
           ))}
         </div>
-        {kind !== 'credit' && (
+        {kind === 'loan' && (
+          <div className="flex gap-3">
+            <Field label="Monthly payment">
+              <input inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 2500" className={inputCls} />
+            </Field>
+            <Field label="Due day">
+              <input inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value.replace(/\D/g, ''))} placeholder="e.g. 10" className={inputCls} />
+            </Field>
+          </div>
+        )}
+        {!isOwed(kind) && (
           <label className="flex items-center justify-between rounded-[12px] bg-black/[.04] px-3.5 py-3">
             <span>
               <span className="block text-[16px]">Main account</span>
@@ -485,7 +628,7 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
         <motion.button
           whileTap={{ scale: 0.97 }}
           disabled={!name.trim()}
-          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' ? parseFloat(limit) || undefined : undefined, color, main: kind !== 'credit' && main })}
+          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' ? parseFloat(limit) || undefined : undefined, color, main: !isOwed(kind) && main, monthly: kind === 'loan' ? parseFloat(monthly) || undefined : undefined, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || 1)) : undefined })}
           className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40"
           style={{ background: GREEN }}
         >
@@ -518,8 +661,8 @@ function BillSheet({ open, b, onClose, onSave, onDelete }: { open: boolean; b?: 
     <BottomSheet open={open} onOpenChange={(o) => !o && onClose()} snapPoints={[0.85]} className="ios-sheet lg:max-w-[520px]" title={b ? 'Edit bill' : 'Add monthly bill'}>
       <div className="space-y-5 pb-10">
         <div className="flex flex-wrap gap-2">
-          {['Meralco', 'Water', 'Internet', 'Phone plan', 'Rent', 'Netflix', 'Spotify', 'Credit card due'].map((p) => (
-            <button key={p} onClick={() => { setName(p); setCategory(/netflix|spotify/i.test(p) ? 'subscriptions' : 'bills') }} className="rounded-full bg-black/[.05] px-3.5 py-2 text-[15px]">
+          {['Meralco', 'Water', 'Internet', 'Phone plan', 'Rent', 'Family allowance', 'Netflix', 'Spotify', 'YouTube Premium', 'iCloud', 'Claude', 'Weverse'].map((p) => (
+            <button key={p} onClick={() => { setName(p); setCategory(/netflix|spotify|youtube|icloud|claude|weverse/i.test(p) ? 'subscriptions' : /family/i.test(p) ? 'family' : 'bills') }} className="rounded-full bg-black/[.05] px-3.5 py-2 text-[15px]">
               {p}
             </button>
           ))}
@@ -542,6 +685,52 @@ function BillSheet({ open, b, onClose, onSave, onDelete }: { open: boolean; b?: 
         {onDelete && (
           <button onClick={onDelete} className="w-full py-2 text-[16px] text-[#ff3b30]">
             Delete bill
+          </button>
+        )}
+      </div>
+    </BottomSheet>
+  )
+}
+
+function IncomeSheet({ open, b, accounts, onClose, onSave, onDelete }: { open: boolean; b?: Bill; accounts: Account[]; onClose: () => void; onSave: (b: Omit<Bill, 'id'>) => void; onDelete?: () => void }) {
+  const [name, setName] = useState('')
+  const [amount, setAmount] = useState('')
+  const [days, setDays] = useState('15, 30')
+  const [account, setAccount] = useState('')
+  const [category, setCategory] = useState('salary')
+  useEffect(() => {
+    if (!open) return
+    setName(b?.name ?? '')
+    setAmount(b ? String(b.amount) : '')
+    setDays((b?.days ?? [b?.dueDay ?? 15, ...(b ? [] : [30])]).join(', '))
+    setAccount(b?.account ?? mainAccount(accounts)?.id ?? '')
+    setCategory(b?.category ?? 'salary')
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const dayList = [...new Set(days.split(/[^0-9]+/).map((x) => parseInt(x)).filter((x) => x >= 1 && x <= 31))].sort((x, y) => x - y)
+  return (
+    <BottomSheet open={open} onOpenChange={(o) => !o && onClose()} snapPoints={[0.85]} className="ios-sheet lg:max-w-[520px]" title={b ? 'Edit income' : 'Add regular income'}>
+      <div className="space-y-5 pb-10">
+        <Field label="Name">
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Lunatik salary" className={inputCls} />
+        </Field>
+        <Field label="Amount each payday">
+          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" className={inputCls} />
+        </Field>
+        <Field label="Paydays (day of the month)">
+          <input value={days} onChange={(e) => setDays(e.target.value)} placeholder="e.g. 15, 30" className={inputCls} />
+        </Field>
+        <Field label="Goes into">
+          <Chips value={account} onChange={setAccount} options={accounts.filter((a) => !isOwed(a.kind)).map((a) => ({ v: a.id, label: a.name }))} />
+        </Field>
+        <Field label="Type">
+          <Chips value={category} onChange={setCategory} options={CATEGORIES.filter((c) => c.income).map((c) => ({ v: c.id, label: `${c.emoji} ${c.label}` }))} />
+        </Field>
+        <motion.button whileTap={{ scale: 0.97 }} disabled={!name.trim() || !(parseFloat(amount) > 0) || !dayList.length} onClick={() => onSave({ kind: 'income', name: name.trim(), amount: parseFloat(amount), dueDay: dayList[0], days: dayList, account: account || undefined, category })} className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
+          Save income
+        </motion.button>
+        {onDelete && (
+          <button onClick={onDelete} className="w-full py-2 text-[16px] text-[#ff3b30]">
+            Delete
           </button>
         )}
       </div>

@@ -73,7 +73,7 @@ export const ACHIEVEMENTS: Achievement[] = [
     title: 'Bills sorted',
     desc: 'Paid every bill for the month.',
     progress: (c) => {
-      const s = billStatus(c.money.bills, c.money.txs, dateOf(c.todayKey))
+      const s = billStatus(c.money.bills, c.money.txs, dateOf(c.todayKey), c.money.accounts)
       return s.length ? [s.filter((b) => b.paid).length, s.length] : [0, 1]
     },
   },
@@ -129,7 +129,7 @@ export function pointsSummary(c: Ctx) {
   // Each unlocked achievement is worth a bonus.
   total += unlocked(c).length * 25
   // Overdue bills cost points while they stay unpaid.
-  const overdue = billStatus(c.money.bills, c.money.txs, dateOf(c.todayKey)).filter((b) => b.overdue).length
+  const overdue = billStatus(c.money.bills, c.money.txs, dateOf(c.todayKey), c.money.accounts).filter((b) => b.overdue).length
   total -= overdue * 10
   total = Math.max(0, total)
   const week = daysBack(c.todayKey, 7).filter((k) => k >= c.start).map((k) => dayPoints(c, k))

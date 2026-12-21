@@ -7,17 +7,20 @@ export const MONEY_BILL = 'money-bill'
 export const MONEY_BUDGET = 'money-budget'
 export const isMoney = (e: Entry) => e.foodId === MONEY_ACCOUNT || e.foodId === MONEY_TX || e.foodId === MONEY_BILL || e.foodId === MONEY_BUDGET
 
-export type AccountKind = 'cash' | 'bank' | 'ewallet' | 'credit'
-export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean }
+export type AccountKind = 'cash' | 'bank' | 'ewallet' | 'credit' | 'loan'
+/** Credit cards and loans hold what you owe, not money you have. */
+export const isOwed = (k: AccountKind) => k === 'credit' || k === 'loan'
+export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number }
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
 export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string }
-export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number }
+export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string }
 
 export const KIND_LOOK: Record<AccountKind, { label: string; emoji: string }> = {
   cash: { label: 'Cash', emoji: '💵' },
   bank: { label: 'Bank', emoji: '🏦' },
   ewallet: { label: 'E-wallet', emoji: '📱' },
   credit: { label: 'Credit card', emoji: '💳' },
+  loan: { label: 'Loan', emoji: '🏷️' },
 }
 
 /** Phoebe's accounts. MariBank is the main one. */
@@ -32,7 +35,7 @@ export const MY_ACCOUNTS: Omit<Account, 'id'>[] = [
 ]
 
 /** The account to use when none is named: the main one, else the first non-credit one. */
-export const mainAccount = (accounts: Account[]) => accounts.find((a) => a.main) ?? accounts.find((a) => a.kind !== 'credit') ?? accounts[0]
+export const mainAccount = (accounts: Account[]) => accounts.find((a) => a.main) ?? accounts.find((a) => !isOwed(a.kind)) ?? accounts[0]
 
 export const ACCOUNT_COLORS = ['#007aff', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#5ac8fa', '#ffcc00', '#8e8e93']
 
@@ -47,6 +50,7 @@ export const CATEGORIES: { id: string; label: string; emoji: string; income?: bo
   { id: 'health', label: 'Health', emoji: '💊' },
   { id: 'fun', label: 'Fun & K-pop', emoji: '🎤' },
   { id: 'subscriptions', label: 'Subscriptions', emoji: '🔁' },
+  { id: 'loans', label: 'Loan payments', emoji: '🏷️' },
   { id: 'other', label: 'Other', emoji: '📦' },
   { id: 'salary', label: 'Salary', emoji: '💼', income: true },
   { id: 'freelance', label: 'Freelance', emoji: '🧑‍💻', income: true },
@@ -105,7 +109,7 @@ export function moneyOf(entries: Entry[]): MoneyData {
 /** Balance for normal accounts; for a credit card, the amount owed (positive = you owe). */
 export function balanceOf(a: Account, txs: Tx[]): number {
   let b = a.opening
-  const credit = a.kind === 'credit'
+  const credit = isOwed(a.kind)
   for (const t of txs) {
     if (t.account === a.id) {
       if (t.kind === 'expense') b += credit ? t.amount : -t.amount
@@ -122,7 +126,7 @@ export function totals(d: MoneyData) {
   let owe = 0
   for (const a of d.accounts) {
     const b = balanceOf(a, d.txs)
-    if (a.kind === 'credit') owe += b
+    if (isOwed(a.kind)) owe += b
     else have += b
   }
   return { have, owe, net: have - owe }
@@ -145,9 +149,13 @@ export function monthSummary(txs: Tx[], month: string) {
 }
 
 /** This month's bills with whether they've been paid. */
-export function billStatus(bills: Bill[], txs: Tx[], now = new Date()) {
+export function billStatus(bills: Bill[], txs: Tx[], now = new Date(), accounts: Account[] = []) {
   const month = monthKey(now)
-  return bills.map((b) => {
+  // Loans with a monthly payment show up as bills too.
+  const loanBills: Bill[] = accounts
+    .filter((a) => a.kind === 'loan' && a.monthly && a.dueDay && balanceOf(a, txs) > 0)
+    .map((a) => ({ id: `loanbill-${a.id}`, name: a.name, amount: a.monthly!, dueDay: a.dueDay!, category: 'loans', loan: a.id }))
+  return [...bills.filter((b) => b.kind !== 'income'), ...loanBills].sort((a, b) => a.dueDay - b.dueDay).map((b) => {
     const paid = txs.some((t) => t.bill === b.id && monthKey(t.at) === month)
     const daysLeft = b.dueDay - now.getDate()
     // A bill added after this month's due date starts next month.
@@ -194,6 +202,25 @@ export function guessCategory(note: string): string {
   return 'other'
 }
 
+/* ───────── income schedule ───────── */
+
+/** Expected paydays this month and whether each was received. */
+export function incomeStatus(bills: Bill[], txs: Tx[], now = new Date()) {
+  const month = monthKey(now)
+  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  return bills
+    .filter((b) => b.kind === 'income')
+    .flatMap((b) =>
+      (b.days?.length ? b.days : [b.dueDay]).map((d) => {
+        const day = Math.min(d, last)
+        const key = `${b.id}@${d}`
+        return { bill: b, day, key, received: txs.some((t) => t.bill === key && monthKey(t.at) === month), daysLeft: day - now.getDate() }
+      }),
+    )
+    .sort((a, b) => a.day - b.day)
+}
+export const expectedMonthlyIncome = (bills: Bill[]) => bills.filter((b) => b.kind === 'income').reduce((s, b) => s + b.amount * (b.days?.length || 1), 0)
+
 /* ───────── tips ───────── */
 
 export type Reco = { emoji: string; title: string; body: string; tone: 'warn' | 'good' | 'tip' }
@@ -225,8 +252,17 @@ export function recos(d: MoneyData, now = new Date()): Reco[] {
     else out.push({ emoji: '💳', title: `Pay ${a.name} in full`, body: `You owe ${peso(owed)}. Paying the full statement balance (not just the minimum) by the due date avoids interest, which is charged monthly and adds up fast.`, tone: 'tip' })
   }
 
+  // Loans vs income
+  const loanMonthly = d.accounts.filter((a) => a.kind === 'loan' && balanceOf(a, d.txs) > 0).reduce((s, a) => s + (a.monthly ?? 0), 0)
+  const income = expectedMonthlyIncome(d.bills) || cur.earned
+  if (loanMonthly > 0 && income > 0) {
+    const r = (loanMonthly + d.accounts.filter((a) => a.kind === 'credit').reduce((s, a) => s + Math.max(0, balanceOf(a, d.txs)) * 0.05, 0)) / income
+    if (r > 0.3) out.push({ emoji: '🏷️', title: `Debt payments take ${Math.round(r * 100)}% of your income`, body: 'Above about 30% gets tight. Avoid new loans for now, and when one is paid off, put that same amount into savings instead.', tone: 'warn' })
+    else out.push({ emoji: '🏷️', title: `Loans are ${Math.round((loanMonthly / income) * 100)}% of your income`, body: 'That’s manageable. If you ever have extra, paying the highest-interest loan first saves the most.', tone: 'good' })
+  }
+
   // Bills soon and whether there's money for them
-  const due = billStatus(d.bills, d.txs, now).filter((b) => b.soon || b.overdue)
+  const due = billStatus(d.bills, d.txs, now, d.accounts).filter((b) => b.soon || b.overdue)
   if (due.length) {
     const amt = due.reduce((s, b) => s + b.bill.amount, 0)
     out.push({ emoji: '🧾', title: due.some((b) => b.overdue) ? 'Overdue bill' : 'Bills due soon', body: `${due.map((b) => b.bill.name).join(', ')}: ${peso(amt)} total.${t.have < amt ? ' Your balance is lower than this, so plan for it now.' : ' Pay early so late fees never happen.'}`, tone: 'warn' })
@@ -283,7 +319,7 @@ export function recos(d: MoneyData, now = new Date()): Reco[] {
   if (!monthly && daysTracked < 14) out.push({ emoji: '🛟', title: 'Emergency fund', body: 'A good first goal is 3–6 months of expenses saved in an account you don’t spend from. After 2 weeks of logging, this tip shows your exact target.', tone: 'tip' })
 
   // Low balances
-  for (const a of d.accounts.filter((x) => x.kind !== 'credit')) {
+  for (const a of d.accounts.filter((x) => !isOwed(x.kind))) {
     const b = balanceOf(a, d.txs)
     if (b < 0) out.push({ emoji: '❗', title: `${a.name} is below zero`, body: 'An entry may be missing (like income or a transfer in), or the starting balance needs updating. Tap the account to fix it.', tone: 'warn' })
   }
@@ -295,4 +331,44 @@ export function recos(d: MoneyData, now = new Date()): Reco[] {
 
   const order = { warn: 0, tip: 1, good: 2 }
   return out.sort((a, b) => order[a.tone] - order[b.tone]).slice(0, 6)
+}
+
+/* ───────── AI analysis ───────── */
+
+export const MONEY_ANALYSIS = 'money-analysis'
+export type MoneyAnalysis = {
+  score: number
+  headline: string
+  wins: string[]
+  concerns: string[]
+  actions: { title: string; detail: string; impact: string }[]
+  budgets: { category: string; amount: number }[]
+  savings_plan: string
+  at?: number
+}
+
+/** A plain-text summary of the money data for Claude. Names and amounts only. */
+export function moneySummary(d: MoneyData, now = new Date()): string {
+  const lines: string[] = [`Today: ${now.toDateString()}`]
+  const t = totals(d)
+  lines.push(`Totals: have ₱${t.have}, owe ₱${t.owe}, net ₱${t.net}`)
+  lines.push('\nAccounts:')
+  for (const a of d.accounts) lines.push(`- ${a.name} (${KIND_LOOK[a.kind].label}${a.main ? ', main' : ''}): ${isOwed(a.kind) ? 'owed' : 'balance'} ₱${balanceOf(a, d.txs)}${a.limit ? `, limit ₱${a.limit}` : ''}${a.monthly ? `, pays ₱${a.monthly}/month on day ${a.dueDay}` : ''}`)
+  const inc = d.bills.filter((b) => b.kind === 'income')
+  lines.push('\nRegular income:')
+  for (const b of inc) lines.push(`- ${b.name}: ₱${b.amount} on day ${(b.days ?? [b.dueDay]).join(' & ')} into ${d.accounts.find((a) => a.id === b.account)?.name ?? 'main'}`)
+  if (!inc.length) lines.push('- none set')
+  lines.push('\nBills & subscriptions:')
+  for (const b of d.bills.filter((b) => b.kind !== 'income')) lines.push(`- ${b.name} (${catOf(b.category).label}): ₱${b.amount} due day ${b.dueDay}`)
+  lines.push(`\nBudgets: ${Object.entries(d.budgets).map(([c, v]) => `${catOf(c).label} ₱${v}`).join(', ') || 'none'}`)
+  for (let i = 0; i < 3; i++) {
+    const m = monthKey(new Date(now.getFullYear(), now.getMonth() - i, 15))
+    const s = monthSummary(d.txs, m)
+    if (!s.count) continue
+    lines.push(`\nMonth ${m}${i === 0 ? ` (day ${now.getDate()} so far)` : ''}: spent ₱${s.spent}, income ₱${s.earned}. By category: ${Object.entries(s.byCat).map(([c, v]) => `${catOf(c).label} ₱${v}`).join(', ')}`)
+  }
+  lines.push('\nRecent entries (newest first):')
+  for (const x of d.txs.slice(0, 80)) lines.push(`- ${new Date(x.at).toISOString().slice(0, 10)} ${x.kind} ₱${x.amount} ${x.kind === 'expense' || x.kind === 'income' ? catOf(x.category).label : ''} ${x.note ? `"${x.note.slice(0, 40)}"` : ''}`)
+  lines.push(`\nSpending category ids: ${CATEGORIES.filter((c) => !c.income).map((c) => c.id).join(', ')}`)
+  return lines.join('\n')
 }

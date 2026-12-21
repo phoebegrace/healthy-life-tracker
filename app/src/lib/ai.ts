@@ -153,3 +153,18 @@ export async function readSkin(photo: Blob, context: string): Promise<import('./
   }
   return out as import('./skincare').SkinReading
 }
+
+/** Asks Claude to review the money summary (signed in only). */
+export async function analyzeMoney(summary: string): Promise<import('./money').MoneyAnalysis> {
+  if (!supabase) throw new ReadError('signed-out')
+  const { data: out, error } = await supabase.functions.invoke('analyze-money', { body: { summary } })
+  if (error) {
+    let code = 'claude'
+    const res = (error as { context?: Response }).context
+    if (res && typeof res.json === 'function') code = (await res.json().catch(() => ({})))?.error ?? code
+    else if (error.name === 'FunctionsFetchError') code = 'offline'
+    if (res && res.status === 404) code = 'not-deployed'
+    throw new ReadError(code)
+  }
+  return out as import('./money').MoneyAnalysis
+}
