@@ -1,6 +1,6 @@
 import { ChevronDown, Eye, EyeOff, RefreshCw, Settings } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import type { Area, Highlights } from '@/lib/highlights'
 import type { Nudge } from '@/lib/nudges'
@@ -71,6 +71,12 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
   const busy = updating.length > 0
   const [ni, setNi] = useState(0)
   const nudge = nudges.length ? nudges[ni % nudges.length] : null
+  // The note changes on its own every few seconds.
+  useEffect(() => {
+    if (nudges.length < 2) return
+    const id = setInterval(() => setNi((i) => i + 1), 7000)
+    return () => clearInterval(id)
+  }, [nudges.length])
   return (
     <div className="space-y-6">
       <LargeTitle
@@ -84,13 +90,8 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
       />
 
       {nudge && (
-        <motion.button
-          whileTap={{ scale: 0.98 }}
-          onClick={() => {
-            haptic(5)
-            setNi((i) => i + 1)
-          }}
-          aria-label="Next message"
+        <div
+          aria-live="polite"
           className="mx-4 flex w-[calc(100%-2rem)] items-start gap-3 rounded-[18px] p-3.5 text-left"
           style={{ background: nudge.tone === 'season' ? 'linear-gradient(135deg,#fff1f0,#fff8e6)' : nudge.tone === 'money' ? 'linear-gradient(135deg,#eafaf0,#f3fff6)' : nudge.tone === 'body' ? 'linear-gradient(135deg,#eef4ff,#f4f0ff)' : 'linear-gradient(135deg,#f6f0ff,#fff0f6)' }}
         >
@@ -100,10 +101,16 @@ export function HomeView({ stats, highlights, loading, onRefresh, signedIn, go, 
           <AnimatePresence mode="wait" initial={false}>
             <motion.span key={nudge.text} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="min-w-0 flex-1">
               <span className="block text-[15px] leading-snug">{nudge.text}</span>
-              {nudges.length > 1 && <span className="mt-1 block text-[12px] text-[var(--label-2)]">Tap for another · {(ni % nudges.length) + 1}/{nudges.length}</span>}
+              {nudges.length > 1 && (
+                <span className="mt-2 flex gap-1" aria-hidden>
+                  {nudges.map((_, i) => (
+                    <span key={i} className={`h-1 rounded-full transition-all ${i === ni % nudges.length ? 'w-4 bg-black/40' : 'w-1 bg-black/15'}`} />
+                  ))}
+                </span>
+              )}
             </motion.span>
           </AnimatePresence>
-        </motion.button>
+        </div>
       )}
 
       <div>

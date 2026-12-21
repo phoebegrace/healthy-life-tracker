@@ -26,57 +26,67 @@ export const FolderIcon = ({ name, className = 'size-4' }: { name: string; class
 
 const field = 'w-full rounded-[10px] bg-black/[.05] px-3 py-2.5 text-[16px] outline-none focus:ring-2 focus:ring-[#007aff]/40'
 
-/** Light logos (e.g. white on transparent) get an outline so they don't vanish on white. */
-const lightCache = new Map<string, boolean>()
-function useIsLight(src?: string) {
-  const [light, setLight] = useState<boolean | null>(() => (src ? lightCache.get(src) ?? null : null))
+/** Looks at a logo once: does it have see-through areas, and is it mostly light? */
+type LogoLook = { clear: boolean; light: boolean }
+const lookCache = new Map<string, LogoLook>()
+function useLogoLook(src?: string) {
+  const [look, setLook] = useState<LogoLook | null>(() => (src ? lookCache.get(src) ?? null : null))
   useEffect(() => {
     if (!src) return
-    if (lightCache.has(src)) {
-      setLight(lightCache.get(src)!)
+    if (lookCache.has(src)) {
+      setLook(lookCache.get(src)!)
       return
     }
     const img = new Image()
     img.onload = () => {
       try {
         const c = document.createElement('canvas')
-        c.width = 32
-        c.height = 32
+        c.width = 48
+        c.height = 48
         const g = c.getContext('2d', { willReadFrequently: true })!
-        g.drawImage(img, 0, 0, 32, 32)
-        const d = g.getImageData(0, 0, 32, 32).data
+        g.drawImage(img, 0, 0, 48, 48)
+        const d = g.getImageData(0, 0, 48, 48).data
         let sum = 0
         let weight = 0
-        let clear = 0
+        let clearPx = 0
         for (let i = 0; i < d.length; i += 4) {
           const a = d[i + 3] / 255
-          if (a < 0.1) clear++
+          if (a < 0.1) clearPx++
           sum += (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) * a
           weight += a
         }
-        // Only logos with see-through areas can disappear; solid images are fine on white.
-        const isLight = clear > 64 && weight > 0 && sum / weight > 200
-        lightCache.set(src, isLight)
-        setLight(isLight)
+        const res = { clear: clearPx > 48 * 48 * 0.08, light: weight > 0 && sum / weight > 200 }
+        lookCache.set(src, res)
+        setLook(res)
       } catch {
-        setLight(false)
+        setLook({ clear: false, light: false })
       }
     }
     img.src = src
   }, [src])
-  return light
+  return look
 }
 
+/** A solid outline that traces the logo's own shape, like the food stickers' die-cut edge. */
+const traced = (color: string, w: number) =>
+  [`${w}px 0 0 ${color}`, `-${w}px 0 0 ${color}`, `0 ${w}px 0 ${color}`, `0 -${w}px 0 ${color}`, `${w * 0.7}px ${w * 0.7}px 0 ${color}`, `-${w * 0.7}px -${w * 0.7}px 0 ${color}`, `${w * 0.7}px -${w * 0.7}px 0 ${color}`, `-${w * 0.7}px ${w * 0.7}px 0 ${color}`]
+    .map((s) => `drop-shadow(${s})`)
+    .join(' ') + ' drop-shadow(0 1px 2px rgba(0,0,0,.28))'
+
 function Logo({ src, name, color, size = 44 }: { src?: string; name: string; color: string; size?: number }) {
-  const light = useIsLight(src)
-  return src ? (
-    <span className="grid shrink-0 place-items-center rounded-[12px] ring-1 ring-black/15 ring-inset" style={{ width: size, height: size, padding: Math.round(size * 0.1), background: '#fff' }}>
-      {/* Light logos get a thin dark outline traced around their shape, so white-on-white still shows. */}
-      <img src={src} alt="" className="max-h-full max-w-full object-contain" style={light ? { filter: 'drop-shadow(0 0 0.6px rgba(0,0,0,.85)) drop-shadow(0 0 0.6px rgba(0,0,0,.85))' } : undefined} />
-    </span>
-  ) : (
-    <span className="grid shrink-0 place-items-center rounded-[12px] font-bold text-white" style={{ width: size, height: size, background: color, fontSize: size * 0.42 }}>
-      {name.trim().slice(0, 1).toUpperCase() || '?'}
+  const look = useLogoLook(src)
+  if (!src)
+    return (
+      <span className="grid shrink-0 place-items-center rounded-[12px] font-bold text-white" style={{ width: size, height: size, background: color, fontSize: size * 0.42 }}>
+        {name.trim().slice(0, 1).toUpperCase() || '?'}
+      </span>
+    )
+  // Cut-out logos (with see-through areas) float on the page with a traced edge; solid images sit in a white tile.
+  const cut = look?.clear
+  const edge = Math.max(1, Math.round(size / 36))
+  return (
+    <span className={`grid shrink-0 place-items-center rounded-[12px] ${cut ? '' : 'bg-white ring-1 ring-black/15 ring-inset'}`} style={{ width: size, height: size, padding: Math.round(size * (cut ? 0.12 : 0.1)) }}>
+      <img src={src} alt="" className="max-h-full max-w-full object-contain" style={cut ? { filter: traced(look!.light ? '#1c1c1e' : '#ffffff', edge) } : undefined} />
     </span>
   )
 }
