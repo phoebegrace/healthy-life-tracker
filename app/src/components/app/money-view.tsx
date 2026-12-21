@@ -1482,6 +1482,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
   const [payer, setPayer] = useState<'me' | 'owner'>('me')
   const [paidMonths, setPaidMonths] = useState('')
   const [startMonth, setStartMonth] = useState('')
+  const [monthAmts, setMonthAmts] = useState<Record<string, string>>({})
   const [parts, setParts] = useState<LoanPart[]>([])
   const [endMonth, setEndMonth] = useState('')
   useEffect(() => {
@@ -1510,6 +1511,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
     setEndMonth(a?.endMonth ?? '')
     const old = a?.endMonth && !a.startMonth ? startFromEnd(a.endMonth, a.paidMonths ?? 0, a.dueDay ?? 1) : null
     setStartMonth(a?.startMonth ?? old?.start ?? '')
+    setMonthAmts(Object.fromEntries(Object.entries(a?.months ?? {}).map(([k, v]) => [k, String(v)])))
     if (old) setTerm(String(old.term))
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const presets = COMMON_ACCOUNTS
@@ -1669,9 +1671,12 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
           </>
         )}
         {kind === 'loan' && !parts.length && (
-          <div className="flex gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <Field label="Start month">
+              <span className="relative block">
+              {!startMonth && <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-[17px] text-[var(--label-3,#c7c7cc)]">Pick month</span>}
               <input type="month" value={startMonth} onChange={(e) => { const s = e.target.value; setStartMonth(s); const n = parseInt(term); setEndMonth(endFromStart(s, n)); if (s && n) setPaidMonths(String(paidBefore(s, n, parseInt(dueDay) || 1, a?.since) || '')) }} className={inputCls} />
+              </span>
             </Field>
             <Field label="Months to pay">
               <input inputMode="numeric" value={term} onChange={(e) => { const v = e.target.value.replace(/\D/g, ''); setTerm(v); const n = parseInt(v); setEndMonth(endFromStart(startMonth, n)); if (startMonth && n) setPaidMonths(String(paidBefore(startMonth, n, parseInt(dueDay) || 1, a?.since) || '')) }} placeholder="e.g. 12" className={inputCls} />
@@ -1683,6 +1688,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
             <Field label="Months already paid">
               <input inputMode="numeric" value={paidMonths} onChange={(e) => setPaidMonths(e.target.value.replace(/\D/g, ''))} placeholder="0" className={inputCls} />
             </Field>
+            {startMonth && parseInt(term) > 0 && <LoanMonthsEditor start={startMonth} term={Math.min(60, parseInt(term))} paid={parseInt(paidMonths) || 0} usual={parseFloat(monthly) || 0} values={monthAmts} onChange={setMonthAmts} />}
             <p className="px-1 text-[13px] leading-snug text-[var(--label-2)]">{endMonth ? `Last payment: ${new Date(endMonth + '-01T00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}` : 'Set a start month and months to pay.'}</p>
           </div>
         )}
@@ -1703,7 +1709,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
         <motion.button
           whileTap={{ scale: 0.97 }}
           disabled={!name.trim()}
-          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' || kind === 'loan' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, ...(kind === 'credit' && parseFloat(cashback) > 0 ? { cashbackStart: parseFloat(cbStart) || 0, cashbackSince: cbStart !== (a?.cashbackStart ? String(a.cashbackStart) : '') || !a?.cashbackSince ? Math.floor(Date.now() / 60000) * 60000 : a.cashbackSince, cashbackDay: cbDay ? Math.min(31, Math.max(1, parseInt(cbDay))) : undefined } : {}), color, interest: !isOwed(kind) ? parseFloat(interest) || undefined : undefined, main: !isOwed(kind) && main, monthly: kind === 'loan' ? parseFloat(monthly) || undefined : undefined, term: kind === 'loan' ? parseInt(term) || undefined : undefined, endMonth: kind === 'loan' ? endMonth || undefined : undefined, startMonth: kind === 'loan' && !parts.length ? startMonth || undefined : undefined, paidMonths: kind === 'loan' ? parseInt(paidMonths) || undefined : undefined, owner: kind === 'loan' ? owner.trim() || undefined : undefined, payer: kind === 'loan' && owner.trim() ? payer : undefined, parts: kind === 'loan' && parts.length ? parts.filter((x) => x.dueDay > 0).map((x) => ({ ...x, name: x.name.trim() || 'Loan' })) : undefined, months: a?.months, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || parts[0]?.dueDay || 1)) : kind === 'credit' && dueDay ? Math.min(31, Math.max(1, parseInt(dueDay))) : undefined })}
+          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' || kind === 'loan' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, ...(kind === 'credit' && parseFloat(cashback) > 0 ? { cashbackStart: parseFloat(cbStart) || 0, cashbackSince: cbStart !== (a?.cashbackStart ? String(a.cashbackStart) : '') || !a?.cashbackSince ? Math.floor(Date.now() / 60000) * 60000 : a.cashbackSince, cashbackDay: cbDay ? Math.min(31, Math.max(1, parseInt(cbDay))) : undefined } : {}), color, interest: !isOwed(kind) ? parseFloat(interest) || undefined : undefined, main: !isOwed(kind) && main, monthly: kind === 'loan' ? parseFloat(monthly) || undefined : undefined, term: kind === 'loan' ? parseInt(term) || undefined : undefined, endMonth: kind === 'loan' ? endMonth || undefined : undefined, startMonth: kind === 'loan' && !parts.length ? startMonth || undefined : undefined, paidMonths: kind === 'loan' ? parseInt(paidMonths) || undefined : undefined, owner: kind === 'loan' ? owner.trim() || undefined : undefined, payer: kind === 'loan' && owner.trim() ? payer : undefined, parts: kind === 'loan' && parts.length ? parts.filter((x) => x.dueDay > 0).map((x) => ({ ...x, name: x.name.trim() || 'Loan' })) : undefined, months: kind === 'loan' && !parts.length ? (() => { const m = Object.fromEntries(Object.entries(monthAmts).filter(([, v]) => parseFloat(v) > 0).map(([k, v]) => [k, parseFloat(v)])); return Object.keys(m).length ? m : undefined })() : a?.months, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || parts[0]?.dueDay || 1)) : kind === 'credit' && dueDay ? Math.min(31, Math.max(1, parseInt(dueDay))) : undefined })}
           className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40"
           style={{ background: GREEN }}
         >
@@ -2319,4 +2325,40 @@ function decimalText(s: string, allowMinus = false) {
   if (i >= 0) v = v.slice(0, i + 1) + v.slice(i + 1).replace(/\./g, '')
   if (allowMinus) v = (v.startsWith('-') ? '-' : '') + v.replace(/-/g, '')
   return v
+}
+
+/** In the loan form: every month of the loan with its own amount, added up. */
+function LoanMonthsEditor({ start, term, paid, usual, values, onChange }: { start: string; term: number; paid: number; usual: number; values: Record<string, string>; onChange: (v: Record<string, string>) => void }) {
+  const list = Array.from({ length: term }, (_, i) => addMonths(start, i))
+  const amt = (k: string) => (values[k] !== undefined && values[k] !== '' ? parseFloat(values[k]) || 0 : usual)
+  const total = list.reduce((s, k) => s + amt(k), 0)
+  const left = list.slice(paid).reduce((s, k) => s + amt(k), 0)
+  return (
+    <div className="rounded-[14px] bg-black/[.035] p-3">
+      <p className="text-[15px] font-semibold">Each month</p>
+      <p className="mb-2 text-[12.5px] leading-snug text-[var(--label-2)]">If the amount changes month to month (like SPayLater), type each one. Empty months use the monthly payment{usual ? ` (${peso(usual)})` : ''}.</p>
+      <div className="divide-y divide-black/[.06] rounded-[10px] bg-white">
+        {list.map((k, i) => (
+          <label key={k} className={`flex items-center gap-2 px-2.5 py-1.5 ${i < paid ? 'opacity-50' : ''}`}>
+            <span className="flex-1 text-[15px]">
+              {monthName(k)}
+              {i < paid && <span className="text-[12px] text-[#248a3d]"> · paid</span>}
+            </span>
+            <input
+              inputMode="decimal"
+              value={values[k] ?? ''}
+              placeholder={usual ? String(usual) : '₱'}
+              onChange={(e) => onChange({ ...values, [k]: decimalText(e.target.value) })}
+              aria-label={`Amount for ${monthName(k)}`}
+              className="w-[110px] rounded-[8px] bg-black/[.05] px-2 py-1.5 text-right text-[16px] tabular-nums outline-none"
+            />
+          </label>
+        ))}
+      </div>
+      <div className="mt-2 flex justify-between text-[14px] tabular-nums">
+        <span className="text-[var(--label-2)]">Total {peso(total)}</span>
+        <span className="font-semibold">Left to pay {peso(left)}</span>
+      </div>
+    </div>
+  )
 }
