@@ -14,7 +14,7 @@ export type Cadence = 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
 export const CADENCE: Record<Cadence, string> = { daily: 'Daily', weekly: 'Weekly', biweekly: 'Every 2 weeks', monthly: 'Monthly', quarterly: 'Quarterly' }
 export type ProjectLink = { id: string; label: string; url: string }
 /** `note` holds the project details. `plans` are future ideas, not tasks yet. */
-export type Project = { id: string; client: string; name: string; status: ProjectStatus; due?: string; logo?: string; note?: string; order: number; links?: ProjectLink[]; plans?: { id: string; text: string }[]; notes?: { id: string; text: string; at: number }[]; cadence?: Cadence; category?: string; started?: string }
+export type Project = { id: string; client: string; name: string; status: ProjectStatus; due?: string; logo?: string; note?: string; order: number; links?: ProjectLink[]; plans?: { id: string; text: string }[]; notes?: { id: string; text: string; at: number }[]; cadence?: Cadence; category?: string; categories?: string[]; started?: string }
 /** Short label for lists: recurring projects just show how often. */
 export const statusShort = (p: Pick<Project, 'status' | 'cadence'>) => (p.status === 'recurring' && p.cadence ? CADENCE[p.cadence] : (STATUS[p.status] ?? STATUS.active).label)
 /** Status label, with how often for recurring projects (e.g. "Recurring · Weekly"). */
@@ -159,3 +159,6 @@ export function sortProjects(list: Project[], by: ProjectSort): Project[] {
   return out.sort((a, b) => (b.started ?? '').localeCompare(a.started ?? '') || a.name.localeCompare(b.name))
 }
 export const startedLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+
+/** A project's categories (older projects saved just one). */
+export const categoriesOf = (p: Pick<Project, 'category' | 'categories'>) => (p.categories?.length ? p.categories : p.category ? [p.category] : [])

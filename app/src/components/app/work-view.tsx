@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { shrinkPhoto } from '@/lib/store'
-import { CADENCE, sortProjects, startedLabel, type ProjectSort, LINK_PRESETS, PROJECT_CATEGORIES, categoryOf, linkColor, CLIENT_COLORS, DEFAULT_FOLDER, FOLDER_ICONS, STATUS, fullUrl, hostOf, statusLabel, statusShort, dueLabel, isDueToday, isOverdue, newWorkId, progress, todayISO, type Client, type Folder, type Project, type Task, type WorkData } from '@/lib/work'
+import { CADENCE, sortProjects, startedLabel, type ProjectSort, LINK_PRESETS, PROJECT_CATEGORIES, categoryOf, categoriesOf, linkColor, CLIENT_COLORS, DEFAULT_FOLDER, FOLDER_ICONS, STATUS, fullUrl, hostOf, statusLabel, statusShort, dueLabel, isDueToday, isOverdue, newWorkId, progress, todayISO, type Client, type Folder, type Project, type Task, type WorkData } from '@/lib/work'
 import { LargeTitle, Section, haptic } from './ios'
 
 export type WorkActions = {
@@ -642,15 +642,19 @@ function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTa
       <div className="mx-4 flex items-center gap-3.5">
         <Logo src={project.logo ? photos[project.logo] : client?.logo ? photos[client.logo] : undefined} name={project.name} color={color} size={56} />
         <div className="min-w-0 flex-1">
-          {(client || project.category) && (
-            <p className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--label-2)]">
+          {(client || categoriesOf(project).length > 0) && (
+            <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] font-semibold text-[var(--label-2)]">
               {client?.name}
-              {client && project.category ? ' · ' : ''}
-              {project.category && (
-                <span className="inline-flex items-center gap-1" style={{ color: categoryOf(project.category)!.color }}>
-                  <FolderIcon name={categoryOf(project.category)!.icon} className="size-3.5" /> {categoryOf(project.category)!.label}
-                </span>
-              )}
+              {client && categoriesOf(project).length ? ' · ' : ''}
+              {categoriesOf(project).map((c, i) => {
+                const cat = categoryOf(c)!
+                return (
+                  <span key={c} className="inline-flex items-center gap-1" style={{ color: cat.color }}>
+                    {i > 0 && <span className="text-[var(--label-2)]">·</span>}
+                    <FolderIcon name={cat.icon} className="size-3.5" /> {cat.label}
+                  </span>
+                )
+              })}
             </p>
           )}
           <h1 className="text-[26px] leading-tight font-bold">{project.name}</h1>
@@ -933,16 +937,19 @@ function ProjectSheet({ value, photos, count, onClose, onSave, onDelete }: { val
           )}
         </div>
         <div>
-          <span className="mb-1.5 block text-[13px] text-[var(--label-2)]">Category</span>
+          <span className="mb-1.5 block text-[13px] text-[var(--label-2)]">Categories · pick one or more</span>
           <div className="flex flex-wrap gap-2">
             {PROJECT_CATEGORIES.map((c) => (
-              <button key={c.id} onClick={() => setD({ ...d, category: d.category === c.id ? undefined : c.id })} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] font-semibold ${d.category === c.id ? 'text-white' : 'bg-black/[.05]'}`} style={d.category === c.id ? { background: c.color } : undefined}>
+              <button key={c.id} onClick={() => { const cur = categoriesOf(d); setD({ ...d, category: undefined, categories: cur.includes(c.id) ? cur.filter((x) => x !== c.id) : [...cur, c.id] }) }} aria-pressed={categoriesOf(d).includes(c.id)} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] font-semibold ${categoriesOf(d).includes(c.id) ? 'text-white' : 'bg-black/[.05]'}`} style={categoriesOf(d).includes(c.id) ? { background: c.color } : undefined}>
                 <FolderIcon name={c.icon} className="size-4" /> {c.label}
               </button>
             ))}
             <input
-              value={d.category && !PROJECT_CATEGORIES.some((c) => c.id === d.category) ? d.category : ''}
-              onChange={(e) => setD({ ...d, category: e.target.value || undefined })}
+              value={categoriesOf(d).find((c) => !PROJECT_CATEGORIES.some((x) => x.id === c)) ?? ''}
+              onChange={(e) => {
+                const known = categoriesOf(d).filter((c) => PROJECT_CATEGORIES.some((x) => x.id === c))
+                setD({ ...d, category: undefined, categories: e.target.value ? [...known, e.target.value] : known })
+              }}
               placeholder="Other…"
               className="w-[110px] rounded-full bg-black/[.05] px-3 py-1.5 text-[14px] outline-none"
             />
@@ -966,7 +973,7 @@ function ProjectSheet({ value, photos, count, onClose, onSave, onDelete }: { val
             ))}
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {(d.category === 'social' ? LINK_PRESETS.slice(1, 8) : [LINK_PRESETS[0], ...LINK_PRESETS.slice(1, 5)]).map((lp) => (
+            {(categoriesOf(d).includes('social') ? LINK_PRESETS.slice(1, 8) : [LINK_PRESETS[0], ...LINK_PRESETS.slice(1, 5)]).map((lp) => (
               <button key={lp.label} onClick={() => setD({ ...d, links: [...(d.links ?? []), { id: newWorkId('wk'), label: lp.label, url: '' }] })} className="flex items-center gap-1 rounded-full bg-black/[.05] px-2.5 py-1 text-[13px] font-semibold">
                 <span className="size-2 rounded-full" style={{ background: lp.color }} /> {lp.label}
               </button>
@@ -980,7 +987,7 @@ function ProjectSheet({ value, photos, count, onClose, onSave, onDelete }: { val
           <p className="mb-1.5 text-[13px] text-[var(--label-2)]">Project logo (optional, else the client’s)</p>
           <LogoPicker current={logo?.url ?? (d.logo ? photos[d.logo] : undefined)} color="#8e8e93" name={d.name ?? ''} onPick={(blob, url) => setLogo({ blob, url })} />
         </div>
-        <SaveButton disabled={!d.name?.trim()} onClick={() => onSave({ id: d.id ?? newWorkId('wp'), client: d.client ?? '', name: d.name!.trim(), status: d.status ?? 'active', due: d.due, logo: d.logo, note: d.note, order: d.order ?? count, started: d.started, cadence: d.status === 'recurring' ? d.cadence ?? 'weekly' : undefined, category: d.category?.trim() || undefined, links: (d.links ?? []).filter((l) => l.url.trim()).map((l) => ({ ...l, label: l.label.trim(), url: l.url.trim() })), plans: d.plans }, logo?.blob ?? null)}>
+        <SaveButton disabled={!d.name?.trim()} onClick={() => onSave({ id: d.id ?? newWorkId('wp'), client: d.client ?? '', name: d.name!.trim(), status: d.status ?? 'active', due: d.due, logo: d.logo, note: d.note, order: d.order ?? count, started: d.started, cadence: d.status === 'recurring' ? d.cadence ?? 'weekly' : undefined, category: undefined, categories: categoriesOf(d).map((c) => c.trim()).filter(Boolean), links: (d.links ?? []).filter((l) => l.url.trim()).map((l) => ({ ...l, label: l.label.trim(), url: l.url.trim() })), plans: d.plans }, logo?.blob ?? null)}>
           {value?.id ? 'Save' : 'Create project'}
         </SaveButton>
         {value?.id && <DeleteButton label="Delete project and its tasks" onConfirm={() => onDelete(value as Project)} />}
@@ -1158,16 +1165,17 @@ const liveLink = (p: Project) => (p.links ?? []).find((l) => /live|site|web|prod
 /** Under a project's name: its live link (tap to open), plus late and due notes. */
 function SubLine({ p, late, today }: { p: Project; late: number; today: string }) {
   const link = liveLink(p)
-  const cat = categoryOf(p.category)
-  if (!link && !late && !p.due && !cat) return null
+  const cats = categoriesOf(p).map((c) => categoryOf(c)!)
+  if (!link && !late && !p.due && !cats.length) return null
   return (
     <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[13px] text-[var(--label-2)]">
-      {cat && (
-        <span className="inline-flex shrink-0 items-center gap-1" style={{ color: cat.color }}>
+      {cats.map((cat) => (
+        <span key={cat.id} className="inline-flex shrink-0 items-center gap-1" style={{ color: cat.color }}>
           <FolderIcon name={cat.icon} className="size-3.5" />
-          {!link && cat.label}
+          {!link && cats.length === 1 && cat.label}
         </span>
-      )}
+      ))}
+      {!link && cats.length > 1 && <span className="truncate">{cats.map((c) => c.label).join(' · ')}</span>}
       {link && (
         <span
           role="link"
