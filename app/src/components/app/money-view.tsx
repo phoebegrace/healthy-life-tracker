@@ -144,7 +144,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
   const [showTips, setShowTips] = useState(false)
   const [editTx, setEditTx] = useState<Tx | null>(null)
   const duesAlert = bills.filter((s) => (s.overdue || s.soon) && s.bill.amount > 0 && !s.bill.parents).length + loans.filter((a) => (a.parts?.length ? a.parts.some((p) => partProgress(a, p, data.txs).unpaid > 0) : loanProgress(a, data.txs).unpaid > 0)).length
-  const billRow = ({ bill: b, paid, daysLeft, overdue, soon, nextMonth }: (typeof bills)[number]) => (
+  const billRow = ({ bill: b, paid, daysLeft, overdue, soon, nextMonth, dueAt }: (typeof bills)[number]) => (
               <div key={b.id} className="px-4 py-3">
               <div className="flex items-center gap-3">
                 <button onClick={() => (b.loan ? setAcct({ a: data.accounts.find((x) => x.id === b.loan) }) : setBill({ b }))} className="min-w-0 flex-1 text-left">
@@ -158,7 +158,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                     </span>
                   )}
                   <span className="text-[13px]" style={{ color: nextMonth ? 'var(--label-2)' : paid ? GREEN : overdue ? '#ff3b30' : soon ? '#ff9500' : 'var(--label-2)' }}>
-                    {nextMonth ? `Starts next month · due ${dueLabel(b.dueDay, 1)}` : paid ? `Paid ${b.repeat === 'once' ? '' : b.repeat === 'yearly' ? ' · next due in a year' : b.dueDay ? ` · next due ${dueLabel(b.dueDay, 1)}` : ''}` : overdue ? `Was due ${dueLabel(b.dueDay)} · ${-daysLeft} day${daysLeft === -1 ? '' : 's'} late` : !b.dueDay ? `${new Date().toLocaleDateString('en-US', { month: 'long' })} · tap to set a due day` : daysLeft === 0 ? `Due today, ${dueLabel(b.dueDay)}` : `Due ${dueLabel(b.dueDay)} · in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`}
+                    {nextMonth ? `Starts next month · due ${dueLabel(b.dueDay, 1)}` : paid ? `Paid ${b.repeat === 'once' ? '' : b.repeat === 'yearly' ? ' · next due in a year' : b.dueDay ? ` · next due ${dueLabel(b.dueDay, 1)}` : ''}` : overdue ? `Was due ${dueLabel(b.dueDay)} · ${-daysLeft} day${daysLeft === -1 ? '' : 's'} late` : !b.dueDay ? `${new Date().toLocaleDateString('en-US', { month: 'long' })} · tap to set a due day` : daysLeft === 0 ? `Due today, ${dueAt ? new Date(dueAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : dueLabel(b.dueDay)}` : `Due ${dueAt ? new Date(dueAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : dueLabel(b.dueDay)} · in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`}
                   </span>
                 </button>
                 {b.amount > 0 ? (

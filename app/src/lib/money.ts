@@ -21,7 +21,7 @@ export const dueFor = (x: { months?: Record<string, number> }, month: string, fa
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
 /** covered: paid by someone else (e.g. parents), so it never touches your balances or spending. */
 export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string; covered?: boolean; installments?: number; forWho?: string; memo?: string }
-export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean; parents?: boolean; share?: SharePerson[]; repeat?: 'monthly' | 'yearly' | 'once'; dueMonth?: number; dueYear?: number; currency?: 'USD' }
+export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean; parents?: boolean; card?: boolean; share?: SharePerson[]; repeat?: 'monthly' | 'yearly' | 'once'; dueMonth?: number; dueYear?: number; currency?: 'USD' }
 
 /** Today's USD→PHP rate, set by the app when it loads (see lib/fx). Income in USD counts in pesos at this rate. */
 let USD_RATE = 0
@@ -339,11 +339,22 @@ export function billStatus(bills: Bill[], txs: Tx[], now = new Date(), accounts:
     // With installment purchases, only this month's share is due, not the whole balance.
     const plan = installmentPlan(a, txs, now)
     const toPay = plan.items.some((i) => i.n > 1) ? Math.min(owed, plan.thisMonth) : owed
-    if (owed > 0 || paidThisMonth) loanBills.push({ id: `cardbill-${a.id}`, name: `${a.name} · to pay`, amount: Math.max(0, toPay), dueDay: a.dueDay!, category: 'bills', loan: a.id, since: a.since })
+    if (owed > 0 || paidThisMonth) loanBills.push({ id: `cardbill-${a.id}`, name: `${a.name} · to pay`, amount: Math.max(0, toPay), dueDay: a.dueDay!, category: 'bills', loan: a.id, card: true })
   }
   // Yearly bills only show in their month; one-time bills only in their month and year.
   const showsNow = (b: Bill) => (b.repeat === 'yearly' ? b.dueMonth === now.getMonth() : b.repeat === 'once' ? b.dueMonth === now.getMonth() && b.dueYear === now.getFullYear() : true)
   return [...bills.filter((b) => b.kind !== 'income' && showsNow(b)), ...loanBills].sort((a, b) => (a.dueDay || 99) - (b.dueDay || 99)).map((b) => {
+    if (b.card) {
+      // A card bill is what you owe, due on the next due date (e.g. Jan 4), and paid once you pay after the last due date.
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+      const at = (y: number, m: number) => new Date(y, m, Math.min(b.dueDay, new Date(y, m + 1, 0).getDate()))
+      let next = at(now.getFullYear(), now.getMonth())
+      if (next < today) next = at(now.getFullYear(), now.getMonth() + 1)
+      const prev = at(next.getFullYear(), next.getMonth() - 1)
+      const paidCard = txs.some((t) => (t.bill === b.id || (t.to === b.loan && t.kind === 'payment')) && t.at > prev.getTime() + 86400000)
+      const daysLeft = Math.round((next.getTime() - today.getTime()) / 86400000)
+      return { bill: b, paid: paidCard, daysLeft, overdue: false, soon: !paidCard && daysLeft <= 3, nextMonth: false, dueAt: next.getTime() }
+    }
     const paid = txs.some((t) => t.bill === b.id && monthKey(t.at) === month)
     const anytime = !b.dueDay
     const daysLeft = anytime ? 99 : b.dueDay - now.getDate()
@@ -351,7 +362,7 @@ export function billStatus(bills: Bill[], txs: Tx[], now = new Date(), accounts:
     const addedLate = !anytime && !!b.since && monthKey(b.since) === month && new Date(b.since).getDate() > b.dueDay
     // Bills your parents pay are tracked but never count against you.
     const late = !paid && daysLeft < 0 && !addedLate && !b.parents
-    return { bill: b, paid: paid || (addedLate && daysLeft < 0), daysLeft, overdue: late, soon: !paid && daysLeft >= 0 && daysLeft <= 3, nextMonth: addedLate && daysLeft < 0 && !paid }
+    return { bill: b, paid: paid || (addedLate && daysLeft < 0), daysLeft, overdue: late, soon: !paid && daysLeft >= 0 && daysLeft <= 3, nextMonth: addedLate && daysLeft < 0 && !paid, dueAt: undefined as number | undefined }
   })
 }
 
