@@ -163,7 +163,7 @@ export function HabitsView({
   }
   return (
     <div className="space-y-6">
-      <LargeTitle eyebrow="Rest, faith and fitness" title="Journal" />
+      <LargeTitle eyebrow="Rest, faith and fitness" title="Habits" />
       {tabs}
 
 

@@ -119,7 +119,7 @@ export function StepsSetupSheet({ open, onOpenChange }: { open: boolean; onOpenC
             </span>
           </li>
         ))}
-        <li className="px-1 text-[13px] leading-snug text-[var(--label-2)]">Steps are saved to your account and show here, in the Journal, and on your widget. Running it again later in the day just updates the number.</li>
+        <li className="px-1 text-[13px] leading-snug text-[var(--label-2)]">Steps are saved to your account and show here, in Habits, and on your widget. Running it again later in the day just updates the number.</li>
       </ol>
     </BottomSheet>
   )

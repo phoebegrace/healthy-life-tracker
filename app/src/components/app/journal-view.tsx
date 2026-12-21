@@ -72,7 +72,7 @@ export function JournalView({
 
   return (
     <div className="space-y-6">
-      <LargeTitle eyebrow="Your days, as you lived them" title="Journal" />
+      <LargeTitle eyebrow="Your days, as you lived them" title="Habits" />
       {tabs}
 
       <motion.button

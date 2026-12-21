@@ -1,4 +1,4 @@
-import { X, Briefcase, ChevronLeft, UtensilsCrossed, Wallet, Home, NotebookPen, Plus, Settings, Flower2 } from 'lucide-react'
+import { X, Briefcase, ChevronLeft, UtensilsCrossed, Wallet, Home, ListChecks, Plus, Settings, Flower2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -55,7 +55,7 @@ type View = 'home' | 'today' | 'journal' | 'habits' | 'skin' | 'money' | 'work' 
 const TABS: { id: View; label: string; icon: typeof Home }[] = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'today', label: 'Food', icon: UtensilsCrossed },
-  { id: 'journal', label: 'Journal', icon: NotebookPen },
+  { id: 'journal', label: 'Habits', icon: ListChecks },
   { id: 'skin', label: 'Skin', icon: Flower2 },
   { id: 'money', label: 'Money', icon: Wallet },
   { id: 'work', label: 'Work', icon: Briefcase },
@@ -770,7 +770,7 @@ export default function App() {
       {(
         [
           ['journal', 'Days'],
-          ['habits', 'Habits'],
+          ['habits', 'Today'],
         ] as const
       ).map(([id, label]) => (
         <button key={id} role="tab" aria-selected={view === id} onClick={() => { haptic(5); setView(id) }} className={`relative flex-1 rounded-[8px] py-1.5 text-[15px] font-semibold ${view === id ? '' : 'text-[var(--label-2)]'}`}>
@@ -1130,7 +1130,7 @@ export default function App() {
               ['💰', 'Income', () => { go('money'); setMoneyQuick({ kind: 'income', n: Date.now() }) }],
               ['💧', 'Glass of water', () => { changeWater(todayKey, 1); toast.success('+1 glass', { description: `${(water[todayKey] ?? 0) + 1}/${WATER_GOAL} today` }) }],
               ['😴', 'Log sleep', () => setLogSleepOpen(true)],
-              ['📝', 'Journal', () => go('journal')],
+              ['📝', 'Habits', () => go('journal')],
               ['🤳', 'Scan face', () => go('skin')],
             ] as [string, string, () => void][]
           ).map(([e, label, fn]) => (
