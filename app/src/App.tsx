@@ -1,4 +1,4 @@
-import { ChevronLeft, UtensilsCrossed, Wallet, Camera, Home, ImagePlus, NotebookPen, Plus, Settings, Flower2 } from 'lucide-react'
+import { Briefcase, ChevronLeft, UtensilsCrossed, Wallet, Camera, Home, ImagePlus, NotebookPen, Plus, Settings, Flower2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -31,6 +31,8 @@ import { statementId, type StatementReading, MONEY_ANALYSIS, moneySummary, type 
 import { HomeView, type HomeStats } from '@/components/app/home-view'
 import { ReceiptSheet, type ReceiptSave } from '@/components/app/receipt-sheet'
 import { MeCard } from '@/components/app/me-card'
+import { WorkView, type WorkActions } from '@/components/app/work-view'
+import { clientEntry, folderEntry, logoEntry, newWorkId, projectEntry, taskEntry, workOf, type Client, type Project } from '@/lib/work'
 import { ME_PROFILE, WEIGHT, isWorkDay, meSummary, weightEntry, workHours, type Me } from '@/lib/me'
 import { catOf, type ReceiptReading } from '@/lib/money'
 import { WeeklyRecap } from '@/components/app/weekly-recap'
@@ -42,7 +44,7 @@ import { GUIDE_KCAL } from '@/lib/foods'
 import { fmtMins } from '@/lib/sleep'
 import { fineItem, ACHIEVEMENTS, ACHIEVEMENTS_SEEN, levelName, pointsSummary, unlocked, type Achievement, type Ctx } from '@/lib/achievements'
 
-type View = 'home' | 'today' | 'journal' | 'habits' | 'skin' | 'money' | 'achievements'
+type View = 'home' | 'today' | 'journal' | 'habits' | 'skin' | 'money' | 'work' | 'achievements'
 
 const TABS: { id: View; label: string; icon: typeof Home }[] = [
   { id: 'home', label: 'Home', icon: Home },
@@ -50,6 +52,7 @@ const TABS: { id: View; label: string; icon: typeof Home }[] = [
   { id: 'journal', label: 'Journal', icon: NotebookPen },
   { id: 'skin', label: 'Skin', icon: Flower2 },
   { id: 'money', label: 'Money', icon: Wallet },
+  { id: 'work', label: 'Work', icon: Briefcase },
 ]
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -156,6 +159,42 @@ export default function App() {
     const e = weightEntry(kg)
     if (allEntries.some((x) => x.id === e.id)) update(e.id, { portion: kg })
     else void add(e, null)
+  }
+  const work = useMemo(() => workOf(allEntries), [allEntries])
+  const upsert = (e: Entry) => {
+    if (allEntries.some((x) => x.id === e.id)) update(e.id, { note: e.note, name: e.name })
+    else void add(e, null)
+  }
+  /** Saves a new logo photo and drops the old one. */
+  const swapLogo = (old: string | undefined, blob: Blob | null | undefined) => {
+    if (!blob) return old
+    const id = newWorkId('wl')
+    void add(logoEntry(id), blob)
+    if (old) remove(old)
+    return id
+  }
+  const workActions: WorkActions = {
+    saveFolder: (f) => upsert(folderEntry(f)),
+    deleteFolder: (f) => remove(f.id),
+    saveClient: (c, logo) => upsert(clientEntry({ ...c, logo: swapLogo(c.logo, logo) })),
+    deleteClient: (c: Client) => {
+      for (const p of work.projects.filter((x) => x.client === c.id)) {
+        work.tasks.filter((t) => t.project === p.id).forEach((t) => remove(t.id))
+        if (p.logo) remove(p.logo)
+        remove(p.id)
+      }
+      if (c.logo) remove(c.logo)
+      remove(c.id)
+      toast(`Deleted ${c.name}`)
+    },
+    saveProject: (p, logo) => upsert(projectEntry({ ...p, logo: swapLogo(p.logo, logo) })),
+    deleteProject: (p: Project) => {
+      work.tasks.filter((t) => t.project === p.id).forEach((t) => remove(t.id))
+      if (p.logo) remove(p.logo)
+      remove(p.id)
+    },
+    saveTask: (t) => upsert(taskEntry(t)),
+    deleteTask: (t) => remove(t.id),
   }
   const saveNote = (dateKey: string, text: string, mood: string, extras: JournalExtras) => {
     saveMeta(noteId(dateKey), dateKey, JOURNAL_NOTE, { note: text, name: mood, ai: { journal: extras } as unknown as Entry['ai'] })
@@ -790,6 +829,7 @@ export default function App() {
             )}
             {view === 'habits' && <HabitsView tabs={journalTabs} checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} sleep={sleep} onAddSleep={addSleep} onRemoveSleep={remove} onLogSleep={() => setLogSleepOpen(true)} journalSleep={journalSleep} syncedAt={stepsSyncedAt} />}
             {view === 'money' && <MoneyView data={money} actions={moneyActions} onAutomate={() => setAutomateOpen(true)} analysis={moneyAnalysis} analyzing={analyzing} onAnalyze={runAnalysis} signedIn={!!session} statements={statements} readingStatement={readingStatement} onReadStatement={onReadStatement} onImportStatement={onImportStatement} quick={moneyQuick} />}
+            {view === 'work' && <WorkView data={work} photos={photos} actions={workActions} workLine={isWorkDay(me?.work) && me?.work ? `Work today ${workHours(me.work)}` : undefined} />}
             {view === 'skin' && <SkinView checks={checks} todayKey={todayKey} profile={skinProfile} onSurvey={() => setSkinSurveyOpen(true)} scan={skinScan} scanning={scanning} onScan={scanFace} signedIn={!!session} />}
             {view === 'achievements' && (
               <div className="space-y-4">

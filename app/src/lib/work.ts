@@ -1,0 +1,87 @@
+import { keyOf, type Entry } from './store'
+
+/** Work tab: folders → clients → projects → tasks. Each item is a meta entry, so it syncs like everything else. */
+export const WORK_FOLDER = 'work-folder'
+export const WORK_CLIENT = 'work-client'
+export const WORK_PROJECT = 'work-project'
+export const WORK_TASK = 'work-task'
+export const WORK_LOGO = 'work-logo'
+
+export type Folder = { id: string; name: string; emoji: string; order: number }
+export type Client = { id: string; folder: string; name: string; color: string; logo?: string; note?: string; order: number }
+export type Project = { id: string; client: string; name: string; status: 'active' | 'paused' | 'done'; due?: string; logo?: string; note?: string; order: number }
+export type Task = { id: string; project: string; title: string; done: boolean; doneAt?: number; due?: string; priority?: 'high' | 'normal'; note?: string; order: number }
+
+export type WorkData = { folders: Folder[]; clients: Client[]; projects: Project[]; tasks: Task[] }
+
+/** The first folder always exists, so you can start right away. You can rename it. */
+export const DEFAULT_FOLDER: Folder = { id: 'wf-work', name: 'Work', emoji: 'briefcase', order: 0 }
+
+export const CLIENT_COLORS = ['#007aff', '#34c759', '#ff9500', '#ff2d55', '#af52de', '#5856d6', '#ff3b30', '#00c7be', '#1c1c1e']
+/** Folder icon names; drawn as SVG icons in the Work tab. (`emoji` holds one of these.) */
+export const FOLDER_ICONS = ['briefcase', 'rocket', 'palette', 'gamepad', 'music', 'book', 'bag', 'lightbulb', 'home', 'star'] as const
+
+const parse = <T,>(e: Entry): T | null => {
+  try {
+    return JSON.parse(e.note) as T
+  } catch {
+    return null
+  }
+}
+
+export function workOf(entries: Entry[]): WorkData {
+  const folders: Folder[] = []
+  const clients: Client[] = []
+  const projects: Project[] = []
+  const tasks: Task[] = []
+  for (const e of entries) {
+    if (!e.foodId.startsWith('work-')) continue
+    if (e.foodId === WORK_FOLDER) {
+      const f = parse<Folder>(e)
+      if (f) folders.push({ ...f, id: e.id })
+    } else if (e.foodId === WORK_CLIENT) {
+      const c = parse<Client>(e)
+      if (c) clients.push({ ...c, id: e.id })
+    } else if (e.foodId === WORK_PROJECT) {
+      const p = parse<Project>(e)
+      if (p) projects.push({ ...p, id: e.id })
+    } else if (e.foodId === WORK_TASK) {
+      const t = parse<Task>(e)
+      if (t) tasks.push({ ...t, id: e.id })
+    }
+  }
+  if (!folders.some((f) => f.id === DEFAULT_FOLDER.id)) folders.push(DEFAULT_FOLDER)
+  const byOrder = <X extends { order: number }>(a: X, b: X) => a.order - b.order
+  return { folders: folders.sort(byOrder), clients: clients.sort(byOrder), projects: projects.sort(byOrder), tasks: tasks.sort(byOrder) }
+}
+
+export const newWorkId = (p: string) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+const meta = (id: string, foodId: string, name: string, body: object): Entry => ({ id, dateKey: '0000-01-01', createdAt: Date.now(), name, note: JSON.stringify(body), foodId, portion: 0, kcal: 0, hasPhoto: false })
+export const folderEntry = (f: Folder) => meta(f.id, WORK_FOLDER, f.name, f)
+export const clientEntry = (c: Client) => meta(c.id, WORK_CLIENT, c.name, c)
+export const projectEntry = (p: Project) => meta(p.id, WORK_PROJECT, p.name, p)
+export const taskEntry = (t: Task) => meta(t.id, WORK_TASK, t.title, t)
+export const logoEntry = (id: string): Entry => ({ ...meta(id, WORK_LOGO, 'Logo', {}), hasPhoto: true })
+
+export const todayISO = () => keyOf(new Date())
+export const isOverdue = (t: Task, today = todayISO()) => !t.done && !!t.due && t.due < today
+export const isDueToday = (t: Task, today = todayISO()) => !t.done && t.due === today
+
+export function dueLabel(due: string, today = todayISO()): string {
+  if (due === today) return 'Today'
+  const d = new Date(`${due}T00:00:00`)
+  const t = new Date(`${today}T00:00:00`)
+  const diff = Math.round((d.getTime() - t.getTime()) / 86_400_000)
+  if (diff === 1) return 'Tomorrow'
+  if (diff === -1) return 'Yesterday'
+  if (diff < 0) return `${-diff}d late`
+  if (diff < 7) return d.toLocaleDateString('en-US', { weekday: 'short' })
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
+/** Open and done counts for a project or a whole client. */
+export function progress(tasks: Task[]) {
+  const done = tasks.filter((t) => t.done).length
+  return { done, total: tasks.length, open: tasks.length - done, pct: tasks.length ? done / tasks.length : 0 }
+}

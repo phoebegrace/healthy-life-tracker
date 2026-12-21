@@ -1,0 +1,671 @@
+import { BookOpen, Briefcase, Camera, Check, ChevronLeft, ChevronRight, Flag, Gamepad2, Home, Lightbulb, MoreHorizontal, Music, Palette, Plus, Rocket, ShoppingBag, Star, Trash2, type LucideIcon } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+
+import { BottomSheet } from '@/components/motion/bottom-sheet'
+import { shrinkPhoto } from '@/lib/store'
+import { CLIENT_COLORS, DEFAULT_FOLDER, FOLDER_ICONS, dueLabel, isDueToday, isOverdue, newWorkId, progress, todayISO, type Client, type Folder, type Project, type Task, type WorkData } from '@/lib/work'
+import { LargeTitle, Section, haptic } from './ios'
+
+export type WorkActions = {
+  saveFolder: (f: Folder) => void
+  deleteFolder: (f: Folder) => void
+  saveClient: (c: Client, logo?: Blob | null) => void
+  deleteClient: (c: Client) => void
+  saveProject: (p: Project, logo?: Blob | null) => void
+  deleteProject: (p: Project) => void
+  saveTask: (t: Task) => void
+  deleteTask: (t: Task) => void
+}
+
+const ICONS: Record<string, LucideIcon> = { briefcase: Briefcase, rocket: Rocket, palette: Palette, gamepad: Gamepad2, music: Music, book: BookOpen, bag: ShoppingBag, lightbulb: Lightbulb, home: Home, star: Star }
+export const FolderIcon = ({ name, className = 'size-4' }: { name: string; className?: string }) => {
+  const I = ICONS[name] ?? Briefcase
+  return <I className={className} strokeWidth={2.2} />
+}
+
+const field = 'w-full rounded-[10px] bg-black/[.05] px-3 py-2.5 text-[16px] outline-none focus:ring-2 focus:ring-[#007aff]/40'
+
+function Logo({ src, name, color, size = 44 }: { src?: string; name: string; color: string; size?: number }) {
+  return src ? (
+    <img src={src} alt="" className="shrink-0 rounded-[12px] bg-white object-cover shadow-[0_0_0_1px_rgba(0,0,0,.06)]" style={{ width: size, height: size }} />
+  ) : (
+    <span className="grid shrink-0 place-items-center rounded-[12px] font-bold text-white" style={{ width: size, height: size, background: color, fontSize: size * 0.42 }}>
+      {name.trim().slice(0, 1).toUpperCase() || '?'}
+    </span>
+  )
+}
+
+function Bar({ pct, color }: { pct: number; color: string }) {
+  return (
+    <div className="h-1.5 overflow-hidden rounded-full bg-black/[.07]">
+      <motion.div className="h-full rounded-full" style={{ background: color }} initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} />
+    </div>
+  )
+}
+
+export function WorkView({ data, photos, actions, workLine }: { data: WorkData; photos: Record<string, string>; actions: WorkActions; workLine?: string }) {
+  const [folderId, setFolderId] = useState(() => {
+    try {
+      return localStorage.getItem('work-folder') || DEFAULT_FOLDER.id
+    } catch {
+      return DEFAULT_FOLDER.id
+    }
+  })
+  const folder = data.folders.find((f) => f.id === folderId) ?? data.folders[0]
+  useEffect(() => {
+    try {
+      localStorage.setItem('work-folder', folder.id)
+    } catch {
+      /* private mode */
+    }
+  }, [folder.id])
+  const [nav, setNav] = useState<{ client?: string; project?: string }>({})
+  const go = (n: { client?: string; project?: string }) => {
+    setNav(n)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  const [folderSheet, setFolderSheet] = useState<Partial<Folder> | null>(null)
+  const [clientSheet, setClientSheet] = useState<Partial<Client> | null>(null)
+  const [projectSheet, setProjectSheet] = useState<Partial<Project> | null>(null)
+  const [taskSheet, setTaskSheet] = useState<Task | null>(null)
+
+  const client = data.clients.find((c) => c.id === nav.client)
+  const project = data.projects.find((p) => p.id === nav.project)
+  // If something was deleted (here or on another device), step back.
+  useEffect(() => {
+    if (nav.project && !project) setNav({ client: nav.client })
+    else if (nav.client && !client) setNav({})
+  }, [nav, project, client])
+
+  const clientsHere = data.clients.filter((c) => c.folder === folder.id)
+  const projectsOf = (cid: string) => data.projects.filter((p) => p.client === cid)
+  const tasksOf = (pid: string) => data.tasks.filter((t) => t.project === pid)
+  const tasksOfClient = (cid: string) => {
+    const ids = new Set(projectsOf(cid).map((p) => p.id))
+    return data.tasks.filter((t) => ids.has(t.project))
+  }
+  const folderTasks = clientsHere.flatMap((c) => tasksOfClient(c.id))
+  const today = todayISO()
+  const soon = useMemo(() => {
+    const in3 = new Date()
+    in3.setDate(in3.getDate() + 3)
+    const lim = in3.toISOString().slice(0, 10)
+    return folderTasks
+      .filter((t) => !t.done && t.due && t.due <= lim)
+      .sort((a, b) => (a.due ?? '').localeCompare(b.due ?? '') || (a.priority === 'high' ? -1 : 1))
+      .slice(0, 6)
+  }, [folderTasks, today]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const where = (t: Task) => {
+    const p = data.projects.find((x) => x.id === t.project)
+    const c = p && data.clients.find((x) => x.id === p.client)
+    return { p, c }
+  }
+
+  const toggle = (t: Task) => {
+    haptic(t.done ? 5 : undefined)
+    actions.saveTask({ ...t, done: !t.done, doneAt: t.done ? undefined : Date.now() })
+  }
+
+  return (
+    <div className="space-y-5">
+      <AnimatePresence mode="wait" initial={false}>
+        {project && client ? (
+          <motion.div key={`p-${project.id}`} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} className="space-y-5">
+            <BackBar label={client.name} onBack={() => go({ client: client.id })} onMore={() => setProjectSheet(project)} />
+            <ProjectPage project={project} client={client} photos={photos} tasks={tasksOf(project.id)} onToggle={toggle} onAdd={(t) => actions.saveTask(t)} onOpenTask={setTaskSheet} />
+          </motion.div>
+        ) : client ? (
+          <motion.div key={`c-${client.id}`} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} className="space-y-5">
+            <BackBar label={folder.name} onBack={() => go({})} onMore={() => setClientSheet(client)} />
+            <div className="mx-4 flex items-center gap-3.5">
+              <Logo src={client.logo ? photos[client.logo] : undefined} name={client.name} color={client.color} size={64} />
+              <div className="min-w-0">
+                <h1 className="truncate text-[28px] leading-tight font-bold">{client.name}</h1>
+                <p className="text-[14px] text-[var(--label-2)]">
+                  {projectsOf(client.id).length} project{projectsOf(client.id).length === 1 ? '' : 's'} · {progress(tasksOfClient(client.id)).open} open task{progress(tasksOfClient(client.id)).open === 1 ? '' : 's'}
+                </p>
+                {client.note && <p className="mt-0.5 text-[14px] leading-snug">{client.note}</p>}
+              </div>
+            </div>
+            <Section
+              title="Projects"
+              action={
+                <button onClick={() => setProjectSheet({ client: client.id })} className="flex items-center gap-1 text-[15px] font-semibold text-[#007aff]">
+                  <Plus className="size-4" /> Project
+                </button>
+              }
+            >
+              {projectsOf(client.id).length === 0 ? (
+                <EmptyRow text="No projects yet." cta="Add a project" onClick={() => setProjectSheet({ client: client.id })} />
+              ) : (
+                <div className="divide-y divide-black/[.06]">
+                  {projectsOf(client.id).map((p) => {
+                    const pr = progress(tasksOf(p.id))
+                    const late = tasksOf(p.id).filter((t) => isOverdue(t, today)).length
+                    return (
+                      <button key={p.id} onClick={() => go({ client: client.id, project: p.id })} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
+                        {p.logo && photos[p.logo] ? <Logo src={photos[p.logo]} name={p.name} color={client.color} size={36} /> : <span className="size-2.5 shrink-0 rounded-full" style={{ background: p.status === 'done' ? '#34c759' : p.status === 'paused' ? '#8e8e93' : client.color }} />}
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-2">
+                            <span className={`truncate text-[16px] font-semibold ${p.status === 'done' ? 'text-[var(--label-2)] line-through' : ''}`}>{p.name}</span>
+                            {p.status === 'paused' && <span className="rounded-full bg-black/[.06] px-1.5 text-[11px] font-semibold text-[var(--label-2)]">PAUSED</span>}
+                          </span>
+                          <span className="mt-0.5 block text-[13px] text-[var(--label-2)]">
+                            {pr.total ? `${pr.done}/${pr.total} done` : 'No tasks yet'}
+                            {late ? <span className="text-[#ff3b30]"> · {late} late</span> : null}
+                            {p.due ? ` · due ${dueLabel(p.due, today)}` : ''}
+                          </span>
+                          {pr.total > 0 && (
+                            <span className="mt-1.5 block">
+                              <Bar pct={pr.pct} color={client.color} />
+                            </span>
+                          )}
+                        </span>
+                        <ChevronRight className="size-4 shrink-0 text-[var(--label-3,#c7c7cc)]" />
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </Section>
+          </motion.div>
+        ) : (
+          <motion.div key="home" initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }} className="space-y-5">
+            <LargeTitle eyebrow={workLine ?? 'Clients, projects and tasks'} title="Work" />
+
+            <div className="no-scrollbar flex gap-2 overflow-x-auto px-4">
+              {data.folders.map((f) => {
+                const on = f.id === folder.id
+                return (
+                  <motion.button
+                    key={f.id}
+                    whileTap={{ scale: 0.95 }}
+                    onClick={() => {
+                      haptic(5)
+                      if (on) setFolderSheet(f)
+                      else setFolderId(f.id)
+                    }}
+                    className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-[15px] font-semibold whitespace-nowrap ${on ? 'bg-[#1c1c1e] text-white' : 'bg-black/[.05]'}`}
+                  >
+                    <FolderIcon name={f.emoji} /> {f.name}
+                    {on && <MoreHorizontal className="size-4 opacity-70" aria-label="Edit folder" />}
+                  </motion.button>
+                )
+              })}
+              <motion.button whileTap={{ scale: 0.95 }} onClick={() => setFolderSheet({})} className="flex shrink-0 items-center gap-1 rounded-full border border-dashed border-black/20 px-4 py-2 text-[15px] font-semibold whitespace-nowrap text-[var(--label-2)]">
+                <Plus className="size-4" /> Folder
+              </motion.button>
+            </div>
+
+            {folderTasks.length > 0 && (
+              <div className="mx-4 grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ['Due today', folderTasks.filter((t) => isDueToday(t, today)).length, '#007aff'],
+                    ['Late', folderTasks.filter((t) => isOverdue(t, today)).length, '#ff3b30'],
+                    ['Open', progress(folderTasks).open, '#1c1c1e'],
+                  ] as const
+                ).map(([l, n, c]) => (
+                  <div key={l} className="ios-card rounded-[14px] px-3 py-2.5">
+                    <p className="text-[12px] font-semibold text-[var(--label-2)]">{l}</p>
+                    <p className="text-[24px] leading-tight font-bold tabular-nums" style={{ color: n ? c : undefined }}>
+                      {n}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {soon.length > 0 && (
+              <Section title="Coming up">
+                <div className="divide-y divide-black/[.06]">
+                  {soon.map((t) => {
+                    const { p, c } = where(t)
+                    return <TaskRow key={t.id} t={t} sub={`${c?.name ?? ''}${p ? ` · ${p.name}` : ''}`} color={c?.color} onToggle={() => toggle(t)} onOpen={() => setTaskSheet(t)} />
+                  })}
+                </div>
+              </Section>
+            )}
+
+            <Section
+              title={folder.id === DEFAULT_FOLDER.id || /work/i.test(folder.name) ? 'Clients' : 'Projects by group'}
+              action={
+                <button onClick={() => setClientSheet({ folder: folder.id })} className="flex items-center gap-1 text-[15px] font-semibold text-[#007aff]">
+                  <Plus className="size-4" /> {folder.id === DEFAULT_FOLDER.id || /work/i.test(folder.name) ? 'Client' : 'Group'}
+                </button>
+              }
+            >
+              {clientsHere.length === 0 ? (
+                <EmptyRow
+                  text={folder.id === DEFAULT_FOLDER.id ? 'Add your first client, then projects and tasks under it.' : `Nothing in ${folder.name} yet.`}
+                  cta={folder.id === DEFAULT_FOLDER.id || /work/i.test(folder.name) ? 'Add a client' : 'Add a group'}
+                  onClick={() => setClientSheet({ folder: folder.id })}
+                />
+              ) : (
+                <div className="divide-y divide-black/[.06]">
+                  {clientsHere.map((c) => {
+                    const pr = progress(tasksOfClient(c.id))
+                    const active = projectsOf(c.id).filter((p) => p.status !== 'done').length
+                    return (
+                      <button key={c.id} onClick={() => go({ client: c.id })} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
+                        <Logo src={c.logo ? photos[c.logo] : undefined} name={c.name} color={c.color} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[17px] font-semibold">{c.name}</span>
+                          <span className="block text-[13px] text-[var(--label-2)]">
+                            {active} active project{active === 1 ? '' : 's'} · {pr.open} open task{pr.open === 1 ? '' : 's'}
+                          </span>
+                        </span>
+                        <ChevronRight className="size-4 shrink-0 text-[var(--label-3,#c7c7cc)]" />
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </Section>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <FolderSheet
+        value={folderSheet}
+        onClose={() => setFolderSheet(null)}
+        canDelete={!!folderSheet?.id && folderSheet.id !== DEFAULT_FOLDER.id}
+        count={folderSheet?.id ? data.clients.filter((c) => c.folder === folderSheet.id).length : 0}
+        onSave={(f) => {
+          const id = f.id ?? newWorkId('wf')
+          actions.saveFolder({ id, name: f.name, emoji: f.emoji, order: f.order ?? data.folders.length })
+          setFolderId(id)
+          setFolderSheet(null)
+        }}
+        onDelete={(f) => {
+          actions.deleteFolder(f)
+          setFolderId(DEFAULT_FOLDER.id)
+          setFolderSheet(null)
+        }}
+      />
+      <ClientSheet
+        value={clientSheet}
+        folders={data.folders}
+        photos={photos}
+        isWork={folder.id === DEFAULT_FOLDER.id || /work/i.test(folder.name)}
+        onClose={() => setClientSheet(null)}
+        onSave={(c, logo) => {
+          actions.saveClient(c, logo)
+          setClientSheet(null)
+        }}
+        onDelete={(c) => {
+          actions.deleteClient(c)
+          setClientSheet(null)
+          go({})
+        }}
+      />
+      <ProjectSheet
+        value={projectSheet}
+        photos={photos}
+        count={projectSheet?.client ? data.projects.filter((p) => p.client === projectSheet.client).length : 0}
+        onClose={() => setProjectSheet(null)}
+        onSave={(p, logo) => {
+          actions.saveProject(p, logo)
+          setProjectSheet(null)
+          if (!projectSheet?.id) go({ client: p.client, project: p.id })
+        }}
+        onDelete={(p) => {
+          actions.deleteProject(p)
+          setProjectSheet(null)
+          go({ client: p.client })
+        }}
+      />
+      <TaskSheet
+        value={taskSheet}
+        onClose={() => setTaskSheet(null)}
+        onSave={(t) => {
+          actions.saveTask(t)
+          setTaskSheet(null)
+        }}
+        onDelete={(t) => {
+          actions.deleteTask(t)
+          setTaskSheet(null)
+        }}
+      />
+    </div>
+  )
+}
+
+function BackBar({ label, onBack, onMore }: { label: string; onBack: () => void; onMore: () => void }) {
+  return (
+    <div className="flex items-center justify-between px-2 pt-2">
+      <button onClick={onBack} className="flex items-center gap-0.5 text-[17px] text-[#007aff]">
+        <ChevronLeft className="size-6" /> <span className="max-w-[220px] truncate">{label}</span>
+      </button>
+      <button onClick={onMore} className="ios-icon-btn" aria-label="Edit">
+        <MoreHorizontal className="size-5" />
+      </button>
+    </div>
+  )
+}
+
+function EmptyRow({ text, cta, onClick }: { text: string; cta: string; onClick: () => void }) {
+  return (
+    <div className="p-4">
+      <p className="text-[15px] leading-snug text-[var(--label-2)]">{text}</p>
+      <motion.button whileTap={{ scale: 0.97 }} onClick={onClick} className="mt-3 w-full rounded-[12px] bg-[#007aff] py-3 text-[16px] font-semibold text-white">
+        {cta}
+      </motion.button>
+    </div>
+  )
+}
+
+function TaskRow({ t, sub, color = '#007aff', onToggle, onOpen }: { t: Task; sub?: string; color?: string; onToggle: () => void; onOpen: () => void }) {
+  const today = todayISO()
+  const late = isOverdue(t, today)
+  return (
+    <div className="flex items-start gap-3 px-4 py-2.5">
+      <button role="checkbox" aria-checked={t.done} aria-label={t.title} onClick={onToggle} className="mt-0.5 shrink-0">
+        <motion.span className="grid size-[24px] place-items-center rounded-full border-2" animate={{ backgroundColor: t.done ? color : 'rgba(0,0,0,0)', borderColor: t.done ? color : 'rgba(60,60,67,.3)' }}>
+          {t.done && <Check className="size-3.5 text-white" strokeWidth={3.4} />}
+        </motion.span>
+      </button>
+      <button onClick={onOpen} className="min-w-0 flex-1 text-left">
+        <span className={`flex items-center gap-1.5 text-[16px] leading-snug ${t.done ? 'text-[var(--label-2)] line-through' : ''}`}>
+          {t.priority === 'high' && !t.done && <Flag className="size-3.5 shrink-0 fill-[#ff9500] text-[#ff9500]" aria-label="High priority" />}
+          <span className="min-w-0">{t.title}</span>
+        </span>
+        {(sub || t.due || t.note) && (
+          <span className="mt-0.5 block truncate text-[13px] text-[var(--label-2)]">
+            {t.due && !t.done && <span className={late ? 'font-semibold text-[#ff3b30]' : t.due === today ? 'font-semibold text-[#007aff]' : ''}>{dueLabel(t.due, today)}</span>}
+            {t.due && !t.done && (sub || t.note) ? ' · ' : ''}
+            {sub || t.note}
+          </span>
+        )}
+      </button>
+    </div>
+  )
+}
+
+function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTask }: { project: Project; client: Client; photos: Record<string, string>; tasks: Task[]; onToggle: (t: Task) => void; onAdd: (t: Task) => void; onOpenTask: (t: Task) => void }) {
+  const [text, setText] = useState('')
+  const [due, setDue] = useState('')
+  const [showDone, setShowDone] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const open = tasks.filter((t) => !t.done).sort((a, b) => (a.priority === 'high' ? 0 : 1) - (b.priority === 'high' ? 0 : 1) || (a.due ?? '9').localeCompare(b.due ?? '9') || a.order - b.order)
+  const done = tasks.filter((t) => t.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))
+  const pr = progress(tasks)
+  const add = () => {
+    const title = text.trim()
+    if (!title) return
+    haptic(5)
+    onAdd({ id: newWorkId('wt'), project: project.id, title, done: false, due: due || undefined, order: Date.now() })
+    setText('')
+    setDue('')
+    input.current?.focus()
+  }
+  return (
+    <>
+      <div className="mx-4 flex items-center gap-3.5">
+        <Logo src={project.logo ? photos[project.logo] : client.logo ? photos[client.logo] : undefined} name={project.name} color={client.color} size={56} />
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-semibold text-[var(--label-2)]">{client.name}</p>
+          <h1 className="text-[26px] leading-tight font-bold">{project.name}</h1>
+          <p className="text-[14px] text-[var(--label-2)]">
+            {pr.total ? `${pr.done} of ${pr.total} done` : 'No tasks yet'}
+            {project.due ? ` · due ${dueLabel(project.due)}` : ''}
+            {project.status !== 'active' ? ` · ${project.status}` : ''}
+          </p>
+        </div>
+      </div>
+      {pr.total > 0 && (
+        <div className="mx-4 -mt-2">
+          <Bar pct={pr.pct} color={client.color} />
+        </div>
+      )}
+      {project.note && <p className="mx-4 text-[15px] leading-snug">{project.note}</p>}
+
+      <Section title="Tasks">
+        <div className="flex items-center gap-2 border-b border-black/[.06] px-4 py-2.5">
+          <Plus className="size-5 shrink-0 text-[#007aff]" />
+          <input
+            ref={input}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && add()}
+            placeholder="Add a task"
+            enterKeyHint="done"
+            className="min-w-0 flex-1 bg-transparent py-1 text-[16px] outline-none"
+          />
+          <input type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Due date" className={`w-[118px] shrink-0 rounded-[8px] bg-black/[.05] px-2 py-1 text-[13px] ${due ? '' : 'text-[var(--label-2)]'}`} />
+          {text.trim() && (
+            <button onClick={add} className="shrink-0 rounded-full bg-[#007aff] px-3 py-1 text-[14px] font-semibold text-white">
+              Add
+            </button>
+          )}
+        </div>
+        {open.length === 0 && <p className="px-4 py-3 text-[15px] text-[var(--label-2)]">{done.length ? 'All done here' : 'Type a task above and press Add.'}</p>}
+        <div className="divide-y divide-black/[.06]">
+          <AnimatePresence initial={false}>
+            {open.map((t) => (
+              <motion.div key={t.id} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
+                <TaskRow t={t} color={client.color} onToggle={() => onToggle(t)} onOpen={() => onOpenTask(t)} />
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>
+        {done.length > 0 && (
+          <>
+            <button onClick={() => setShowDone((s) => !s)} className="w-full border-t border-black/[.06] px-4 py-2.5 text-left text-[14px] font-semibold text-[var(--label-2)]">
+              {showDone ? 'Hide' : 'Show'} done ({done.length})
+            </button>
+            {showDone && (
+              <div className="divide-y divide-black/[.06]">
+                {done.map((t) => (
+                  <TaskRow key={t.id} t={t} color={client.color} onToggle={() => onToggle(t)} onOpen={() => onOpenTask(t)} />
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </Section>
+    </>
+  )
+}
+
+function DeleteButton({ label, onConfirm }: { label: string; onConfirm: () => void }) {
+  const [sure, setSure] = useState(false)
+  useEffect(() => {
+    if (!sure) return
+    const id = setTimeout(() => setSure(false), 3000)
+    return () => clearTimeout(id)
+  }, [sure])
+  return (
+    <button onClick={() => (sure ? onConfirm() : setSure(true))} className={`flex w-full items-center justify-center gap-1.5 rounded-[12px] py-3 text-[16px] font-semibold ${sure ? 'bg-[#ff3b30] text-white' : 'text-[#ff3b30]'}`}>
+      <Trash2 className="size-4" /> {sure ? 'Tap again to delete' : label}
+    </button>
+  )
+}
+
+function SaveButton({ disabled, onClick, children }: { disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <motion.button whileTap={{ scale: 0.97 }} disabled={disabled} onClick={onClick} className="w-full rounded-[12px] bg-[#007aff] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40">
+      {children}
+    </motion.button>
+  )
+}
+
+function LogoPicker({ current, color, name, onPick }: { current?: string; color: string; name: string; onPick: (b: Blob, url: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  return (
+    <div className="flex items-center gap-3">
+      <Logo src={current} name={name || '?'} color={color} size={60} />
+      <button onClick={() => ref.current?.click()} className="flex items-center gap-1.5 rounded-full bg-black/[.05] px-3.5 py-2 text-[15px] font-semibold">
+        <Camera className="size-4" /> {current ? 'Change logo' : 'Add logo'}
+      </button>
+      <input
+        ref={ref}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={async (e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (!f) return
+          const b = await shrinkPhoto(f, 400)
+          onPick(b, URL.createObjectURL(b))
+        }}
+      />
+    </div>
+  )
+}
+
+function FolderSheet({ value, onClose, onSave, onDelete, canDelete, count }: { value: Partial<Folder> | null; onClose: () => void; onSave: (f: Partial<Folder> & { name: string; emoji: string }) => void; onDelete: (f: Folder) => void; canDelete: boolean; count: number }) {
+  const [name, setName] = useState('')
+  const [emoji, setEmoji] = useState<string>('rocket')
+  useEffect(() => {
+    if (value) {
+      setName(value.name ?? '')
+      setEmoji(value.emoji ?? 'rocket')
+    }
+  }, [value])
+  return (
+    <BottomSheet open={!!value} onOpenChange={(o) => !o && onClose()} snapPoints={['auto']} className="ios-sheet lg:max-w-[480px]" title={value?.id ? 'Edit folder' : 'New folder'} description="Group clients or side projects, e.g. Work, Side projects.">
+      <div className="space-y-4 pb-10">
+        <input autoFocus={!value?.id} className={field} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Side projects" />
+        <div className="flex flex-wrap gap-2">
+          {FOLDER_ICONS.map((e) => (
+            <button key={e} onClick={() => setEmoji(e)} aria-label={e} className={`grid size-11 place-items-center rounded-[12px] ${emoji === e ? 'bg-[#007aff]/15 text-[#007aff] ring-2 ring-[#007aff]' : 'bg-black/[.05]'}`}>
+              <FolderIcon name={e} className="size-5" />
+            </button>
+          ))}
+        </div>
+        <SaveButton disabled={!name.trim()} onClick={() => onSave({ ...value, name: name.trim(), emoji })}>
+          {value?.id ? 'Save' : 'Create folder'}
+        </SaveButton>
+        {canDelete && value?.id && (count ? <p className="text-center text-[13px] text-[var(--label-2)]">Move or delete its {count} item{count === 1 ? '' : 's'} first to delete this folder.</p> : <DeleteButton label="Delete folder" onConfirm={() => onDelete(value as Folder)} />)}
+      </div>
+    </BottomSheet>
+  )
+}
+
+function ClientSheet({ value, folders, photos, isWork, onClose, onSave, onDelete }: { value: Partial<Client> | null; folders: Folder[]; photos: Record<string, string>; isWork: boolean; onClose: () => void; onSave: (c: Client, logo?: Blob | null) => void; onDelete: (c: Client) => void }) {
+  const [d, setD] = useState<Partial<Client>>({})
+  const [logo, setLogo] = useState<{ blob: Blob; url: string } | null>(null)
+  useEffect(() => {
+    if (value) {
+      setD({ color: CLIENT_COLORS[Math.floor(Math.random() * 6)], ...value })
+      setLogo(null)
+    }
+  }, [value])
+  const noun = isWork ? 'client' : 'group'
+  return (
+    <BottomSheet open={!!value} onOpenChange={(o) => !o && onClose()} snapPoints={[0.85]} className="ios-sheet lg:max-w-[480px]" title={value?.id ? `Edit ${noun}` : `New ${noun}`} description={isWork ? 'A company or person you work for.' : 'A side project or a group of them.'}>
+      <div className="space-y-4 pb-10">
+        <LogoPicker current={logo?.url ?? (d.logo ? photos[d.logo] : undefined)} color={d.color ?? '#007aff'} name={d.name ?? ''} onPick={(blob, url) => setLogo({ blob, url })} />
+        <input className={field} value={d.name ?? ''} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder={isWork ? 'e.g. Lunatik Marketing' : 'e.g. Draw Rumble'} />
+        <div>
+          <p className="mb-1.5 text-[13px] text-[var(--label-2)]">Colour</p>
+          <div className="flex flex-wrap gap-2">
+            {CLIENT_COLORS.map((c) => (
+              <button key={c} onClick={() => setD({ ...d, color: c })} aria-label={c} className={`size-9 rounded-full ${d.color === c ? 'ring-2 ring-offset-2' : ''}`} style={{ background: c, ['--tw-ring-color' as string]: c }} />
+            ))}
+          </div>
+        </div>
+        <input className={field} value={d.note ?? ''} onChange={(e) => setD({ ...d, note: e.target.value || undefined })} placeholder="Note (optional)" />
+        {folders.length > 1 && (
+          <div>
+            <p className="mb-1.5 text-[13px] text-[var(--label-2)]">Folder</p>
+            <div className="flex flex-wrap gap-2">
+              {folders.map((f) => (
+                <button key={f.id} onClick={() => setD({ ...d, folder: f.id })} className={`rounded-full px-3.5 py-2 text-[15px] ${d.folder === f.id ? 'bg-[#1c1c1e] font-semibold text-white' : 'bg-black/[.05]'}`}>
+                  <span className="inline-flex items-center gap-1.5"><FolderIcon name={f.emoji} /> {f.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <SaveButton
+          disabled={!d.name?.trim()}
+          onClick={() => onSave({ id: d.id ?? newWorkId('wc'), folder: d.folder ?? DEFAULT_FOLDER.id, name: d.name!.trim(), color: d.color ?? '#007aff', logo: d.logo, note: d.note, order: d.order ?? Date.now() }, logo?.blob ?? null)}
+        >
+          {value?.id ? 'Save' : `Add ${noun}`}
+        </SaveButton>
+        {value?.id && <DeleteButton label={`Delete ${noun}, its projects and tasks`} onConfirm={() => onDelete(value as Client)} />}
+      </div>
+    </BottomSheet>
+  )
+}
+
+function ProjectSheet({ value, photos, count, onClose, onSave, onDelete }: { value: Partial<Project> | null; photos: Record<string, string>; count: number; onClose: () => void; onSave: (p: Project, logo?: Blob | null) => void; onDelete: (p: Project) => void }) {
+  const [d, setD] = useState<Partial<Project>>({})
+  const [logo, setLogo] = useState<{ blob: Blob; url: string } | null>(null)
+  useEffect(() => {
+    if (value) {
+      setD({ status: 'active', ...value })
+      setLogo(null)
+    }
+  }, [value])
+  return (
+    <BottomSheet open={!!value} onOpenChange={(o) => !o && onClose()} snapPoints={[0.85]} className="ios-sheet lg:max-w-[480px]" title={value?.id ? 'Edit project' : 'New project'}>
+      <div className="space-y-4 pb-10">
+        <input autoFocus={!value?.id} className={field} value={d.name ?? ''} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="e.g. Website redesign" />
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block">
+            <span className="mb-1 block text-[13px] text-[var(--label-2)]">Due (optional)</span>
+            <input type="date" className={field} value={d.due ?? ''} onChange={(e) => setD({ ...d, due: e.target.value || undefined })} />
+          </label>
+          <div>
+            <span className="mb-1 block text-[13px] text-[var(--label-2)]">Status</span>
+            <div className="flex rounded-[10px] bg-black/[.05] p-[3px]">
+              {(['active', 'paused', 'done'] as const).map((s) => (
+                <button key={s} onClick={() => setD({ ...d, status: s })} className={`flex-1 rounded-[8px] py-1.5 text-[13px] font-semibold capitalize ${d.status === s ? 'bg-white shadow-sm' : 'text-[var(--label-2)]'}`}>
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <textarea className={`${field} min-h-[70px]`} value={d.note ?? ''} onChange={(e) => setD({ ...d, note: e.target.value || undefined })} placeholder="Notes, links, brief (optional)" />
+        <div>
+          <p className="mb-1.5 text-[13px] text-[var(--label-2)]">Project logo (optional, else the client’s)</p>
+          <LogoPicker current={logo?.url ?? (d.logo ? photos[d.logo] : undefined)} color="#8e8e93" name={d.name ?? ''} onPick={(blob, url) => setLogo({ blob, url })} />
+        </div>
+        <SaveButton disabled={!d.name?.trim() || !d.client} onClick={() => onSave({ id: d.id ?? newWorkId('wp'), client: d.client!, name: d.name!.trim(), status: d.status ?? 'active', due: d.due, logo: d.logo, note: d.note, order: d.order ?? count }, logo?.blob ?? null)}>
+          {value?.id ? 'Save' : 'Create project'}
+        </SaveButton>
+        {value?.id && <DeleteButton label="Delete project and its tasks" onConfirm={() => onDelete(value as Project)} />}
+      </div>
+    </BottomSheet>
+  )
+}
+
+function TaskSheet({ value, onClose, onSave, onDelete }: { value: Task | null; onClose: () => void; onSave: (t: Task) => void; onDelete: (t: Task) => void }) {
+  const [d, setD] = useState<Task | null>(null)
+  useEffect(() => {
+    if (value) setD(value)
+  }, [value])
+  return (
+    <BottomSheet open={!!value} onOpenChange={(o) => !o && onClose()} snapPoints={['auto']} className="ios-sheet lg:max-w-[480px]" title="Task">
+      {d && (
+        <div className="space-y-4 pb-10">
+          <input className={field} value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} />
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block">
+              <span className="mb-1 block text-[13px] text-[var(--label-2)]">Due</span>
+              <input type="date" className={field} value={d.due ?? ''} onChange={(e) => setD({ ...d, due: e.target.value || undefined })} />
+            </label>
+            <div>
+              <span className="mb-1 block text-[13px] text-[var(--label-2)]">Priority</span>
+              <button onClick={() => setD({ ...d, priority: d.priority === 'high' ? 'normal' : 'high' })} className={`flex w-full items-center justify-center gap-1.5 rounded-[10px] py-2.5 text-[15px] font-semibold ${d.priority === 'high' ? 'bg-[#ff9500] text-white' : 'bg-black/[.05]'}`}>
+                <Flag className="size-4" /> {d.priority === 'high' ? 'High' : 'Normal'}
+              </button>
+            </div>
+          </div>
+          <textarea className={`${field} min-h-[70px]`} value={d.note ?? ''} onChange={(e) => setD({ ...d, note: e.target.value || undefined })} placeholder="Notes (optional)" />
+          <SaveButton disabled={!d.title.trim()} onClick={() => onSave({ ...d, title: d.title.trim() })}>
+            Save
+          </SaveButton>
+          <DeleteButton label="Delete task" onConfirm={() => onDelete(d)} />
+        </div>
+      )}
+    </BottomSheet>
+  )
+}
