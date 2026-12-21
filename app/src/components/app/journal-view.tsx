@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 
 import { BRUSH_MEALS, CHECK_ITEMS, FITNESS_ITEMS, SIMBANG_GABI, brushId, dateOf, keyOf, type Entry, type JournalExtras } from '@/lib/store'
 import { DayCard } from './day-card'
+import type { SleepSession } from '@/lib/sleep'
 import { LargeTitle, Section, haptic } from './ios'
 
 /** The journal: a calendar, and the card for the chosen day (today by default). */
@@ -20,7 +21,11 @@ export function JournalView({
   onSaveNote,
   onAchievements,
   level,
+  sleepSessions = [],
+  onSetSleep,
 }: {
+  sleepSessions?: SleepSession[]
+  onSetSleep?: (start: number, end: number, replaceId?: string) => void
   /** Food saves (journal notes and other non-food entries are passed separately). */
   entries: Entry[]
   photos: Record<string, string>
@@ -154,6 +159,8 @@ export function JournalView({
           photos={photos}
           onOpen={onOpen}
           onSaveNote={onSaveNote}
+          night={sleepSessions.filter((s) => s.dateKey === picked && !s.nap).sort((a, b) => b.end - b.start - (a.end - a.start))[0]}
+          onSetSleep={onSetSleep}
         />
       </div>
     </div>

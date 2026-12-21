@@ -11,7 +11,7 @@ export const isMoney = (e: Entry) => e.foodId === MONEY_ACCOUNT || e.foodId === 
 export type AccountKind = 'cash' | 'bank' | 'ewallet' | 'credit' | 'loan'
 /** Credit cards and loans hold what you owe, not money you have. */
 export const isOwed = (k: AccountKind) => k === 'credit' || k === 'loan'
-export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number }
+export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number }
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
 /** covered: paid by someone else (e.g. parents), so it never touches your balances or spending. */
 export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string; covered?: boolean }
@@ -34,7 +34,7 @@ export const MY_ACCOUNTS: Omit<Account, 'id'>[] = [
   { name: 'Maya', kind: 'ewallet', color: '#34c759', opening: 0 },
   { name: 'ShopeePay', kind: 'ewallet', color: '#ee4d2d', opening: 0 },
   { name: 'Wise', kind: 'bank', color: '#9fe870', opening: 0 },
-  { name: 'MariBank Credit', kind: 'credit', color: '#ff6a00', opening: 0, cashback: 2 },
+  { name: 'MariBank Credit', kind: 'credit', color: '#ff6a00', opening: 0, cashback: 2, cashbackDay: 15 },
 ]
 
 /** The account to use when none is named: the main one, else the first non-credit one. */
@@ -70,6 +70,7 @@ export const CATEGORIES: { id: string; label: string; emoji: string; income?: bo
   { id: 'freelance', label: 'Freelance', emoji: '🧑‍💻', income: true },
   { id: 'gift', label: 'Gift', emoji: '🎁', income: true },
   { id: 'shares', label: 'Subscription shares', emoji: '🤝', income: true },
+  { id: 'cashback', label: 'Cashback', emoji: '💸', income: true },
   { id: 'other-income', label: 'Other income', emoji: '➕', income: true },
 ]
 export const catOf = (id: string) => CATEGORIES.find((c) => c.id === id) ?? CATEGORIES.find((c) => c.id === 'other')!
@@ -413,6 +414,10 @@ export function moneySummary(d: MoneyData, now = new Date()): string {
   lines.push(`Totals: have ₱${t.have}, owe ₱${t.owe}, net ₱${t.net}`)
   const cbk = cashbackOf(d, now)
   if (cbk.total) lines.push(`Estimated card cashback: ₱${cbk.thisMonth} this month, ₱${cbk.total} total`)
+  for (const a of d.accounts) {
+    const pc = pendingCashback(a, d.txs, now)
+    if (pc?.pending) lines.push(`${a.name} cashback pending: ₱${pc.pending}${pc.next ? `, credited ${pc.next.toDateString()}` : ''}`)
+  }
   lines.push('\nAccounts:')
   for (const a of d.accounts) lines.push(`- ${a.name} (${KIND_LOOK[a.kind].label}${a.main ? ', main' : ''}): ${isOwed(a.kind) ? 'owed' : 'balance'} ₱${balanceOf(a, d.txs)}${a.limit ? `, limit ₱${a.limit}` : ''}${a.monthly ? `, pays ₱${a.monthly}/month on day ${a.dueDay}` : ''}${a.cashback ? `, ${a.cashback}% cashback` : ''}`)
   const inc = d.bills.filter((b) => b.kind === 'income')
@@ -499,4 +504,44 @@ export function shareStatus(b: Bill, txs: Tx[], now = new Date()) {
   const owedToYou = people.filter((p) => !p.paid).reduce((s, p) => s + p.amount, 0)
   const yours = Math.max(0, b.amount - people.reduce((s, p) => s + p.amount, 0))
   return { people, collected, owedToYou, yours }
+}
+
+/** Cashback earned but not yet credited, and when it lands. */
+export function pendingCashback(a: Account, txs: Tx[], now = new Date()) {
+  if (a.kind !== 'credit' || !a.cashback) return null
+  const since = a.cashbackSince ?? 0
+  let pending = a.cashbackStart ?? 0
+  for (const t of txs) {
+    if (t.at < since || t.covered) continue
+    if (t.account === a.id && t.kind === 'expense') pending += (t.amount * a.cashback) / 100
+    if (t.kind === 'income' && t.category === 'cashback' && t.bill === `cashback-${a.id}`) pending -= t.amount
+  }
+  pending = Math.max(0, Math.round(pending * 100) / 100)
+  let next: Date | null = null
+  if (a.cashbackDay) {
+    next = new Date(now.getFullYear(), now.getMonth(), a.cashbackDay)
+    if (next.getTime() < new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) next = new Date(now.getFullYear(), now.getMonth() + 1, a.cashbackDay)
+  }
+  return { pending, next }
+}
+
+/* ───────── forecast ───────── */
+
+/** Money still coming in and still due before the month ends, and what's left after. */
+export function monthForecast(d: MoneyData, now = new Date()) {
+  const t = totals(d)
+  const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59)
+  const incoming: { label: string; amount: number }[] = []
+  for (const p of incomeStatus(d.bills, d.txs, now)) if (!p.received && p.daysLeft >= (p.bill.orNextDay ? -1 : 0) && p.bill.amount > 0) incoming.push({ label: p.bill.name, amount: p.bill.amount })
+  for (const a of d.accounts) {
+    const pc = pendingCashback(a, d.txs, now)
+    if (pc?.pending && pc.next && pc.next <= endOfMonth) incoming.push({ label: `${a.name} cashback`, amount: pc.pending })
+  }
+  for (const b of d.bills) if (b.share?.length) for (const p of shareStatus(b, d.txs, now).people) if (!p.paid) incoming.push({ label: `${p.name} (${b.name})`, amount: p.amount })
+  const dues: { label: string; amount: number }[] = []
+  for (const s of billStatus(d.bills, d.txs, now, d.accounts)) if (!s.paid && !s.nextMonth && !s.bill.parents && s.bill.amount > 0) dues.push({ label: s.bill.name.replace(' · to pay', ''), amount: s.bill.amount })
+  const sum = (l: { amount: number }[]) => Math.round(l.reduce((s, x) => s + x.amount, 0) * 100) / 100
+  const inSum = sum(incoming)
+  const dueSum = sum(dues)
+  return { incoming, dues, inSum, dueSum, after: Math.round((t.have + inSum - dueSum) * 100) / 100, endOfMonth }
 }

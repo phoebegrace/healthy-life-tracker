@@ -1,4 +1,4 @@
-import { fmtMins } from '@/lib/sleep'
+import { fmtClock, fmtMins } from '@/lib/sleep'
 import { Check, PenLine } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
@@ -49,7 +49,11 @@ export function DayCard({
   glasses,
   checks,
   onSaveNote,
+  night,
+  onSetSleep,
 }: {
+  night?: { id: string; start: number; end: number }
+  onSetSleep?: (start: number, end: number, replaceId?: string) => void
   dateKey: string
   todayKey: string
   food: Entry[]
@@ -66,10 +70,28 @@ export function DayCard({
   const mood = note?.name ?? ''
   const extras = extrasOf(note)
   const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState({ text, mood, ...extras })
+  const hhmm = (t: number) => {
+    const x = new Date(t)
+    return `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`
+  }
+  const initDraft = () => ({ text, mood, ...extrasOf(note), bed: night ? hhmm(night.start) : '', wake: night ? hhmm(night.end) : '' })
+  const [draft, setDraft] = useState(initDraft)
   useEffect(() => {
-    if (!editing) setDraft({ text, mood, ...extrasOf(note) })
-  }, [note, text, mood, editing])
+    if (!editing) setDraft(initDraft())
+  }, [note, text, mood, editing, night]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** Bedtime and wake-up on this day; bedtime after wake-up means the night before. */
+  const sleepRange = (bed: string, wake: string) => {
+    if (!bed || !wake) return null
+    const [wh, wm] = wake.split(':').map(Number)
+    const [bh, bm] = bed.split(':').map(Number)
+    const end = dateOf(dateKey)
+    end.setHours(wh, wm, 0, 0)
+    const start = new Date(end)
+    start.setHours(bh, bm, 0, 0)
+    if (start >= end) start.setDate(start.getDate() - 1)
+    return { start: start.getTime(), end: end.getTime() }
+  }
+  const draftRange = sleepRange(draft.bed, draft.wake)
 
   const isToday = dateKey === todayKey
   const d = dateOf(dateKey)
@@ -84,7 +106,8 @@ export function DayCard({
   if (checks.isDone(dateKey, SIMBANG_GABI)) done.push('Simbang Gabi')
 
   const chips: { label: string; good?: boolean }[] = []
-  if (sleepMins > 0) chips.push({ label: `😴 ${fmtMins(sleepMins)} sleep`, good: sleepMins >= 420 })
+  if (night) chips.push({ label: `😴 ${fmtClock(night.start)}–${fmtClock(night.end)} · ${fmtMins(sleepMins || (night.end - night.start) / 60000)}`, good: (sleepMins || (night.end - night.start) / 60000) >= 420 })
+  else if (sleepMins > 0) chips.push({ label: `😴 ${fmtMins(sleepMins)} sleep`, good: sleepMins >= 420 })
   else if (extras.sleep) chips.push({ label: `😴 ${extras.sleep}${extras.sleep >= 9 ? '+' : ''}h sleep`, good: extras.sleep >= 7 })
   if (extras.energy) chips.push({ label: `${ENERGY[extras.energy - 1]} energy ${extras.energy}/5` })
   if (steps > 0) chips.push({ label: `👟 ${fmt(steps)} steps` })
@@ -99,9 +122,10 @@ export function DayCard({
     onSaveNote(dateKey, draft.text.trim(), draft.mood, {
       highlight: draft.highlight?.trim() || undefined,
       grateful: draft.grateful?.trim() || undefined,
-      sleep: draft.sleep,
+      sleep: draftRange ? undefined : draft.sleep,
       energy: draft.energy,
     })
+    if (draftRange && onSetSleep && (!night || night.start !== draftRange.start || night.end !== draftRange.end)) onSetSleep(draftRange.start, draftRange.end, night?.id)
     setEditing(false)
     haptic()
   }
@@ -132,7 +156,21 @@ export function DayCard({
               <p className="mb-1.5 text-[13px] font-semibold text-[var(--label-2)]">Grateful for</p>
               <input className={field} value={draft.grateful ?? ''} onChange={(e) => setDraft({ ...draft, grateful: e.target.value })} placeholder="One thing you're thankful for" />
             </div>
-            <Chips label="Sleep last night" options={SLEEP} value={draft.sleep} onChange={(v) => setDraft({ ...draft, sleep: v })} render={(v) => (v === 9 ? '9h+' : `${v}h`)} />
+            <div>
+              <p className="mb-1.5 text-[13px] font-semibold text-[var(--label-2)] uppercase">Sleep last night</p>
+              <div className="flex gap-3">
+                <label className="flex-1">
+                  <span className="block text-[13px] text-[var(--label-2)]">Fell asleep</span>
+                  <input type="time" value={draft.bed} onChange={(e) => setDraft({ ...draft, bed: e.target.value })} className={`${field} mt-1`} />
+                </label>
+                <label className="flex-1">
+                  <span className="block text-[13px] text-[var(--label-2)]">Woke up</span>
+                  <input type="time" value={draft.wake} onChange={(e) => setDraft({ ...draft, wake: e.target.value })} className={`${field} mt-1`} />
+                </label>
+              </div>
+              {draftRange && <p className="mt-1.5 text-[14px] font-semibold" style={{ color: draftRange.end - draftRange.start >= 7 * 3600000 ? '#248a3d' : 'var(--label-2)' }}>😴 {fmtMins((draftRange.end - draftRange.start) / 60000)} of sleep</p>}
+            </div>
+            {!draftRange && <Chips label="Or just the hours" options={SLEEP} value={draft.sleep} onChange={(v) => setDraft({ ...draft, sleep: v })} render={(v) => (v === 9 ? '9h+' : `${v}h`)} />}
             <Chips label="Energy" options={[1, 2, 3, 4, 5]} value={draft.energy} onChange={(v) => setDraft({ ...draft, energy: v })} render={(v) => ENERGY[v - 1]} />
             <div className="flex justify-end gap-2 pt-1">
               <button onClick={() => setEditing(false)} className="rounded-full px-4 py-2 text-[15px] text-[var(--label-2)]">

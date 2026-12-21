@@ -13,6 +13,8 @@ import {
   goalPace,
   cashbackOf,
   shareStatus,
+  pendingCashback,
+  monthForecast,
   shareKey,
   type Goal,
   mainAccount,
@@ -64,6 +66,10 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
   const [addTo, setAddTo] = useState<Goal | null>(null)
   const t = totals(data)
   const cb = cashbackOf(data)
+  const fc = monthForecast(data)
+  const [fcOpen, setFcOpen] = useState(false)
+  const pendingCb = data.accounts.map((a) => ({ a, p: pendingCashback(a, data.txs) })).filter((x) => x.p && (x.p.pending > 0 || x.a.cashbackDay))
+  const pendingTotal = pendingCb.reduce((s, x) => s + (x.p?.pending ?? 0), 0)
   const month = monthKey(new Date())
   const sum = monthSummary(data.txs, month)
   const bills = billStatus(data.bills, data.txs, new Date(), data.accounts)
@@ -102,11 +108,11 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
             <br />
             <span className="text-[17px] font-semibold tabular-nums">{peso(t.net)}</span>
           </span>
-          {cb.total > 0 && (
+          {(cb.total > 0 || pendingTotal > 0) && (
             <span>
-              <span className="opacity-75">Cashback</span>
+              <span className="opacity-75">Cashback pending</span>
               <br />
-              <span className="text-[17px] font-semibold tabular-nums">{peso(cb.thisMonth)}</span>
+              <span className="text-[17px] font-semibold tabular-nums">{peso(pendingTotal || cb.thisMonth)}</span>
             </span>
           )}
           <span>
@@ -115,6 +121,39 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
             <span className="text-[17px] font-semibold tabular-nums">{peso(sum.spent)}</span>
           </span>
         </div>
+        {(fc.inSum > 0 || fc.dueSum > 0) && (
+          <button onClick={() => setFcOpen((o) => !o)} className="mt-4 block w-full rounded-[14px] bg-white/15 p-3 text-left">
+            <span className="flex items-baseline justify-between text-[14px]">
+              <span className="opacity-85">Coming in</span>
+              <span className="font-semibold tabular-nums">{peso(fc.inSum, true)}</span>
+            </span>
+            <span className="mt-0.5 flex items-baseline justify-between text-[14px]">
+              <span className="opacity-85">Dues left this month</span>
+              <span className="font-semibold tabular-nums">−{peso(fc.dueSum)}</span>
+            </span>
+            <span className="mt-1.5 flex items-baseline justify-between border-t border-white/25 pt-1.5">
+              <span className="text-[14px] opacity-85">After dues by {fc.endOfMonth.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+              <span className="text-[22px] font-bold tabular-nums">{peso(fc.after)}</span>
+            </span>
+            {fcOpen && (
+              <span className="mt-2 block space-y-0.5 border-t border-white/25 pt-2 text-[13px] opacity-90">
+                {fc.incoming.map((x, i) => (
+                  <span key={`i${i}`} className="flex justify-between">
+                    <span>＋ {x.label}</span>
+                    <span className="tabular-nums">{peso(x.amount)}</span>
+                  </span>
+                ))}
+                {fc.dues.map((x, i) => (
+                  <span key={`d${i}`} className="flex justify-between">
+                    <span>− {x.label}</span>
+                    <span className="tabular-nums">{peso(x.amount)}</span>
+                  </span>
+                ))}
+              </span>
+            )}
+            <span className="mt-1 block text-center text-[11px] opacity-70">{fcOpen ? 'Hide details' : 'Tap for details'}</span>
+          </button>
+        )}
       </div>
 
       <div className="mx-4 grid grid-cols-4 gap-2">
@@ -190,7 +229,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
                       {KIND_LOOK[a.kind].label}
                       {a.kind === 'credit' && a.limit ? ` · ${peso(Math.max(0, a.limit - b))} available` : ''}
                       {a.kind === 'credit' && a.dueDay && b > 0 ? ` · pay by the ${ordinal(a.dueDay)}` : ''}
-                      {a.cashback ? ` · ${a.cashback}% back${cb.byCard[a.id] ? ` (${peso(cb.byCard[a.id])} this month)` : ''}` : ''}
+                      {a.cashback ? ` · ${a.cashback}% back` : ''}
                       {a.kind === 'loan' && a.monthly ? ` · ${peso(a.monthly)}/mo${b > 0 && a.monthly ? ` · ~${Math.ceil(b / a.monthly)} months left` : ''}` : ''}
                       {a.kind === 'loan' && b <= 0 ? ' · Paid off 🎉' : ''}
                     </span>
@@ -278,6 +317,24 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
         }
         footer={paydays.length ? `About ${peso(Math.round(expectedMonthlyIncome(data.bills)))} a month on average. Tap “Received” when it lands.` : 'Your salary, freelance clients and other regular income.'}
       >
+        {pendingCb.map(({ a, p }) =>
+          p ? (
+            <div key={a.id} className="flex items-center gap-3 border-b border-black/[.06] px-4 py-3">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[17px] leading-tight">💸 {a.name} cashback</span>
+                <span className="text-[13px] text-[var(--label-2)]">
+                  {p.next ? `Credited ${p.next.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Pending'} · grows {a.cashback}% with every purchase
+                </span>
+              </span>
+              <span className="text-[16px] tabular-nums text-[#248a3d]">{peso(p.pending, true)}</span>
+              {p.pending > 0 && (
+                <motion.button whileTap={{ scale: 0.94 }} onClick={() => setTxOpen({ kind: 'income', billKey: `cashback-${a.id}`, amount: p.pending, account: a.id, note: `${a.name} cashback`, category: 'cashback' })} className="rounded-full px-3 py-1.5 text-[14px] font-semibold text-white" style={{ background: GREEN }}>
+                  Received
+                </motion.button>
+              )}
+            </div>
+          ) : null,
+        )}
         {paydays.length ? (
           <div className="divide-y divide-black/[.06]">
             {paydays.map((p) => (
@@ -694,6 +751,8 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
   const [monthly, setMonthly] = useState('')
   const [dueDay, setDueDay] = useState('')
   const [cashback, setCashback] = useState('')
+  const [cbStart, setCbStart] = useState('')
+  const [cbDay, setCbDay] = useState('')
   useEffect(() => {
     if (!open) return
     setName(a?.name ?? '')
@@ -705,6 +764,8 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
     setMonthly(a?.monthly ? String(a.monthly) : '')
     setDueDay(a?.dueDay ? String(a.dueDay) : '')
     setCashback(a?.cashback ? String(a.cashback) : '')
+    setCbStart(a?.cashbackStart ? String(a.cashbackStart) : '')
+    setCbDay(a?.cashbackDay ? String(a.cashbackDay) : '')
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const presets = MY_ACCOUNTS
   return (
@@ -721,6 +782,7 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
                   setColor(p.color)
                   setMain(!!p.main)
                   setCashback(p.cashback ? String(p.cashback) : '')
+                  setCbDay(p.cashbackDay ? String(p.cashbackDay) : '')
                 }}
                 className="rounded-full bg-black/[.05] px-3.5 py-2 text-[15px]"
               >
@@ -753,6 +815,16 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
             </Field>
           </div>
         )}
+        {kind === 'credit' && parseFloat(cashback) > 0 && (
+          <div className="flex gap-3">
+            <Field label="Cashback earned so far">
+              <input inputMode="decimal" value={cbStart} onChange={(e) => setCbStart(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 11.52" className={inputCls} />
+            </Field>
+            <Field label="Credited on day">
+              <input inputMode="numeric" value={cbDay} onChange={(e) => setCbDay(e.target.value.replace(/\D/g, ''))} placeholder="e.g. 15" className={inputCls} />
+            </Field>
+          </div>
+        )}
         <div className="flex gap-2.5">
           {ACCOUNT_COLORS.map((c) => (
             <button key={c} aria-label={`Color ${c}`} onClick={() => setColor(c)} className="size-8 rounded-full" style={{ background: c, outline: color === c ? `3px solid ${c}55` : undefined, outlineOffset: 2 }} />
@@ -780,7 +852,7 @@ function AccountSheet({ open, a, onClose, onSave, onDelete }: { open: boolean; a
         <motion.button
           whileTap={{ scale: 0.97 }}
           disabled={!name.trim()}
-          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, color, main: !isOwed(kind) && main, monthly: kind === 'loan' ? parseFloat(monthly) || undefined : undefined, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || 1)) : kind === 'credit' && dueDay ? Math.min(31, Math.max(1, parseInt(dueDay))) : undefined })}
+          onClick={() => onSave({ name: name.trim(), kind, opening: parseFloat(opening) || 0, limit: kind === 'credit' ? parseFloat(limit) || undefined : undefined, cashback: kind === 'credit' ? parseFloat(cashback) || undefined : undefined, ...(kind === 'credit' && parseFloat(cashback) > 0 ? { cashbackStart: parseFloat(cbStart) || 0, cashbackSince: cbStart !== (a?.cashbackStart ? String(a.cashbackStart) : '') || !a?.cashbackSince ? Math.floor(Date.now() / 60000) * 60000 : a.cashbackSince, cashbackDay: cbDay ? Math.min(31, Math.max(1, parseInt(cbDay))) : undefined } : {}), color, main: !isOwed(kind) && main, monthly: kind === 'loan' ? parseFloat(monthly) || undefined : undefined, dueDay: kind === 'loan' ? Math.min(31, Math.max(1, parseInt(dueDay) || 1)) : kind === 'credit' && dueDay ? Math.min(31, Math.max(1, parseInt(dueDay))) : undefined })}
           className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40"
           style={{ background: GREEN }}
         >
