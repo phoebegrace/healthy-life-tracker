@@ -1,10 +1,10 @@
-import { BookOpen, Briefcase, Camera, Check, ChevronLeft, ChevronRight, ExternalLink, Flag, Lightbulb as Idea, Link2, ArrowRight, Gamepad2, Home, Lightbulb, MoreHorizontal, Music, Palette, Plus, Rocket, ShoppingBag, Star, Trash2, type LucideIcon } from 'lucide-react'
+import { Clapperboard, Gamepad2 as Game, Globe, GraduationCap, Megaphone, Newspaper, Smartphone, TrendingUp, Tv, Folder as FolderGlyph, BookOpen, Briefcase, Camera, Check, ChevronLeft, ChevronRight, ExternalLink, Flag, Lightbulb as Idea, Link2, ArrowRight, Gamepad2, Home, Lightbulb, MoreHorizontal, Music, Palette, Plus, Rocket, ShoppingBag, Star, Trash2, type LucideIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { BottomSheet } from '@/components/motion/bottom-sheet'
 import { shrinkPhoto } from '@/lib/store'
-import { CADENCE, CLIENT_COLORS, DEFAULT_FOLDER, FOLDER_ICONS, STATUS, fullUrl, hostOf, statusLabel, statusShort, dueLabel, isDueToday, isOverdue, newWorkId, progress, todayISO, type Client, type Folder, type Project, type Task, type WorkData } from '@/lib/work'
+import { CADENCE, sortProjects, startedLabel, type ProjectSort, LINK_PRESETS, PROJECT_CATEGORIES, categoryOf, linkColor, CLIENT_COLORS, DEFAULT_FOLDER, FOLDER_ICONS, STATUS, fullUrl, hostOf, statusLabel, statusShort, dueLabel, isDueToday, isOverdue, newWorkId, progress, todayISO, type Client, type Folder, type Project, type Task, type WorkData } from '@/lib/work'
 import { LargeTitle, Section, haptic } from './ios'
 
 export type WorkActions = {
@@ -18,7 +18,7 @@ export type WorkActions = {
   deleteTask: (t: Task) => void
 }
 
-const ICONS: Record<string, LucideIcon> = { briefcase: Briefcase, rocket: Rocket, palette: Palette, gamepad: Gamepad2, music: Music, book: BookOpen, bag: ShoppingBag, lightbulb: Lightbulb, home: Home, star: Star }
+const ICONS: Record<string, LucideIcon> = { globe: Globe, game: Game, phone: Smartphone, megaphone: Megaphone, clapper: Clapperboard, tv: Tv, news: Newspaper, trend: TrendingUp, school: GraduationCap, folder: FolderGlyph, briefcase: Briefcase, rocket: Rocket, palette: Palette, gamepad: Gamepad2, music: Music, book: BookOpen, bag: ShoppingBag, lightbulb: Lightbulb, home: Home, star: Star }
 export const FolderIcon = ({ name, className = 'size-4' }: { name: string; className?: string }) => {
   const I = ICONS[name] ?? Briefcase
   return <I className={className} strokeWidth={2.2} />
@@ -194,8 +194,37 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
 
   const clientsHere = data.clients.filter((c) => c.folder === folder.id)
   // Projects without a client sit on the main Work screen.
-  const loose = data.projects.filter((p) => !p.client || !data.clients.some((c) => c.id === p.client))
-  const projectsOf = (cid: string) => data.projects.filter((p) => p.client === cid)
+  const [sortBy, setSortBy] = useState<ProjectSort>(() => {
+    try {
+      return (localStorage.getItem('work-sort') as ProjectSort) || 'name'
+    } catch {
+      return 'name'
+    }
+  })
+  const changeSort = (s: ProjectSort) => {
+    setSortBy(s)
+    try {
+      localStorage.setItem('work-sort', s)
+    } catch {
+      /* private mode */
+    }
+  }
+  const sortSwitch = (
+    <div className="flex items-center gap-1 rounded-full bg-black/[.05] p-[3px] text-[13px] font-semibold">
+      {(
+        [
+          ['name', 'A–Z'],
+          ['started', 'Started'],
+        ] as const
+      ).map(([id, label]) => (
+        <button key={id} onClick={() => changeSort(id)} className={`rounded-full px-2.5 py-1 ${sortBy === id ? 'bg-white shadow-sm' : 'text-[var(--label-2)]'}`}>
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+  const loose = sortProjects(data.projects.filter((p) => !p.client || !data.clients.some((c) => c.id === p.client)), sortBy)
+  const projectsOf = (cid: string) => sortProjects(data.projects.filter((p) => p.client === cid), sortBy)
   const tasksOf = (pid: string) => data.tasks.filter((t) => t.project === pid)
   const tasksOfClient = (cid: string) => {
     const ids = new Set(projectsOf(cid).map((p) => p.id))
@@ -248,9 +277,12 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
             <Section
               title="Projects"
               action={
+                <span className="flex items-center gap-3">
+                  {sortSwitch}
                 <button onClick={() => setProjectSheet({ client: client.id })} className="flex items-center gap-1 text-[15px] font-semibold text-[#007aff]">
                   <Plus className="size-4" /> Project
                 </button>
+                </span>
               }
             >
               {projectsOf(client.id).length === 0 ? (
@@ -342,9 +374,12 @@ export function WorkView({ data, photos, actions, workLine }: { data: WorkData; 
             <Section
               title="Projects"
               action={
+                <span className="flex items-center gap-3">
+                  {sortSwitch}
                 <button onClick={() => setProjectSheet({ client: '' })} className="flex items-center gap-1 text-[15px] font-semibold text-[#007aff]">
                   <Plus className="size-4" /> Project
                 </button>
+                </span>
               }
               footer="Projects on their own, without a folder or client."
             >
@@ -607,7 +642,17 @@ function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTa
       <div className="mx-4 flex items-center gap-3.5">
         <Logo src={project.logo ? photos[project.logo] : client?.logo ? photos[client.logo] : undefined} name={project.name} color={color} size={56} />
         <div className="min-w-0 flex-1">
-          {client && <p className="text-[13px] font-semibold text-[var(--label-2)]">{client.name}</p>}
+          {(client || project.category) && (
+            <p className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--label-2)]">
+              {client?.name}
+              {client && project.category ? ' · ' : ''}
+              {project.category && (
+                <span className="inline-flex items-center gap-1" style={{ color: categoryOf(project.category)!.color }}>
+                  <FolderIcon name={categoryOf(project.category)!.icon} className="size-3.5" /> {categoryOf(project.category)!.label}
+                </span>
+              )}
+            </p>
+          )}
           <h1 className="text-[26px] leading-tight font-bold">{project.name}</h1>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[14px] text-[var(--label-2)]">
             <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: `${(STATUS[project.status] ?? STATUS.active).color}1f`, color: (STATUS[project.status] ?? STATUS.active).color }}>
@@ -620,6 +665,7 @@ function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTa
               </a>
             )}
             {project.due ? <span>· due {dueLabel(project.due)}</span> : null}
+            {project.started ? <span>· started {startedLabel(project.started)}</span> : null}
           </p>
         </div>
       </div>
@@ -647,7 +693,7 @@ function ProjectPage({ project, client, photos, tasks, onToggle, onAdd, onOpenTa
           <div className="divide-y divide-black/[.06] border-t border-black/[.06]">
             {project.links!.map((l) => (
               <a key={l.id} href={fullUrl(l.url)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 px-4 py-3 active:bg-black/[.04]">
-                <span className="grid size-8 shrink-0 place-items-center rounded-[8px] bg-[#007aff]/10 text-[#007aff]">
+                <span className="grid size-8 shrink-0 place-items-center rounded-[8px]" style={{ background: `${linkColor(l)}1a`, color: linkColor(l) }}>
                   <Link2 className="size-4" />
                 </span>
                 <span className="min-w-0 flex-1">
@@ -849,7 +895,7 @@ function ProjectSheet({ value, photos, count, onClose, onSave, onDelete }: { val
   const [logo, setLogo] = useState<{ blob: Blob; url: string } | null>(null)
   useEffect(() => {
     if (value) {
-      setD({ status: 'active', ...value })
+      setD({ status: 'active', ...(value.id ? {} : { started: todayISO() }), ...value })
       setLogo(null)
     }
   }, [value])
@@ -858,7 +904,11 @@ function ProjectSheet({ value, photos, count, onClose, onSave, onDelete }: { val
       <div className="space-y-4 pb-10">
         <input autoFocus={!value?.id} className={field} value={d.name ?? ''} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="e.g. Website redesign" />
         <div className="grid grid-cols-2 gap-2">
-          <label className="block">
+          <label className="block min-w-0">
+            <span className="mb-1 block text-[13px] text-[var(--label-2)]">Date started</span>
+            <input type="date" className={field} value={d.started ?? ''} onChange={(e) => setD({ ...d, started: e.target.value || undefined })} />
+          </label>
+          <label className="block min-w-0">
             <span className="mb-1 block text-[13px] text-[var(--label-2)]">Due (optional)</span>
             <input type="date" className={field} value={d.due ?? ''} onChange={(e) => setD({ ...d, due: e.target.value || undefined })} />
           </label>
@@ -882,6 +932,22 @@ function ProjectSheet({ value, photos, count, onClose, onSave, onDelete }: { val
             </div>
           )}
         </div>
+        <div>
+          <span className="mb-1.5 block text-[13px] text-[var(--label-2)]">Category</span>
+          <div className="flex flex-wrap gap-2">
+            {PROJECT_CATEGORIES.map((c) => (
+              <button key={c.id} onClick={() => setD({ ...d, category: d.category === c.id ? undefined : c.id })} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] font-semibold ${d.category === c.id ? 'text-white' : 'bg-black/[.05]'}`} style={d.category === c.id ? { background: c.color } : undefined}>
+                <FolderIcon name={c.icon} className="size-4" /> {c.label}
+              </button>
+            ))}
+            <input
+              value={d.category && !PROJECT_CATEGORIES.some((c) => c.id === d.category) ? d.category : ''}
+              onChange={(e) => setD({ ...d, category: e.target.value || undefined })}
+              placeholder="Other…"
+              className="w-[110px] rounded-full bg-black/[.05] px-3 py-1.5 text-[14px] outline-none"
+            />
+          </div>
+        </div>
         <label className="block">
           <span className="mb-1 block text-[13px] text-[var(--label-2)]">Details</span>
           <textarea className={`${field} min-h-[90px]`} value={d.note ?? ''} onChange={(e) => setD({ ...d, note: e.target.value || undefined })} placeholder="What it is, the goal, who it’s for, the brief…" />
@@ -892,22 +958,29 @@ function ProjectSheet({ value, photos, count, onClose, onSave, onDelete }: { val
             {(d.links ?? []).map((l, i) => (
               <div key={l.id} className="flex gap-2">
                 <input className={`${field} w-[38%]`} value={l.label} onChange={(e) => setD({ ...d, links: d.links!.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} placeholder="Label" />
-                <input className={field} inputMode="url" autoCapitalize="none" value={l.url} onChange={(e) => setD({ ...d, links: d.links!.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) })} placeholder="https://…" />
+                <input className={field} inputMode="url" autoCapitalize="none" value={l.url} onChange={(e) => setD({ ...d, links: d.links!.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) })} placeholder={LINK_PRESETS.find((p) => p.label === l.label)?.hint ?? 'https://…'} />
                 <button onClick={() => setD({ ...d, links: d.links!.filter((_, j) => j !== i) })} aria-label="Remove link" className="shrink-0 px-1 text-[#ff3b30]">
                   <Trash2 className="size-4" />
                 </button>
               </div>
             ))}
           </div>
-          <button onClick={() => setD({ ...d, links: [...(d.links ?? []), { id: newWorkId('wk'), label: '', url: '' }] })} className="mt-2 flex items-center gap-1 text-[15px] font-semibold text-[#007aff]">
-            <Plus className="size-4" /> Add a link
-          </button>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {(d.category === 'social' ? LINK_PRESETS.slice(1, 8) : [LINK_PRESETS[0], ...LINK_PRESETS.slice(1, 5)]).map((lp) => (
+              <button key={lp.label} onClick={() => setD({ ...d, links: [...(d.links ?? []), { id: newWorkId('wk'), label: lp.label, url: '' }] })} className="flex items-center gap-1 rounded-full bg-black/[.05] px-2.5 py-1 text-[13px] font-semibold">
+                <span className="size-2 rounded-full" style={{ background: lp.color }} /> {lp.label}
+              </button>
+            ))}
+            <button onClick={() => setD({ ...d, links: [...(d.links ?? []), { id: newWorkId('wk'), label: '', url: '' }] })} className="flex items-center gap-1 rounded-full px-2 py-1 text-[13px] font-semibold text-[#007aff]">
+              <Plus className="size-3.5" /> Other link
+            </button>
+          </div>
         </div>
         <div>
           <p className="mb-1.5 text-[13px] text-[var(--label-2)]">Project logo (optional, else the client’s)</p>
           <LogoPicker current={logo?.url ?? (d.logo ? photos[d.logo] : undefined)} color="#8e8e93" name={d.name ?? ''} onPick={(blob, url) => setLogo({ blob, url })} />
         </div>
-        <SaveButton disabled={!d.name?.trim()} onClick={() => onSave({ id: d.id ?? newWorkId('wp'), client: d.client ?? '', name: d.name!.trim(), status: d.status ?? 'active', due: d.due, logo: d.logo, note: d.note, order: d.order ?? count, cadence: d.status === 'recurring' ? d.cadence ?? 'weekly' : undefined, links: (d.links ?? []).filter((l) => l.url.trim()).map((l) => ({ ...l, label: l.label.trim(), url: l.url.trim() })), plans: d.plans }, logo?.blob ?? null)}>
+        <SaveButton disabled={!d.name?.trim()} onClick={() => onSave({ id: d.id ?? newWorkId('wp'), client: d.client ?? '', name: d.name!.trim(), status: d.status ?? 'active', due: d.due, logo: d.logo, note: d.note, order: d.order ?? count, started: d.started, cadence: d.status === 'recurring' ? d.cadence ?? 'weekly' : undefined, category: d.category?.trim() || undefined, links: (d.links ?? []).filter((l) => l.url.trim()).map((l) => ({ ...l, label: l.label.trim(), url: l.url.trim() })), plans: d.plans }, logo?.blob ?? null)}>
           {value?.id ? 'Save' : 'Create project'}
         </SaveButton>
         {value?.id && <DeleteButton label="Delete project and its tasks" onConfirm={() => onDelete(value as Project)} />}
@@ -1085,9 +1158,16 @@ const liveLink = (p: Project) => (p.links ?? []).find((l) => /live|site|web|prod
 /** Under a project's name: its live link (tap to open), plus late and due notes. */
 function SubLine({ p, late, today }: { p: Project; late: number; today: string }) {
   const link = liveLink(p)
-  if (!link && !late && !p.due) return null
+  const cat = categoryOf(p.category)
+  if (!link && !late && !p.due && !cat) return null
   return (
     <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[13px] text-[var(--label-2)]">
+      {cat && (
+        <span className="inline-flex shrink-0 items-center gap-1" style={{ color: cat.color }}>
+          <FolderIcon name={cat.icon} className="size-3.5" />
+          {!link && cat.label}
+        </span>
+      )}
       {link && (
         <span
           role="link"

@@ -14,7 +14,7 @@ export type Cadence = 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
 export const CADENCE: Record<Cadence, string> = { daily: 'Daily', weekly: 'Weekly', biweekly: 'Every 2 weeks', monthly: 'Monthly', quarterly: 'Quarterly' }
 export type ProjectLink = { id: string; label: string; url: string }
 /** `note` holds the project details. `plans` are future ideas, not tasks yet. */
-export type Project = { id: string; client: string; name: string; status: ProjectStatus; due?: string; logo?: string; note?: string; order: number; links?: ProjectLink[]; plans?: { id: string; text: string }[]; notes?: { id: string; text: string; at: number }[]; cadence?: Cadence }
+export type Project = { id: string; client: string; name: string; status: ProjectStatus; due?: string; logo?: string; note?: string; order: number; links?: ProjectLink[]; plans?: { id: string; text: string }[]; notes?: { id: string; text: string; at: number }[]; cadence?: Cadence; category?: string; started?: string }
 /** Short label for lists: recurring projects just show how often. */
 export const statusShort = (p: Pick<Project, 'status' | 'cadence'>) => (p.status === 'recurring' && p.cadence ? CADENCE[p.cadence] : (STATUS[p.status] ?? STATUS.active).label)
 /** Status label, with how often for recurring projects (e.g. "Recurring · Weekly"). */
@@ -113,3 +113,49 @@ export function progress(tasks: Task[]) {
   const done = tasks.filter((t) => t.done).length
   return { done, total: tasks.length, open: tasks.length - done, pct: tasks.length ? done / tasks.length : 0 }
 }
+
+/** Project categories to pick from (you can also type your own). `icon` names are drawn in the Work tab. */
+export const PROJECT_CATEGORIES: { id: string; label: string; icon: string; color: string }[] = [
+  { id: 'website', label: 'Website', icon: 'globe', color: '#007aff' },
+  { id: 'game', label: 'Game', icon: 'game', color: '#ff2d55' },
+  { id: 'app', label: 'App', icon: 'phone', color: '#5856d6' },
+  { id: 'social', label: 'Social media content', icon: 'megaphone', color: '#ff9500' },
+  { id: 'video', label: 'Video', icon: 'clapper', color: '#af52de' },
+  { id: 'entertainment', label: 'Entertainment', icon: 'tv', color: '#ff375f' },
+  { id: 'news', label: 'News', icon: 'news', color: '#636366' },
+  { id: 'music', label: 'Music', icon: 'music', color: '#30b0c7' },
+  { id: 'design', label: 'Design', icon: 'palette', color: '#ff6482' },
+  { id: 'marketing', label: 'Marketing', icon: 'trend', color: '#34c759' },
+  { id: 'shop', label: 'Shop', icon: 'bag', color: '#a2845e' },
+  { id: 'school', label: 'School', icon: 'school', color: '#0a84ff' },
+]
+export const categoryOf = (c?: string) => (c ? PROJECT_CATEGORIES.find((x) => x.id === c) ?? { id: c, label: c, icon: 'folder', color: '#8e8e93' } : null)
+
+/** Quick link presets, so social accounts get labelled consistently. */
+export const LINK_PRESETS: { label: string; color: string; hint: string }[] = [
+  { label: 'Website', color: '#007aff', hint: 'https://' },
+  { label: 'Instagram', color: '#e1306c', hint: 'instagram.com/' },
+  { label: 'TikTok', color: '#111111', hint: 'tiktok.com/@' },
+  { label: 'YouTube', color: '#ff0000', hint: 'youtube.com/@' },
+  { label: 'Facebook', color: '#1877f2', hint: 'facebook.com/' },
+  { label: 'X', color: '#111111', hint: 'x.com/' },
+  { label: 'Threads', color: '#111111', hint: 'threads.net/@' },
+  { label: 'LinkedIn', color: '#0a66c2', hint: 'linkedin.com/' },
+  { label: 'Roblox', color: '#e2231a', hint: 'roblox.com/games/' },
+  { label: 'Figma', color: '#a259ff', hint: 'figma.com/' },
+  { label: 'Drive', color: '#1fa463', hint: 'drive.google.com/' },
+]
+/** A colour for a link, from its label or address. */
+export const linkColor = (l: { label: string; url: string }) => {
+  const s = `${l.label} ${l.url}`.toLowerCase()
+  return LINK_PRESETS.find((p) => p.label !== 'Website' && s.includes(p.label.toLowerCase()))?.color ?? '#007aff'
+}
+
+export type ProjectSort = 'name' | 'started'
+/** Sort projects A–Z, or by start date (newest first; ones without a date go last). */
+export function sortProjects(list: Project[], by: ProjectSort): Project[] {
+  const out = [...list]
+  if (by === 'name') return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }))
+  return out.sort((a, b) => (b.started ?? '').localeCompare(a.started ?? '') || a.name.localeCompare(b.name))
+}
+export const startedLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
