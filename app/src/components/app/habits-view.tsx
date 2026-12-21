@@ -133,7 +133,9 @@ export function HabitsView({
   onRemoveSleep,
   onLogSleep,
   syncedAt,
+  achievements,
 }: {
+  achievements?: React.ReactNode
   syncedAt: number | null
   sleep: SleepSession[]
   onAddSleep: (start: number, end: number) => void
@@ -164,6 +166,8 @@ export function HabitsView({
         <WeeklyRecap checks={checks} todayKey={todayKey} steps={steps} stepGoal={profile?.stepGoal ?? 8000} workoutTarget={profile?.days ?? 3} sleep={sleep} />
       </Section>
 
+      {achievements && <Section title="Achievements">{achievements}</Section>}
+
       <Section title="Sleep" footer="Tap “Going to sleep” in bed and “I’m awake” when you get up, or log it after. Naps count too.">
         <SleepCard sessions={sleep} todayKey={todayKey} onAdd={onAddSleep} onRemove={onRemoveSleep} onLog={onLogSleep} />
       </Section>
@@ -173,7 +177,7 @@ export function HabitsView({
       </Section>
 
       <Section title="Today's Workout" footer={profile ? 'Picked from your survey. A new pick every day, with easier days for recovery.' : undefined}>
-        <WorkoutPick profile={profile} todayKey={todayKey} onSurvey={onSurvey} energy={energy} onEnergy={setEnergy} />
+        <WorkoutPick profile={profile} todayKey={todayKey} onSurvey={onSurvey} energy={energy} onEnergy={setEnergy} isDone={(id) => checks.isDone(todayKey, id)} toggle={(id) => checks.toggle(todayKey, id)} />
       </Section>
 
       <Section title="Fitness" footer="Any workout counts: a video, a walk, a class, a home routine.">

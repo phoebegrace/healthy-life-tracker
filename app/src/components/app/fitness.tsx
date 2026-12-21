@@ -1,4 +1,4 @@
-import { Footprints, RefreshCw, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { Check, Footprints, RefreshCw, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 
@@ -126,13 +126,15 @@ export function StepsSetupSheet({ open, onOpenChange }: { open: boolean; onOpenC
 
 /* ───────── today's workout ───────── */
 
+const moveId = (name: string) => `move:${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+
 const ENERGY_OPTS: { v: Energy; label: string }[] = [
   { v: 'low', label: '🪫 Low' },
   { v: 'ok', label: '🙂 Okay' },
   { v: 'high', label: '⚡ High' },
 ]
 
-export function WorkoutPick({ profile, todayKey, onSurvey, energy, onEnergy }: { profile: FitnessProfile | null; todayKey: string; onSurvey: () => void; energy?: Energy; onEnergy: (e: Energy) => void }) {
+export function WorkoutPick({ profile, todayKey, onSurvey, energy, onEnergy, isDone, toggle }: { profile: FitnessProfile | null; todayKey: string; onSurvey: () => void; energy?: Energy; onEnergy: (e: Energy) => void; isDone: (id: string) => boolean; toggle: (id: string) => void }) {
   const [offset, setOffset] = useState(0)
   useEffect(() => setOffset(0), [energy])
   if (!profile) {
@@ -213,17 +215,52 @@ export function WorkoutPick({ profile, todayKey, onSurvey, energy, onEnergy }: {
         >
           <RefreshCw className="size-4" /> Show me another ({(offset % picks.length) + 1} of {picks.length})
         </button>
+        <motion.button
+          whileTap={{ scale: 0.97 }}
+          role="checkbox"
+          aria-checked={isDone('workout')}
+          onClick={() => {
+            haptic()
+            toggle('workout')
+          }}
+          className={`mt-3 flex w-full items-center justify-center gap-2 rounded-[12px] py-3 text-[17px] font-semibold ${isDone('workout') ? 'bg-[#34c759] text-white' : 'bg-[#5856d6]/10 text-[#5856d6]'}`}
+        >
+          {isDone('workout') ? '✓ Workout done today' : 'I did this workout'}
+        </motion.button>
       </div>
       {moves.length > 0 && (
         <div className="mx-4 mt-3 mb-4 rounded-[14px] bg-black/[.035] p-3.5">
-          <p className="mb-2 text-[13px] font-semibold tracking-wide text-[var(--label-2)] uppercase">No video? Try these moves</p>
-          <ul className="space-y-2">
-            {moves.map((m) => (
-              <li key={m.name} className="text-[15px] leading-snug">
-                <span className="font-semibold">{m.name}</span> <span className="text-[var(--label-2)]">· {m.dose}</span>
-                <span className="block text-[13px] text-[var(--label-2)]">{m.tip}</span>
-              </li>
-            ))}
+          <p className="mb-2 text-[13px] font-semibold tracking-wide text-[var(--label-2)] uppercase">
+            No video? Do these moves · {moves.filter((m) => isDone(moveId(m.name))).length}/{moves.length}
+          </p>
+          <ul className="space-y-1">
+            {moves.map((m) => {
+              const done = isDone(moveId(m.name))
+              return (
+                <li key={m.name}>
+                  <button
+                    role="checkbox"
+                    aria-checked={done}
+                    onClick={() => {
+                      haptic(5)
+                      toggle(moveId(m.name))
+                      // Finishing every move counts as today's workout.
+                      const after = moves.filter((x) => (x.name === m.name ? !done : isDone(moveId(x.name)))).length
+                      if (after === moves.length && !isDone('workout')) toggle('workout')
+                    }}
+                    className="flex w-full items-start gap-2.5 py-1.5 text-left"
+                  >
+                    <motion.span className="mt-0.5 grid size-[22px] shrink-0 place-items-center rounded-full border-2" animate={{ backgroundColor: done ? '#5856d6' : 'rgba(0,0,0,0)', borderColor: done ? '#5856d6' : 'rgba(60,60,67,.3)' }}>
+                      {done && <Check className="size-3 text-white" strokeWidth={3.6} />}
+                    </motion.span>
+                    <span className="text-[15px] leading-snug">
+                      <span className={`font-semibold ${done ? 'text-[var(--label-2)] line-through' : ''}`}>{m.name}</span> <span className="text-[var(--label-2)]">· {m.dose}</span>
+                      <span className="block text-[13px] text-[var(--label-2)]">{m.tip}</span>
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         </div>
       )}

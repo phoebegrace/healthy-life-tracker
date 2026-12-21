@@ -5,7 +5,7 @@ import { useMemo, type ReactNode } from 'react'
 import { GlassCounter } from '@/components/liquid-glass'
 import { GUIDE_KCAL } from '@/lib/foods'
 import { MEALS, fmt, groupByMeal, timeOf, type MealId } from '@/lib/meals'
-import { WATER_GOAL, dateOf, keyOf, type Entry } from '@/lib/store'
+import { CHECK_ITEMS, FITNESS_ITEMS, WATER_GOAL, dateOf, keyOf, type CheckItem, type Entry } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { DieCut } from './die-cut'
 import { IOS, IOSButton, IconSquare, LargeTitle, Rings, Row, Section, haptic } from './ios'
@@ -178,6 +178,7 @@ export function TodayView({
 
         <Section title="Checklist">
           <ChecklistCard
+            items={[...(CHECK_ITEMS as unknown as CheckItem[]), ...FITNESS_ITEMS]}
             isDone={(item) => checks.isDone(selectedKey, item)}
             streak={(item) => checks.streak(selectedKey, item)}
             onToggle={(item) => checks.toggle(selectedKey, item)}

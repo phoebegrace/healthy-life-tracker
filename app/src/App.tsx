@@ -1,4 +1,4 @@
-import { BarChart3, Camera, Home, ImagePlus, NotebookPen, Plus, Settings, Sparkles, Flower2 } from 'lucide-react'
+import { BarChart3, Wallet, Camera, Home, ImagePlus, NotebookPen, Plus, Settings, Sparkles, Flower2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -26,14 +26,19 @@ import { flySticker, revealOnScroll } from '@/lib/motion'
 import { cloudAvailable, signIn, signOut, signUp, useSession } from '@/lib/sync'
 import { FITNESS_PROFILE, SKIN_PROFILE, SKIN_SCAN, JOURNAL_NOTE, STEPS, dateOf, isMeta, isNote, keyOf, noteId, shrinkPhoto, stepsId, useChecks, useEntries, useWater, type Entry, type JournalExtras } from '@/lib/store'
 import type { FitnessProfile } from '@/lib/workouts'
+import { MoneyAutomateSheet, MoneyView, type MoneyActions } from '@/components/app/money-view'
+import { AchievementsCard, UnlockPopup } from '@/components/app/achievements'
+import { MONEY_BUDGET, accountEntry, billEntry, findAccount, guessCategory, moneyOf, txEntry } from '@/lib/money'
+import { ACHIEVEMENTS, ACHIEVEMENTS_SEEN, unlocked, type Achievement, type Ctx } from '@/lib/achievements'
 
-type View = 'today' | 'journal' | 'habits' | 'skin' | 'insights'
+type View = 'today' | 'journal' | 'habits' | 'skin' | 'money' | 'insights'
 
 const TABS: { id: View; label: string; icon: typeof Home }[] = [
   { id: 'today', label: 'Today', icon: Home },
   { id: 'journal', label: 'Journal', icon: NotebookPen },
   { id: 'habits', label: 'Habits', icon: Sparkles },
   { id: 'skin', label: 'Skin', icon: Flower2 },
+  { id: 'money', label: 'Money', icon: Wallet },
   { id: 'insights', label: 'Trends', icon: BarChart3 },
 ]
 
@@ -166,6 +171,92 @@ export default function App() {
       setScanning(false)
     }
   }
+
+  /* ───────── money ───────── */
+  const money = useMemo(() => moneyOf(allEntries), [allEntries])
+  const [automateOpen, setAutomateOpen] = useState(false)
+  const moneyActions: MoneyActions = {
+    addTx: (tx) => {
+      void add(txEntry(tx), null)
+      toast.success(tx.kind === 'expense' ? 'Expense saved' : tx.kind === 'income' ? 'Income saved' : 'Saved')
+    },
+    deleteTx: (id) => remove(id),
+    saveAccount: (a, id) => {
+      const e = accountEntry(a, id)
+      if (id) update(id, { note: e.note, name: e.name })
+      else void add(e, null)
+    },
+    deleteAccount: (id) => remove(id),
+    saveBill: (b, id) => {
+      const e = billEntry(b, id)
+      if (id) update(id, { note: e.note, name: e.name, portion: e.portion })
+      else void add(e, null)
+    },
+    deleteBill: (id) => remove(id),
+    saveBudgets: (b) => saveMeta('money-budgets', '0000-01-01', MONEY_BUDGET, { note: JSON.stringify(b), name: 'Budgets' }),
+  }
+  // Spending sent in by a Shortcut: ?spend=250&from=GCash&note=Jollibee  or  ?income=500&to=BDO
+  const moneyDone = useRef(false)
+  useEffect(() => {
+    if (!ready || moneyDone.current) return
+    const q = new URLSearchParams(window.location.search)
+    const spend = q.get('spend')
+    const income = q.get('income')
+    if (spend == null && income == null) return
+    moneyDone.current = true
+    window.history.replaceState(null, '', window.location.pathname)
+    const amount = Math.round(parseFloat((spend ?? income ?? '').replace(/[^0-9.]/g, '')) * 100) / 100
+    if (!(amount > 0)) return
+    const note = (q.get('note') ?? '').slice(0, 120)
+    const acct = findAccount(money.accounts, q.get(spend != null ? 'from' : 'to')) ?? money.accounts.find((a) => a.kind !== 'credit') ?? money.accounts[0]
+    if (!acct) {
+      toast.error('Add an account in Money first', { description: 'Then automatic logging can work.' })
+      setView('money')
+      return
+    }
+    const kind = spend != null ? 'expense' : 'income'
+    void add(txEntry({ kind, amount, account: acct.id, category: kind === 'expense' ? guessCategory(note) : 'other-income', note, at: Date.now() }), null)
+    toast.success(`${kind === 'expense' ? 'Expense' : 'Income'} logged: ₱${amount.toLocaleString('en-PH')}`, { description: `${acct.name}${note ? ` · ${note}` : ''}` })
+    setView('money')
+  }, [ready]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ───────── achievements ───────── */
+  const seenEntry = allEntries.find((e) => e.id === ACHIEVEMENTS_SEEN)
+  const seen = useMemo<{ ids: string[]; start: string } | null>(() => {
+    try {
+      return seenEntry ? JSON.parse(seenEntry.note) : null
+    } catch {
+      return null
+    }
+  }, [seenEntry])
+  const achCtx: Ctx = useMemo(
+    () => ({
+      isDone: checks.isDone,
+      todayKey,
+      steps,
+      sleep: sleepByDay,
+      water,
+      notes,
+      stepGoal: profile?.stepGoal ?? 8000,
+      money,
+      scans: allEntries.filter((e) => e.foodId === SKIN_SCAN).length,
+      start: seen?.start ?? todayKey,
+    }),
+    [checks.isDone, todayKey, steps, sleepByDay, water, notes, profile, money, allEntries, seen],
+  )
+  const [popup, setPopup] = useState<Achievement[]>([])
+  useEffect(() => {
+    if (!ready) return
+    const t = setTimeout(() => {
+      const now = unlocked(achCtx).map((a) => a.id)
+      const fresh = now.filter((id) => !(seen?.ids ?? []).includes(id))
+      if (!seen || fresh.length) {
+        if (fresh.length) setPopup(ACHIEVEMENTS.filter((a) => fresh.includes(a.id)))
+        saveMeta(ACHIEVEMENTS_SEEN, '0000-01-01', ACHIEVEMENTS_SEEN, { note: JSON.stringify({ ids: [...new Set([...(seen?.ids ?? []), ...now])], start: seen?.start ?? todayKey }), name: 'Achievements' })
+      }
+    }, 1500) // let synced data arrive first
+    return () => clearTimeout(t)
+  }, [ready, achCtx]) // eslint-disable-line react-hooks/exhaustive-deps
   const [view, setView] = useState<View>('today')
   const [selectedKey, setSelectedKey] = useState(todayKey)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -382,7 +473,8 @@ export default function App() {
             {view === 'journal' && (
               <JournalView entries={entries} photos={photos} todayKey={todayKey} onOpen={setDetail} notes={notes} steps={steps} sleep={sleepByDay} water={water} checks={checks} onSaveNote={saveNote} />
             )}
-            {view === 'habits' && <HabitsView checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} sleep={sleep} onAddSleep={addSleep} onRemoveSleep={remove} onLogSleep={() => setLogSleepOpen(true)} syncedAt={stepsSyncedAt} />}
+            {view === 'habits' && <HabitsView checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} sleep={sleep} onAddSleep={addSleep} onRemoveSleep={remove} onLogSleep={() => setLogSleepOpen(true)} syncedAt={stepsSyncedAt} achievements={<AchievementsCard ctx={achCtx} />} />}
+            {view === 'money' && <MoneyView data={money} actions={moneyActions} onAutomate={() => setAutomateOpen(true)} />}
             {view === 'skin' && <SkinView checks={checks} todayKey={todayKey} profile={skinProfile} onSurvey={() => setSkinSurveyOpen(true)} scan={skinScan} scanning={scanning} onScan={scanFace} signedIn={!!session} />}
             {view === 'insights' && (
               <InsightsView
@@ -513,6 +605,8 @@ export default function App() {
       </BottomSheet>
       <SurveySheet open={surveyOpen} onOpenChange={setSurveyOpen} profile={profile} onSave={saveProfile} />
       <LogSleepSheet open={logSleepOpen} onOpenChange={setLogSleepOpen} onSave={addSleep} />
+      <MoneyAutomateSheet open={automateOpen} onOpenChange={setAutomateOpen} />
+      <UnlockPopup a={popup[0] ?? null} onClose={() => setPopup((p) => p.slice(1))} />
       <SkinSurveySheet open={skinSurveyOpen} onOpenChange={setSkinSurveyOpen} profile={skinProfile} onSave={saveSkin} />
       <StepsSetupSheet open={stepsHelpOpen} onOpenChange={setStepsHelpOpen} />
       <Toaster position="top-center" />
