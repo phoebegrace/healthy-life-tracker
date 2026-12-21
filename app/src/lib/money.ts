@@ -11,11 +11,11 @@ export const isMoney = (e: Entry) => e.foodId === MONEY_ACCOUNT || e.foodId === 
 export type AccountKind = 'cash' | 'bank' | 'ewallet' | 'credit' | 'loan'
 /** Credit cards and loans hold what you owe, not money you have. */
 export const isOwed = (k: AccountKind) => k === 'credit' || k === 'loan'
-export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number }
+export type Account = { id: string; name: string; kind: AccountKind; color: string; opening: number; limit?: number; main?: boolean; monthly?: number; dueDay?: number; cashback?: number; cashbackStart?: number; cashbackSince?: number; cashbackDay?: number; interest?: number }
 export type TxKind = 'expense' | 'income' | 'transfer' | 'payment'
 /** covered: paid by someone else (e.g. parents), so it never touches your balances or spending. */
 export type Tx = { id: string; at: number; kind: TxKind; amount: number; account: string; to?: string; category: string; note: string; bill?: string; covered?: boolean }
-export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean; parents?: boolean; share?: { name: string; amount: number }[] }
+export type Bill = { id: string; name: string; amount: number; dueDay: number; account?: string; category: string; since?: number; kind?: 'bill' | 'income'; days?: number[]; loan?: string; weekday?: number; orNextDay?: boolean; parents?: boolean; share?: { name: string; amount: number }[]; repeat?: 'monthly' | 'yearly' | 'once'; dueMonth?: number; dueYear?: number }
 
 export const KIND_LOOK: Record<AccountKind, { label: string; emoji: string }> = {
   cash: { label: 'Cash', emoji: '💵' },
@@ -27,7 +27,7 @@ export const KIND_LOOK: Record<AccountKind, { label: string; emoji: string }> = 
 
 /** Phoebe's accounts. MariBank is the main one. */
 export const MY_ACCOUNTS: Omit<Account, 'id'>[] = [
-  { name: 'MariBank', kind: 'bank', color: '#ff6a00', opening: 0, main: true },
+  { name: 'MariBank', kind: 'bank', color: '#ff6a00', opening: 0, main: true, interest: 3.25 },
   { name: 'GCash', kind: 'ewallet', color: '#007aff', opening: 0 },
   { name: 'GoTyme', kind: 'bank', color: '#00b2a9', opening: 0 },
   { name: 'PNB', kind: 'bank', color: '#1f3f8f', opening: 0 },
@@ -71,6 +71,7 @@ export const CATEGORIES: { id: string; label: string; emoji: string; income?: bo
   { id: 'gift', label: 'Gift', emoji: '🎁', income: true },
   { id: 'shares', label: 'Subscription shares', emoji: '🤝', income: true },
   { id: 'cashback', label: 'Cashback', emoji: '💸', income: true },
+  { id: 'interest', label: 'Interest', emoji: '🌱', income: true },
   { id: 'other-income', label: 'Other income', emoji: '➕', income: true },
 ]
 export const catOf = (id: string) => CATEGORIES.find((c) => c.id === id) ?? CATEGORIES.find((c) => c.id === 'other')!
@@ -106,7 +107,8 @@ export function moneyOf(entries: Entry[]): MoneyData {
   for (const e of entries) {
     if (e.foodId === MONEY_ACCOUNT) {
       const a = parse<Account>(e)
-      if (a) accounts.push({ ...a, id: e.id })
+      // MariBank savings earns 3.25% p.a. unless she set her own rate.
+      if (a) accounts.push({ ...a, id: e.id, interest: a.interest ?? (a.kind === 'bank' && a.name.toLowerCase() === 'maribank' ? 3.25 : undefined) })
     } else if (e.foodId === MONEY_TX) {
       const t = parse<Tx>(e)
       if (t) txs.push({ ...t, id: e.id })
@@ -184,7 +186,9 @@ export function billStatus(bills: Bill[], txs: Tx[], now = new Date(), accounts:
     const paidThisMonth = txs.some((t) => t.bill === `cardbill-${a.id}` && monthKey(t.at) === month)
     if (owed > 0 || paidThisMonth) loanBills.push({ id: `cardbill-${a.id}`, name: `${a.name} · to pay`, amount: Math.max(0, owed), dueDay: a.dueDay!, category: 'bills', loan: a.id })
   }
-  return [...bills.filter((b) => b.kind !== 'income'), ...loanBills].sort((a, b) => (a.dueDay || 99) - (b.dueDay || 99)).map((b) => {
+  // Yearly bills only show in their month; one-time bills only in their month and year.
+  const showsNow = (b: Bill) => (b.repeat === 'yearly' ? b.dueMonth === now.getMonth() : b.repeat === 'once' ? b.dueMonth === now.getMonth() && b.dueYear === now.getFullYear() : true)
+  return [...bills.filter((b) => b.kind !== 'income' && showsNow(b)), ...loanBills].sort((a, b) => (a.dueDay || 99) - (b.dueDay || 99)).map((b) => {
     const paid = txs.some((t) => t.bill === b.id && monthKey(t.at) === month)
     const anytime = !b.dueDay
     const daysLeft = anytime ? 99 : b.dueDay - now.getDate()
@@ -293,6 +297,18 @@ export function recos(d: MoneyData, now = new Date()): Reco[] {
   const monthly = last.spent > 0 && daysTracked >= 28 ? last.spent : daysTracked >= 14 && cur.spent > 0 ? (cur.spent / Math.min(day, daysTracked)) * 30 : 0
 
   if (!d.accounts.length) return [{ emoji: '👋', title: 'Start with your accounts', body: 'Add where your money is (cash, bank, GCash, cards) so tips can be based on your real numbers.', tone: 'tip' }]
+
+  // Savings interest: idle money in accounts that earn nothing
+  const earner = d.accounts.find((a) => a.interest && !isOwed(a.kind))
+  if (earner) {
+    const idle = d.accounts.filter((a) => !a.interest && !isOwed(a.kind) && a.kind !== 'cash').map((a) => ({ a, b: balanceOf(a, d.txs) })).filter((x) => x.b >= 2000)
+    const eb = balanceOf(earner, d.txs)
+    const i = interestOf(earner, eb)
+    if (idle.length) {
+      const total = idle.reduce((s, x) => s + x.b, 0)
+      out.push({ emoji: '🌱', title: `${peso(total)} isn't earning interest`, body: `${idle.map((x) => x.a.name).join(', ')} ${idle.length > 1 ? 'have' : 'has'} money sitting idle. Keeping savings you don't need this week in ${earner.name} (${earner.interest}% a year, paid daily) would earn about ${peso(Math.round(((total * (earner.interest ?? 0)) / 100) * 0.8 / 12))} a month after tax.`, tone: 'tip' })
+    } else if (i && i.month >= 1) out.push({ emoji: '🌱', title: `${earner.name} earns you about ${peso(Math.round(i.month))} a month`, body: `That's ${earner.interest}% a year on your balance, credited daily, after the 20% tax. The more you keep there, the more it grows.`, tone: 'good' })
+  }
 
   // Cashback
   const cbCards = d.accounts.filter((a) => a.kind === 'credit' && a.cashback)
@@ -419,13 +435,13 @@ export function moneySummary(d: MoneyData, now = new Date()): string {
     if (pc?.pending) lines.push(`${a.name} cashback pending: ₱${pc.pending}${pc.next ? `, credited ${pc.next.toDateString()}` : ''}`)
   }
   lines.push('\nAccounts:')
-  for (const a of d.accounts) lines.push(`- ${a.name} (${KIND_LOOK[a.kind].label}${a.main ? ', main' : ''}): ${isOwed(a.kind) ? 'owed' : 'balance'} ₱${balanceOf(a, d.txs)}${a.limit ? `, limit ₱${a.limit}` : ''}${a.monthly ? `, pays ₱${a.monthly}/month on day ${a.dueDay}` : ''}${a.cashback ? `, ${a.cashback}% cashback` : ''}`)
+  for (const a of d.accounts) lines.push(`- ${a.name} (${KIND_LOOK[a.kind].label}${a.main ? ', main' : ''}): ${isOwed(a.kind) ? 'owed' : 'balance'} ₱${balanceOf(a, d.txs)}${a.limit ? `, limit ₱${a.limit}` : ''}${a.monthly ? `, pays ₱${a.monthly}/month on day ${a.dueDay}` : ''}${a.cashback ? `, ${a.cashback}% cashback` : ''}${a.interest ? `, earns ${a.interest}% p.a. savings interest credited daily (20% tax withheld)` : ''}`)
   const inc = d.bills.filter((b) => b.kind === 'income')
   lines.push('\nRegular income:')
   for (const b of inc) lines.push(`- ${b.name}: ₱${b.amount} ${b.weekday != null ? `every week on ${WEEKDAYS[b.weekday]}${b.orNextDay ? ' or the day after' : ''} (about ₱${Math.round((b.amount * 52) / 12)}/month)` : `on day ${(b.days ?? [b.dueDay]).join(' & ')}`} into ${d.accounts.find((a) => a.id === b.account)?.name ?? 'main'}`)
   if (!inc.length) lines.push('- none set')
   lines.push('\nBills & subscriptions:')
-  for (const b of d.bills.filter((b) => b.kind !== 'income')) lines.push(`- ${b.name} (${catOf(b.category).label}): ${b.amount ? `₱${b.amount}` : 'amount not set'}${b.dueDay ? ` due day ${b.dueDay}` : ''}${b.parents ? ' (her parents pay this, not her)' : ''}${b.share?.length ? ` (shared: ${b.share.map((p) => `${p.name} pays her ₱${p.amount}`).join(', ')})` : ''}`)
+  for (const b of d.bills.filter((b) => b.kind !== 'income')) lines.push(`- ${b.name} (${catOf(b.category).label}): ${b.amount ? `₱${b.amount}` : 'amount not set'}${b.dueDay ? ` due day ${b.dueDay}` : ''}${b.parents ? ' (her parents pay this, not her)' : ''}${b.repeat === 'yearly' ? ' (yearly)' : b.repeat === 'once' ? ' (one-time)' : ' (monthly)'}${b.share?.length ? ` (shared: ${b.share.map((p) => `${p.name} pays her ₱${p.amount}`).join(', ')})` : ''}`)
   lines.push('\nSavings goals:')
   for (const g of d.goals) lines.push(`- ${g.name}: saved ₱${g.saved} of ₱${g.target}${g.by ? ` by ${g.by}` : ''}`)
   if (!d.goals.length) lines.push('- none')
@@ -538,10 +554,43 @@ export function monthForecast(d: MoneyData, now = new Date()) {
     if (pc?.pending && pc.next && pc.next <= endOfMonth) incoming.push({ label: `${a.name} cashback`, amount: pc.pending })
   }
   for (const b of d.bills) if (b.share?.length) for (const p of shareStatus(b, d.txs, now).people) if (!p.paid) incoming.push({ label: `${p.name} (${b.name})`, amount: p.amount })
+  const daysLeft = endOfMonth.getDate() - now.getDate()
+  for (const a of d.accounts) {
+    const i = interestOf(a, balanceOf(a, d.txs))
+    if (i && daysLeft > 0) incoming.push({ label: `${a.name} interest (est.)`, amount: Math.round(i.day * daysLeft * 100) / 100 })
+  }
   const dues: { label: string; amount: number }[] = []
   for (const s of billStatus(d.bills, d.txs, now, d.accounts)) if (!s.paid && !s.nextMonth && !s.bill.parents && s.bill.amount > 0) dues.push({ label: s.bill.name.replace(' · to pay', ''), amount: s.bill.amount })
   const sum = (l: { amount: number }[]) => Math.round(l.reduce((s, x) => s + x.amount, 0) * 100) / 100
   const inSum = sum(incoming)
   const dueSum = sum(dues)
   return { incoming, dues, inSum, dueSum, after: Math.round((t.have + inSum - dueSum) * 100) / 100, endOfMonth }
+}
+
+/* ───────── savings interest ───────── */
+
+/** Estimated savings interest after the 20% withholding tax.
+ *  MariBank PH: 3.25% p.a. up to ₱1M and 3.75% on the part above, credited daily from the previous day's balance. */
+export function interestOf(a: Account, balance: number) {
+  if (!a.interest || balance <= 0 || isOwed(a.kind)) return null
+  const tiered = a.name.toLowerCase().startsWith('maribank') && a.interest === 3.25
+  const yearly = tiered ? Math.min(balance, 1_000_000) * 0.0325 + Math.max(0, balance - 1_000_000) * 0.0375 : (balance * a.interest) / 100
+  const net = yearly * 0.8
+  return { day: net / 365, month: (net / 365) * 30, year: net }
+}
+
+export const REPEAT_LABEL = { monthly: 'Monthly', yearly: 'Yearly', once: 'One-time' } as const
+/** Bills coming up in the next few months that aren't monthly (so they don't surprise you). */
+export function upcomingOccasional(bills: Bill[], now = new Date()) {
+  return bills
+    .filter((b) => b.kind !== 'income' && (b.repeat === 'yearly' || b.repeat === 'once') && b.dueMonth != null)
+    .map((b) => {
+      let y = b.repeat === 'once' ? b.dueYear ?? now.getFullYear() : now.getFullYear()
+      if (b.repeat === 'yearly' && b.dueMonth! < now.getMonth()) y += 1
+      const date = new Date(y, b.dueMonth!, Math.max(1, b.dueDay || 1))
+      return { bill: b, date }
+    })
+    .filter((x) => x.date.getMonth() !== now.getMonth() || x.date.getFullYear() !== now.getFullYear())
+    .filter((x) => x.date > now && x.date.getTime() - now.getTime() < 120 * 86_400_000)
+    .sort((a, b) => a.date.getTime() - b.date.getTime())
 }
