@@ -9,6 +9,7 @@ import { LargeTitle, Section, haptic } from './ios'
 
 /** The journal: a calendar, and the card for the chosen day (today by default). */
 export function JournalView({
+  tabs,
   entries,
   photos,
   todayKey,
@@ -25,6 +26,7 @@ export function JournalView({
   onSetSleep,
   receipts = [],
 }: {
+  tabs?: import('react').ReactNode
   receipts?: Entry[]
   sleepSessions?: SleepSession[]
   onSetSleep?: (start: number, end: number, replaceId?: string) => void
@@ -71,6 +73,7 @@ export function JournalView({
   return (
     <div className="space-y-6">
       <LargeTitle eyebrow="Your days, as you lived them" title="Journal" />
+      {tabs}
 
       <motion.button
         whileTap={{ scale: 0.98 }}

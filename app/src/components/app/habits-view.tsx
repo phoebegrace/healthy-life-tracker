@@ -121,6 +121,7 @@ function WeekStrip({ checks, todayKey, item }: { checks: Checks; todayKey: strin
 
 /** Habits: faith and fitness, one tick a day. */
 export function HabitsView({
+  tabs,
   checks,
   todayKey,
   steps,
@@ -135,6 +136,7 @@ export function HabitsView({
   achievements,
   journalSleep,
 }: {
+  tabs?: import('react').ReactNode
   journalSleep?: Record<string, number>
   achievements?: React.ReactNode
   syncedAt: number | null
@@ -161,7 +163,8 @@ export function HabitsView({
   }
   return (
     <div className="space-y-6">
-      <LargeTitle eyebrow="Rest, faith and fitness, one day at a time" title="Habits" />
+      <LargeTitle eyebrow="Rest, faith and fitness" title="Journal" />
+      {tabs}
 
 
       {achievements && <Section title="Achievements">{achievements}</Section>}

@@ -1,4 +1,4 @@
-import { ChevronLeft, UtensilsCrossed, Wallet, Camera, Home, ImagePlus, NotebookPen, Plus, Settings, Sparkles, Flower2 } from 'lucide-react'
+import { ChevronLeft, UtensilsCrossed, Wallet, Camera, Home, ImagePlus, NotebookPen, Plus, Settings, Flower2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -46,7 +46,6 @@ const TABS: { id: View; label: string; icon: typeof Home }[] = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'today', label: 'Food', icon: UtensilsCrossed },
   { id: 'journal', label: 'Journal', icon: NotebookPen },
-  { id: 'habits', label: 'Habits', icon: Sparkles },
   { id: 'skin', label: 'Skin', icon: Flower2 },
   { id: 'money', label: 'Money', icon: Wallet },
 ]
@@ -507,6 +506,21 @@ export default function App() {
     setAi({ status: 'off' })
   }
 
+  const journalTabs = (
+    <div className="mt-3 flex rounded-[10px] bg-black/[.06] p-[3px]" role="tablist">
+      {(
+        [
+          ['journal', '📖 Days'],
+          ['habits', '✨ Habits'],
+        ] as const
+      ).map(([id, label]) => (
+        <button key={id} role="tab" aria-selected={view === id} onClick={() => { haptic(5); setView(id) }} className={`relative flex-1 rounded-[8px] py-1.5 text-[15px] font-semibold ${view === id ? '' : 'text-[var(--label-2)]'}`}>
+          {view === id && <motion.span layoutId="journal-seg" className="absolute inset-0 rounded-[8px] bg-white shadow-[0_2px_6px_rgba(0,0,0,.12)]" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+          <span className="relative">{label}</span>
+        </button>
+      ))}
+    </div>
+  )
   const go = (v: View) => {
     setView(v)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -615,7 +629,7 @@ export default function App() {
         <h1 className="px-3 text-[28px] font-bold tracking-[-0.02em]">Life Journal</h1>
         <nav className="mt-5 space-y-0.5">
           {TABS.map((t) => {
-            const active = view === t.id
+            const active = view === t.id || (t.id === 'journal' && view === 'habits')
             return (
               <button key={t.id} data-fly-target={t.id === 'journal' ? '' : undefined} onClick={() => go(t.id)} aria-current={active ? 'page' : undefined} className={`ios-side-row ${active ? 'is-active' : ''}`}>
                 <t.icon className="size-[20px]" strokeWidth={2} />
@@ -693,9 +707,9 @@ export default function App() {
               />
             )}
             {view === 'journal' && (
-              <JournalView entries={entries} photos={photos} todayKey={todayKey} onOpen={setDetail} notes={notes} steps={steps} sleep={sleepByDay} water={water} checks={checks} onSaveNote={saveNote} onAchievements={() => go('achievements')} level={journalLevel} receipts={receiptEntries} sleepSessions={sleep} onSetSleep={(s, e, replace) => { const ne = sessionEntry(s, e, false); if (replace) update(replace, { note: ne.note, portion: ne.portion, name: ne.name, dateKey: ne.dateKey, createdAt: ne.createdAt }); else void add(ne, null); toast.success('Sleep saved') }} />
+              <JournalView entries={entries} photos={photos} todayKey={todayKey} onOpen={setDetail} notes={notes} steps={steps} sleep={sleepByDay} water={water} checks={checks} onSaveNote={saveNote} onAchievements={() => go('achievements')} level={journalLevel} tabs={journalTabs} receipts={receiptEntries} sleepSessions={sleep} onSetSleep={(s, e, replace) => { const ne = sessionEntry(s, e, false); if (replace) update(replace, { note: ne.note, portion: ne.portion, name: ne.name, dateKey: ne.dateKey, createdAt: ne.createdAt }); else void add(ne, null); toast.success('Sleep saved') }} />
             )}
-            {view === 'habits' && <HabitsView checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} sleep={sleep} onAddSleep={addSleep} onRemoveSleep={remove} onLogSleep={() => setLogSleepOpen(true)} journalSleep={journalSleep} syncedAt={stepsSyncedAt} />}
+            {view === 'habits' && <HabitsView tabs={journalTabs} checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} sleep={sleep} onAddSleep={addSleep} onRemoveSleep={remove} onLogSleep={() => setLogSleepOpen(true)} journalSleep={journalSleep} syncedAt={stepsSyncedAt} />}
             {view === 'money' && <MoneyView data={money} actions={moneyActions} onAutomate={() => setAutomateOpen(true)} analysis={moneyAnalysis} analyzing={analyzing} onAnalyze={runAnalysis} signedIn={!!session} statements={statements} readingStatement={readingStatement} onReadStatement={onReadStatement} onImportStatement={onImportStatement} quick={moneyQuick} />}
             {view === 'skin' && <SkinView checks={checks} todayKey={todayKey} profile={skinProfile} onSurvey={() => setSkinSurveyOpen(true)} scan={skinScan} scanning={scanning} onScan={scanFace} signedIn={!!session} />}
             {view === 'achievements' && (
@@ -722,10 +736,18 @@ export default function App() {
       </div>
 
       {/* Phone tab bar, iOS style: a floating bar of tabs plus a separate camera button */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex items-end justify-center gap-3 px-4 pb-[max(10px,env(safe-area-inset-bottom))] lg:hidden" aria-label="Main menu">
-        <div className="ios-tabbar flex flex-1 items-stretch p-1">
+      <motion.button
+        whileTap={{ scale: 0.9 }}
+        onClick={() => { haptic(); setQuickOpen(true) }}
+        className="fixed right-4 bottom-[calc(max(10px,env(safe-area-inset-bottom))+76px)] z-40 grid size-[56px] place-items-center rounded-full bg-[#007aff] text-white shadow-[0_8px_24px_rgba(0,122,255,.38)] lg:hidden"
+        aria-label="Quick add"
+      >
+        <Plus className="size-[28px]" strokeWidth={2.4} />
+      </motion.button>
+      <nav className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(10px,env(safe-area-inset-bottom))] lg:hidden" aria-label="Main menu">
+        <div className="ios-tabbar flex w-full items-stretch p-1">
           {TABS.map((t) => {
-            const active = view === t.id
+            const active = view === t.id || (t.id === 'journal' && view === 'habits')
             return (
               <button key={t.id} data-fly-target={t.id === 'journal' ? '' : undefined} onClick={() => { haptic(5); go(t.id) }} aria-current={active ? 'page' : undefined} className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-1.5 ${active ? 'text-[#007aff]' : 'text-[var(--label)]'}`}>
                 {active && <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-full bg-black/[.06]" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
@@ -735,9 +757,6 @@ export default function App() {
             )
           })}
         </div>
-        <motion.button whileTap={{ scale: 0.9 }} onClick={() => { haptic(); setQuickOpen(true) }} className="ios-tabbar grid size-[62px] shrink-0 place-items-center text-[#007aff]" aria-label="Quick add">
-          <Plus className="size-[28px]" strokeWidth={2.4} />
-        </motion.button>
       </nav>
 
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = '' }} />
