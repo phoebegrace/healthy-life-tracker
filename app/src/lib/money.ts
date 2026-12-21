@@ -815,7 +815,7 @@ export function monthForecast(d: MoneyData, now = new Date()) {
   }
   const dues: { label: string; amount: number }[] = []
   const ownerPays = new Set(d.accounts.filter((a) => a.owner && a.payer === 'owner').map((a) => a.id))
-  for (const s of billStatus(d.bills, d.txs, now, d.accounts)) if (!s.paid && !s.nextMonth && !s.bill.parents && s.bill.amount > 0 && !(s.bill.loan && ownerPays.has(s.bill.loan))) dues.push({ label: s.bill.name.replace(' · to pay', ''), amount: s.bill.amount })
+  for (const s of billStatus(d.bills, d.txs, now, d.accounts)) if (!s.paid && !s.nextMonth && !s.bill.parents && s.bill.amount > 0 && !(s.bill.loan && ownerPays.has(s.bill.loan)) && (!s.dueAt || monthKey(s.dueAt) === monthKey(now))) dues.push({ label: s.bill.name.replace(' · to pay', ''), amount: s.bill.amount })
   const sum = (l: { amount: number }[]) => Math.round(l.reduce((s, x) => s + x.amount, 0) * 100) / 100
   const inSum = sum(incoming)
   const dueSum = sum(dues)

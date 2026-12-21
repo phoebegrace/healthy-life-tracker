@@ -394,6 +394,7 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
             {data.accounts.filter((a) => a.kind === 'credit').map((a) => (
               <div key={`bd-${a.id}`} className="px-4 pb-3">
                 <InstallmentBreakdown a={a} data={data} stmt={statements[a.id]} onAdd={() => setTxOpen({ kind: 'expense', account: a.id, category: 'shopping', note: '' })} />
+                {statements[a.id]?.statement_date && <PendingCharges a={a} data={data} stmt={statements[a.id]} onAdd={() => setTxOpen({ kind: 'expense', account: a.id, category: 'shopping', note: '' })} onOpen={(x) => setEditTx(x)} />}
                 <button onClick={() => onStatement(a)} className="mt-2 w-full rounded-[12px] bg-black/[.035] px-3 py-2.5 text-left text-[14px]">
                   <Glyph e="📄" /> <span className="font-semibold">{statements[a.id] ? `${a.name} statement` : `Upload ${a.name} statement (PDF)`}</span> <span className="text-[var(--label-2)]">· {readingStatement === a.id ? 'reading…' : statements[a.id] ? `due ${statements[a.id].due_date ? new Date(statements[a.id].due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—'} · ${peso(statements[a.id].total_due)}` : 'AI breaks it down'}</span>
                 </button>
@@ -1033,10 +1034,14 @@ function InstallmentBreakdown({ a, data, onAdd, stmt }: { a: Account; data: Mone
 }
 
 function DuesSummary({ data }: { data: MoneyData }) {
-  const [period, setPeriod] = useState<'month' | 'year'>('month')
+  const [period, setPeriod] = useState<'month' | 'next' | 'year'>('month')
   const now = new Date()
   const ownerPays = new Set(data.accounts.filter((a) => a.owner && a.payer === 'owner').map((a) => a.id))
-  const items = billStatus(data.bills, data.txs, now, data.accounts).filter((s) => !s.nextMonth && !s.bill.parents && s.bill.amount > 0 && !(s.bill.loan && ownerPays.has(s.bill.loan)))
+  // This month only: a card bill due in January (e.g. Jan 4) belongs to next month.
+  const items = billStatus(data.bills, data.txs, now, data.accounts).filter((s) => !s.nextMonth && !s.bill.parents && s.bill.amount > 0 && !(s.bill.loan && ownerPays.has(s.bill.loan)) && (!s.dueAt || monthKey(s.dueAt) === monthKey(now)))
+  // Next month: the same bills as they'll be due then (loans use that month's amount; a card uses its current statement if it's due then).
+  const nextDate = new Date(now.getFullYear(), now.getMonth() + 1, 1, 12)
+  const nextItems = billStatus(data.bills, data.txs, nextDate, data.accounts).filter((s) => !s.bill.parents && s.bill.amount > 0 && !(s.bill.loan && ownerPays.has(s.bill.loan)) && (!s.dueAt || monthKey(s.dueAt) === monthKey(nextDate)))
   const isLoan = (b: Bill) => b.id.startsWith('loanbill-') || b.category === 'loans' || /loan|paylater/i.test(b.name)
   const isSub = (b: Bill) => b.category === 'subscriptions' && !isLoan(b)
 
@@ -1103,7 +1108,13 @@ function DuesSummary({ data }: { data: MoneyData }) {
     loans: yearItems.filter((x) => isLoan(x.b)).reduce((s, x) => s + x.amount, 0),
     paid: yearPaid,
   }
-  const v = period === 'month' ? month : year
+  const nextM = {
+    bills: nextItems.filter((s) => !isLoan(s.bill) && !isSub(s.bill)).reduce((x, s) => x + s.bill.amount, 0),
+    subs: nextItems.filter((s) => isSub(s.bill)).reduce((x, s) => x + s.bill.amount, 0),
+    loans: nextItems.filter((s) => isLoan(s.bill)).reduce((x, s) => x + s.bill.amount, 0),
+    paid: 0,
+  }
+  const v = period === 'month' ? month : period === 'next' ? nextM : year
   const own = data.bills.filter((b) => b.kind !== 'income' && !b.loan && (period === 'year' || !billStatus([b], data.txs, now, data.accounts)[0]?.nextMonth))
   const varying = own.filter((b) => !b.parents && !b.amount).map((b) => b.name)
   const byParents = own.filter((b) => b.parents).map((b) => (b.amount ? `${b.name} ${peso(b.amount * (period === 'year' && (b.repeat ?? 'monthly') === 'monthly' ? 12 : 1))}` : b.name))
@@ -1112,9 +1123,9 @@ function DuesSummary({ data }: { data: MoneyData }) {
   const next = items.filter((s) => !s.paid && s.bill.dueDay).sort((a, b) => a.daysLeft - b.daysLeft)[0]
   const switcher = (
     <div className="flex rounded-full bg-black/[.05] p-0.5 text-[13px] font-semibold">
-      {(['month', 'year'] as const).map((p) => (
+      {(['month', 'next', 'year'] as const).map((p) => (
         <button key={p} onClick={() => setPeriod(p)} className={`rounded-full px-3 py-1 whitespace-nowrap ${period === p ? 'bg-white shadow-[0_1px_2px_rgba(0,0,0,.12)]' : 'text-[var(--label-2)]'}`}>
-          {p === 'month' ? 'This month' : '12 months'}
+          {p === 'month' ? 'This month' : p === 'next' ? 'Next month' : '12 months'}
         </button>
       ))}
     </div>
@@ -1144,7 +1155,18 @@ function DuesSummary({ data }: { data: MoneyData }) {
           <p className="mt-1 text-[13px] text-[var(--label-2)] tabular-nums">
             {peso(Math.min(v.paid, total))} paid · {peso(Math.max(0, total - v.paid))} left in {now.toLocaleDateString('en-US', { month: 'long' })}
           </p>
+          {(() => {
+            const ms = monthSummary(data.txs, monthKey(now), data.accounts)
+            return ms.spent > 0 ? (
+              <p className="mt-2 rounded-[10px] bg-black/[.04] px-3 py-2 text-[14px] tabular-nums">
+                Spent in {now.toLocaleDateString('en-US', { month: 'long' })} so far: <span className="font-semibold">{peso(ms.spent)}</span>
+                {ms.others > 0 && <span className="text-[var(--label-2)]"> · {peso(ms.others)} for others not counted</span>}
+              </p>
+            ) : null
+          })()}
         </>
+      ) : period === 'next' ? (
+        <p className="mt-1 text-[13px] text-[var(--label-2)] tabular-nums">Due in {nextDate.toLocaleDateString('en-US', { month: 'long' })} · {nextItems.length} bill{nextItems.length === 1 ? '' : 's'} and loan payments</p>
       ) : (
         <p className="mt-1 text-[13px] text-[var(--label-2)] tabular-nums">
           {new Date(y, now.getMonth(), 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })} – {new Date(y, now.getMonth() + 11, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })} · about {peso(total / 12)} a month
@@ -2553,7 +2575,7 @@ function LoansSummary({ data, loans }: { data: MoneyData; loans: Account[] }) {
   const mine = loans.filter((a) => !(a.owner && a.payer === 'owner'))
   const ids = new Set(mine.map((a) => a.id))
   // Same rule as the Dues summary: this month's loan payments that are due, paid or not yet.
-  const items = billStatus(data.bills, data.txs, new Date(), data.accounts).filter((s) => s.bill.loan && ids.has(s.bill.loan) && !s.nextMonth && s.bill.amount > 0)
+  const items = billStatus(data.bills, data.txs, new Date(), data.accounts).filter((s) => s.bill.loan && ids.has(s.bill.loan) && !s.nextMonth && s.bill.amount > 0 && (!s.dueAt || monthKey(s.dueAt) === monthKey(new Date())))
   const due = items.filter((s) => !s.paid).reduce((x, s) => x + s.bill.amount, 0)
   const paid = items.filter((s) => s.paid).reduce((x, s) => x + s.bill.amount, 0)
   const left = mine.reduce((x, a) => x + Math.max(0, loanProgress(a, data.txs).left), 0)
@@ -2623,5 +2645,46 @@ function TxNoteSheet({ tx, onClose, onSave }: { tx: Tx | null; onClose: () => vo
         </motion.button>
       </div>
     </BottomSheet>
+  )
+}
+
+/** A card's purchases since its last statement: they'll be on the next bill. */
+function PendingCharges({ a, data, stmt, onAdd, onOpen }: { a: Account; data: MoneyData; stmt: StatementReading; onAdd: () => void; onOpen: (t: Tx) => void }) {
+  const [open, setOpen] = useState(true)
+  const after = new Date(stmt.statement_date + 'T23:59:59').getTime()
+  const list = data.txs.filter((t) => t.account === a.id && (t.kind === 'expense' || t.kind === 'income') && t.at > after).sort((x, y) => y.at - x.at)
+  const total = list.reduce((s, t) => s + (t.kind === 'expense' ? t.amount : -t.amount), 0)
+  const since = new Date(stmt.statement_date + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return (
+    <div className="mt-2 rounded-[12px] bg-black/[.035]">
+      <button onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between px-3 py-2.5 text-left">
+        <span className="text-[14px]">
+          <span className="font-semibold">Next statement</span>
+          <span className="text-[var(--label-2)] tabular-nums"> · {list.length} since {since} · {peso(Math.max(0, total))}</span>
+        </span>
+        <ChevronDown className={`size-4 text-[var(--label-2)] transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="border-t border-black/[.06] px-3 pt-1 pb-2.5">
+          {list.length === 0 && <p className="py-2 text-[13px] text-[var(--label-2)]">Nothing yet. Purchases on this card after {since} show here. They won’t be added to the current bill.</p>}
+          {list.map((t) => (
+            <button key={t.id} onClick={() => onOpen(t)} className="flex w-full items-center gap-2 py-2 text-left">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px]">{t.note || catOf(t.category).label}</span>
+                <span className="text-[12px] text-[var(--label-2)]">
+                  {new Date(t.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                  {t.forWho ? ` · for ${t.forWho}` : ''}
+                  {t.memo ? ` · ${t.memo}` : ''}
+                </span>
+              </span>
+              <span className={`text-[14px] font-semibold tabular-nums ${t.kind === 'income' ? 'text-[#248a3d]' : ''}`}>{t.kind === 'income' ? `−${peso(t.amount)}` : peso(t.amount)}</span>
+            </button>
+          ))}
+          <button onClick={onAdd} className="mt-1 text-[14px] font-semibold text-[#007aff]">
+            + Add a purchase
+          </button>
+        </div>
+      )}
+    </div>
   )
 }

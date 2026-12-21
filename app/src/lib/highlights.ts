@@ -86,7 +86,7 @@ export function areaSummaries(x: In): Record<Area, string> {
   }
   const t = totals(x.money)
   const ms = monthSummary(x.money.txs, monthKey(now), x.money.accounts)
-  const due = billStatus(x.money.bills, x.money.txs, now, x.money.accounts).filter((b) => !b.paid && !b.nextMonth && !b.bill.parents && b.bill.amount > 0)
+  const due = billStatus(x.money.bills, x.money.txs, now, x.money.accounts).filter((b) => !b.paid && !b.nextMonth && !b.bill.parents && b.bill.amount > 0 && (!b.dueAt || monthKey(b.dueAt) === monthKey(now)))
   let money = `Money: have ${peso(t.have)}, owe ${peso(t.owe)}. Spent this month ${peso(ms.spent)} (${Object.entries(ms.byCat).map(([c, v]) => `${c} ${peso(v)}`).join(', ') || 'nothing logged'}). Unpaid dues this month: ${due.map((b) => `${b.bill.name.replace(' · to pay', '')} ${peso(b.bill.amount)}${b.bill.dueDay ? ` due day ${b.bill.dueDay}` : ''}`).join(', ') || 'none'}.`
   const todaySpend = x.money.txs.filter((tx) => tx.kind === 'expense' && keyOf(new Date(tx.at)) === x.todayKey && !tx.covered)
   if (todaySpend.length) money += ` Spent today: ${todaySpend.map((tx) => `${tx.note || tx.category} ${peso(tx.amount)}`).join(', ')}.`
