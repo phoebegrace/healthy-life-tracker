@@ -7,8 +7,8 @@ import {
   ACCOUNT_COLORS,
   CATEGORIES,
   KIND_LOOK,
-  MY_ACCOUNTS,
-  MY_BILLS,
+  COMMON_ACCOUNTS,
+  COMMON_BILLS,
   GOAL_PRESETS,
   goalPace,
   cashbackOf,
@@ -404,10 +404,8 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
           </div>
         ) : (
           <div className="p-4">
-            <p className="text-[16px]">Add your accounts in one tap: MariBank (main), GCash, GoTyme, PNB, Maya, ShopeePay, Wise and MariBank Credit (2% cashback). Then tap each one to enter its balance.</p>
-            <motion.button whileTap={{ scale: 0.97 }} onClick={() => actions.addMany(MY_ACCOUNTS)} className="mt-3 w-full rounded-[12px] py-3 text-[17px] font-semibold text-white" style={{ background: GREEN }}>
-              Add my accounts
-            </motion.button>
+            <p className="text-[16px]">Tap the banks and e-wallets you use. The first one you pick is your main account. Then tap each one to enter its balance.</p>
+            <MultiPick options={COMMON_ACCOUNTS.map((x) => x.name)} cta={(n) => (n ? `Add ${n} account${n === 1 ? '' : 's'}` : 'Pick your accounts')} onDone={(names) => actions.addMany(names.map((nm, i) => ({ ...COMMON_ACCOUNTS.find((x) => x.name === nm)!, main: i === 0 && COMMON_ACCOUNTS.find((x) => x.name === nm)!.kind !== 'cash' })))} />
             <button onClick={() => setAcct({})} className="mt-2 w-full py-1.5 text-[15px] text-[#007aff]">
               Or add one at a time
             </button>
@@ -449,10 +447,8 @@ export function MoneyView({ data, actions, onAutomate, analysis, analyzing, onAn
           </div>
         ) : (
           <div className="p-4">
-            <p className="text-[16px]">Add your bills in one tap: ANTECO (parents pay), PLDT + Netflix, Grocery, Spotify, YouTube Premium, Lysn Bubble and iCloud. Then just tap each one to put in the amount.</p>
-            <motion.button whileTap={{ scale: 0.97 }} onClick={() => actions.addManyBills(MY_BILLS)} className="mt-3 w-full rounded-[12px] py-3 text-[17px] font-semibold text-white" style={{ background: GREEN }}>
-              Add my bills & subscriptions
-            </motion.button>
+            <p className="text-[16px]">Tap the bills and subscriptions you pay, then tap each one to put in the amount. You can add your own with Add.</p>
+            <MultiPick options={COMMON_BILLS.map((x) => x.name)} cta={(n) => (n ? `Add ${n} bill${n === 1 ? '' : 's'}` : 'Pick your bills')} onDone={(names) => actions.addManyBills(names.map((nm) => COMMON_BILLS.find((x) => x.name === nm)!))} />
           </div>
         )}
       </Section>
@@ -1344,7 +1340,7 @@ function AccountSheet({ open, a, presetKind, onClose, onSave, onDelete }: { open
     setParts(a?.parts ?? [])
     setEndMonth(a?.endMonth ?? '')
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-  const presets = MY_ACCOUNTS
+  const presets = COMMON_ACCOUNTS
   return (
     <BottomSheet open={open} onOpenChange={(o) => !o && onClose()} snapPoints={[0.9]} className="ios-sheet lg:max-w-[520px]" title={a ? (a.kind === 'loan' ? 'Edit loan' : 'Edit account') : presetKind === 'loan' ? 'Add loan' : 'Add account'} description="Only names and amounts. Never enter card or account numbers.">
       <div className="space-y-5 pb-10">
@@ -1565,7 +1561,7 @@ function BillSheet({ open, b, presetCat, onClose, onSave, onDelete, onConvert }:
       <div className="space-y-5 pb-10">
         {!b && (
           <div className="flex flex-wrap gap-2">
-            {MY_BILLS.map((p) => (
+            {COMMON_BILLS.map((p) => (
               <button key={p.name} onClick={() => { setName(p.name); setCategory(p.category); setParents(!!p.parents) }} className="rounded-full bg-black/[.05] px-3.5 py-2 text-[15px]">
                 {p.name}
               </button>
@@ -1974,6 +1970,29 @@ function LoanParts({ a, txs, onPay, onLogMonth }: { a: Account; txs: Tx[]; onPay
           </div>
         )
       })}
+    </div>
+  )
+}
+
+/** Tap several options, then add them together. */
+function MultiPick({ options, cta, onDone }: { options: string[]; cta: (n: number) => string; onDone: (picked: string[]) => void }) {
+  const [picked, setPicked] = useState<string[]>([])
+  return (
+    <div className="mt-3">
+      <div className="flex flex-wrap gap-2">
+        {options.map((o) => {
+          const on = picked.includes(o)
+          return (
+            <button key={o} onClick={() => setPicked(on ? picked.filter((x) => x !== o) : [...picked, o])} className={`rounded-full px-3.5 py-2 text-[15px] ${on ? 'font-semibold text-white' : 'bg-black/[.05]'}`} style={on ? { background: GREEN } : undefined}>
+              {on && picked[0] === o && options.length > 10 ? '★ ' : ''}
+              {o}
+            </button>
+          )
+        })}
+      </div>
+      <motion.button whileTap={{ scale: 0.97 }} disabled={!picked.length} onClick={() => onDone(picked)} className="mt-3 w-full rounded-[12px] py-3 text-[17px] font-semibold text-white disabled:opacity-40" style={{ background: GREEN }}>
+        {cta(picked.length)}
+      </motion.button>
     </div>
   )
 }

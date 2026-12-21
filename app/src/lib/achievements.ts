@@ -56,7 +56,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'first-workout', emoji: '💪', title: 'First sweat', desc: 'Logged your first workout.', progress: (c) => [Math.min(1, countDays(c, 60, (k) => c.isDone(k, 'workout'))), 1] },
   { id: 'workout-week', emoji: '🔥', title: 'On a roll', desc: '3 workouts in 7 days.', progress: (c) => [Math.min(3, countDays(c, 7, (k) => c.isDone(k, 'workout'))), 3] },
   { id: 'glow-week', emoji: '✨', title: 'Glow week', desc: 'Morning and night skincare 7 days in a row.', progress: (c) => [Math.min(7, bestRun(c, (k) => skinDone(c, k))), 7] },
-  { id: 'sunscreen-7', emoji: '☀️', title: 'SPF queen', desc: 'Sunscreen 7 days in a row.', progress: (c) => [Math.min(7, bestRun(c, (k) => c.isDone(k, 'skin-am:sunscreen'))), 7] },
+  { id: 'sunscreen-7', emoji: '☀️', title: 'SPF hero', desc: 'Sunscreen 7 days in a row.', progress: (c) => [Math.min(7, bestRun(c, (k) => c.isDone(k, 'skin-am:sunscreen'))), 7] },
   { id: 'face-scan', emoji: '📸', title: 'Skin check-in', desc: 'Did your first face scan.', progress: (c) => [Math.min(1, c.scans), 1] },
   { id: 'body-care', emoji: '🧴', title: 'Head to toe', desc: '5 body-care nights.', progress: (c) => [Math.min(5, countDays(c, 60, (k) => BODY_AREAS.some((a) => c.isDone(k, bodyItem(a.id))))), 5] },
   { id: 'steps-10k', emoji: '👟', title: '10K day', desc: 'Walked 10,000 steps in a day.', progress: (c) => [Math.min(10000, Math.max(0, ...daysBack(c.todayKey, 60).map((k) => c.steps[k] ?? 0))), 10000] },

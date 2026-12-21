@@ -49,7 +49,7 @@ export function nudgesFor(now: Date, c: NudgeCtx): Nudge[] {
   if (m === 11 && d === 24) out.push({ icon: '🎄', tone: 'season', text: 'It’s Noche Buena tonight! Put the phone down and enjoy the people around you.' })
   else if (m === 11 && d === 25) out.push({ icon: '🎁', tone: 'season', text: 'Merry Christmas! Eat well, laugh a lot, and don’t count anything today.' })
   else if (xmas > 0 && xmas <= 30) {
-    out.push({ icon: '🎄', tone: 'season', text: `Christmas is ${xmas} day${xmas === 1 ? '' : 's'} away. Why not pick up a small gift for your mom or sister this week, before the rush?` })
+    out.push({ icon: '🎄', tone: 'season', text: `Christmas is ${xmas} day${xmas === 1 ? '' : 's'} away. Why not pick up small gifts for your family this week, before the rush?` })
     if (c.afterDues != null && c.afterDues > 1500) out.push({ icon: '🎁', tone: 'money', text: 'You’ll still have money left after this month’s dues. A small treat for yourself this Christmas is well earned. Set a budget first.' })
     out.push({ icon: '🛍', tone: 'money', text: 'Christmas sales are tempting. Make a gift list with a peso limit per person so the season doesn’t cost January.' })
   }

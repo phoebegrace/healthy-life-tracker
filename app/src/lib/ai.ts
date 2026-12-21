@@ -39,7 +39,7 @@ export const FoodReading = z.object({
 export type FoodReading = z.infer<typeof FoodReading>
 
 const SYSTEM = `You read food photos for a personal food journal.
-The person is 24, about 156 cm and 49 kg (a healthy weight). Their goals are a flatter, toned tummy, less bloating, steadier energy and better sleep, not weight loss. They live in the Philippines and often eat Filipino home food.
+Use what you're told about the person (age, height, weight, goals). If nothing is given, assume a healthy adult in the Philippines who often eats Filipino home food, and don't assume weight loss is a goal.
 
 Identify what is in the photo and estimate calories for the portion you can see. Calories are rough guides, so give a sensible single number rather than a range.
 
@@ -52,7 +52,7 @@ export const canRead = (signedIn: boolean) => (signedIn && !!supabase) || hasApi
 
 class ReadError extends Error {}
 
-export async function readFood(photo: Blob, context: { eatenToday: number; time: Date }, signedIn = false): Promise<FoodReading> {
+export async function readFood(photo: Blob, context: { eatenToday: number; time: Date; about?: string }, signedIn = false): Promise<FoodReading> {
   const data = await blobToBase64(photo)
   const media_type = (photo.type === 'image/png' ? 'image/png' : 'image/jpeg') as 'image/png' | 'image/jpeg'
   const foodList = FOODS.map((f) => `${f.id}: ${f.name} (~${f.kcal} kcal)`).join('\n')
@@ -60,7 +60,7 @@ export async function readFood(photo: Blob, context: { eatenToday: number; time:
 
   if (signedIn && supabase) {
     const { data: out, error } = await supabase.functions.invoke('read-food', {
-      body: { image: data, media_type, time, eaten_today: context.eatenToday, guide_kcal: GUIDE_KCAL, foods: foodList },
+      body: { image: data, media_type, time, eaten_today: context.eatenToday, guide_kcal: GUIDE_KCAL, foods: foodList, ...(context.about ? { about: context.about } : {}) },
     })
     if (error) {
       let code = 'claude'
@@ -91,7 +91,7 @@ export async function readFood(photo: Blob, context: { eatenToday: number; time:
           { type: 'image', source: { type: 'base64', media_type, data } },
           {
             type: 'text',
-            text: `Time now: ${time}.
+            text: `${context.about ? `About me: ${context.about}\n` : ''}Time now: ${time}.
 Eaten so far today: about ${Math.round(context.eatenToday)} kcal, against a daily guide of about ${GUIDE_KCAL} kcal.
 
 Foods list for closest_food_id:
@@ -112,7 +112,7 @@ export function aiErrorMessage(err: unknown): string {
   if (err instanceof ReadError) {
     switch (err.message) {
       case 'signed-out': return 'Sign in to have AI name your food.'
-      case 'not-allowed': return 'AI reading is on for Phoebe’s account only.'
+      case 'not-allowed': return 'AI isn’t turned on for this account yet. Ask the app owner to add your email.'
       case 'busy': return 'Too many reads at once. Try again in a minute.'
       case 'offline': return 'Offline. The photo is kept; reading needs a connection.'
       case 'no-key': case 'bad-key': return 'AI isn’t set up on the server yet.'

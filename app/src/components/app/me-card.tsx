@@ -50,7 +50,7 @@ export function MeCard({ me, weights, onSave, onLogWeight }: { me: Me | null; we
         {!editing ? (
           <div className="space-y-4">
             <div className="flex items-center gap-3">
-              <span className="ios-avatar size-12 text-[20px]">{(me?.name ?? 'P').slice(0, 1).toUpperCase()}</span>
+              <span className="ios-avatar size-12 text-[20px]">{(me?.name ?? '?').slice(0, 1).toUpperCase()}</span>
               <div className="min-w-0">
                 <p className="truncate text-[18px] font-semibold">{me?.name || 'You'}</p>
                 <p className="text-[14px] text-[var(--label-2)]">
@@ -93,7 +93,7 @@ export function MeCard({ me, weights, onSave, onLogWeight }: { me: Me | null; we
           <div className="space-y-3">
             <label className="block">
               <span className="mb-1 block text-[13px] text-[var(--label-2)]">Name</span>
-              <input className={field} value={d.name ?? ''} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="Phoebe" />
+              <input className={field} value={d.name ?? ''} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="Your name" />
             </label>
             <div className="grid grid-cols-3 gap-2">
               <label className="col-span-3 block">

@@ -38,7 +38,7 @@ const Statement = z.object({
       installment_total: z.number().describe('For installment lines like 2/6, the 6; else 0'),
     }),
   ),
-  summary: z.string().describe('2-3 short sentences: what she owes, by when, and the main things she spent on'),
+  summary: z.string().describe('2-3 short sentences: what is owed, by when, and the main things it was spent on'),
   insights: z.array(z.string()).describe('2-4 specific observations with numbers (top categories, repeated merchants, fees, installments still running)'),
   tips: z.array(z.string()).describe('1-3 practical tips, e.g. pay the full balance before the due date to avoid interest'),
 })

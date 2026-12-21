@@ -337,7 +337,7 @@ export const FITNESS_PROFILE = 'fitness-profile'
 export const SKIN_PROFILE = 'skin-profile'
 export const SKIN_SCAN = 'skin-scan'
 /** Entries that are not food: journal notes, steps, fitness profile. */
-export const isMeta = (e: Entry) => e.foodId === JOURNAL_NOTE || e.foodId === STEPS || e.foodId === SLEEP || e.foodId === FITNESS_PROFILE || e.foodId === SKIN_PROFILE || e.foodId === SKIN_SCAN || e.foodId.startsWith('money-') || e.foodId === 'achievements-seen' || e.foodId === 'highlights' || e.foodId === 'me-profile' || e.foodId === 'weight' || e.foodId.startsWith('work-')
+export const isMeta = (e: Entry) => e.foodId === JOURNAL_NOTE || e.foodId === STEPS || e.foodId === SLEEP || e.foodId === FITNESS_PROFILE || e.foodId === SKIN_PROFILE || e.foodId === SKIN_SCAN || e.foodId.startsWith('money-') || e.foodId === 'achievements-seen' || e.foodId === 'highlights' || e.foodId === 'skin-shelf' || e.foodId === 'me-profile' || e.foodId === 'weight' || e.foodId.startsWith('work-')
 
 /** Habits tab: daily ticks for faith and fitness. Add more here. */
 export const SPIRITUAL_ITEMS: CheckItem[] = []
@@ -426,5 +426,7 @@ export function useChecks(userId: string | null = null) {
     [checks],
   )
 
-  return { isDone, toggle, streak }
+  /** Whether any check of an item starting with `prefix` was ever ticked (e.g. "skin-"). */
+  const everDone = useCallback((prefix: string) => Object.entries(checks).some(([k, v]) => v && k.split('|').slice(1).join('|').startsWith(prefix)), [checks])
+  return { isDone, toggle, streak, everDone }
 }

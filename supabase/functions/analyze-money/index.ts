@@ -14,20 +14,20 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 const Analysis = z.object({
   score: z.number().describe('Money health 0-100: cash cushion, debt load, saving rate, spending vs income, bills on time'),
-  headline: z.string().describe('One short, warm sentence summing up where she stands'),
+  headline: z.string().describe('One short, warm sentence summing up where they stand'),
   wins: z.array(z.string()).describe('1-3 specific things going well, with numbers'),
   concerns: z.array(z.string()).describe('1-3 specific risks, with numbers. Empty if none.'),
-  actions: z.array(z.object({ title: z.string(), detail: z.string().describe('Concrete steps with peso amounts and which of her accounts to use'), impact: z.string().describe('e.g. "Saves about ₱1,200 a month" or "Debt-free 4 months sooner"') })).describe('3-5 prioritized actions, most important first'),
-  budgets: z.array(z.object({ category: z.string().describe('One of the category ids given'), amount: z.number() })).describe('Suggested monthly budget per spending category, realistic for her income'),
-  savings_plan: z.string().describe('How much to set aside each payday and where (which of her accounts), in one or two sentences'),
+  actions: z.array(z.object({ title: z.string(), detail: z.string().describe('Concrete steps with peso amounts and which of their accounts to use'), impact: z.string().describe('e.g. "Saves about ₱1,200 a month" or "Debt-free 4 months sooner"') })).describe('3-5 prioritized actions, most important first'),
+  budgets: z.array(z.object({ category: z.string().describe('One of the category ids given'), amount: z.number() })).describe('Suggested monthly budget per spending category, realistic for their income'),
+  savings_plan: z.string().describe('How much to set aside each payday and where (which of their accounts), in one or two sentences'),
 })
 
 const SYSTEM = `You are a friendly, practical budgeting coach for a young professional in the Philippines. Amounts are in Philippine pesos (₱).
-You get a summary of her accounts, income schedule, bills, subscriptions, loans, budgets and recent spending from her own budgeting app.
+You get a summary of the person's accounts, income schedule, bills, subscriptions, loans, budgets and recent spending from their own budgeting app.
 
-Give clear, specific, encouraging guidance using her real numbers: spending vs income, saving rate (50/30/20 is a useful guide), emergency fund (3-6 months of expenses), credit card use (pay in full, under 30% of limit), loans (debt payments ideally under ~30% of income; pay highest-interest first if known), subscriptions to cut, categories to trim, bills to prepare for.
-Refer to her accounts by name (e.g. MariBank is her main account). Keep each item short.
-This is general budgeting education, not professional financial advice: do not recommend specific investment products, stocks, crypto or lenders, and do not tell her to take new loans. If data is thin (few entries), say so and keep advice general.`
+Give clear, specific, encouraging guidance using their real numbers: spending vs income, saving rate (50/30/20 is a useful guide), emergency fund (3-6 months of expenses), credit card use (pay in full, under 30% of limit), loans (debt payments ideally under ~30% of income; pay highest-interest first if known), subscriptions to cut, categories to trim, bills to prepare for.
+Refer to their accounts by name (the main account is marked). Keep each item short.
+This is general budgeting education, not professional financial advice: do not recommend specific investment products, stocks, crypto or lenders, and do not tell them to take new loans. If data is thin (few entries), say so and keep advice general.`
 
 const Body = z.object({ summary: z.string().max(60000) })
 

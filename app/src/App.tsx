@@ -7,7 +7,7 @@ import { StepsSetupSheet, SurveySheet } from '@/components/app/fitness'
 import { SkinSurveySheet, SkinToday, SkinView } from '@/components/app/skin-view'
 import { LogSleepSheet } from '@/components/app/sleep'
 import { sessionEntry, sessionsOf } from '@/lib/sleep'
-import { concernItem, type SkinReading } from '@/lib/skincare'
+import { SKIN_SHELF, STARTER_SHELF, concernItem, shelfText, type Shelf, type SkinReading } from '@/lib/skincare'
 import type { SkinProfile } from '@/lib/skincare'
 import { JournalView } from '@/components/app/journal-view'
 import { MonthGrid } from '@/components/app/month-grid'
@@ -24,13 +24,14 @@ import { makeSticker, preloadCutout } from '@/lib/cutout'
 import { flySticker, revealOnScroll } from '@/lib/motion'
 import { cloudAvailable, signIn, signOut, signUp, useSession } from '@/lib/sync'
 import { extrasOf, FITNESS_PROFILE, SKIN_PROFILE, SKIN_SCAN, JOURNAL_NOTE, STEPS, dateOf, isMeta, isNote, keyOf, noteId, shrinkPhoto, stepsId, useChecks, useEntries, useWater, type Entry, type JournalExtras } from '@/lib/store'
-import type { FitnessProfile } from '@/lib/workouts'
+import { SURVEY, type FitnessProfile } from '@/lib/workouts'
 import { MoneyAutomateSheet, MoneyView, type MoneyActions } from '@/components/app/money-view'
 import { AchievementsCard, UnlockPopup } from '@/components/app/achievements'
 import { statementId, type StatementReading, MONEY_ANALYSIS, moneySummary, type MoneyAnalysis, MONEY_BUDGET, goalEntry, accountEntry, billEntry, findAccount, guessCategory, mainAccount, moneyOf, txEntry } from '@/lib/money'
 import { HomeView, type HomeStats } from '@/components/app/home-view'
 import { ReceiptSheet, type ReceiptSave } from '@/components/app/receipt-sheet'
 import { MeCard } from '@/components/app/me-card'
+import { clear as idbClear, get as idbGet, set as idbSet } from 'idb-keyval'
 import { nudgesFor } from '@/lib/nudges'
 import { WorkView, type WorkActions } from '@/components/app/work-view'
 import { clientEntry, folderEntry, logoEntry, newWorkId, projectEntry, taskEntry, workOf, type Client, type Project } from '@/lib/work'
@@ -61,7 +62,31 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export default function App() {
   const { session } = useSession()
-  const userId = session?.user.id ?? null
+  // Each account's data stays its own: if a different account signs in on this device,
+  // the copy saved here is cleared first, so it never gets uploaded into the wrong account.
+  const [userId, setUserId] = useState<string | null>(null)
+  useEffect(() => {
+    const id = session?.user.id ?? null
+    if (!id) {
+      setUserId(null)
+      return
+    }
+    let alive = true
+    void (async () => {
+      const owner = await idbGet<string>('hlt:owner')
+      if (owner && owner !== id) {
+        await idbClear()
+        await idbSet('hlt:owner', id)
+        location.reload()
+        return
+      }
+      if (!owner) await idbSet('hlt:owner', id)
+      if (alive) setUserId(id)
+    })()
+    return () => {
+      alive = false
+    }
+  }, [session?.user.id])
   const { entries: allEntries, photos, ready, add, remove, update, sync, syncNow } = useEntries(userId)
   const [view, setView] = useState<View>('home')
   // Journal notes, steps and the fitness survey ride along with food saves but never count as food.
@@ -153,6 +178,8 @@ export default function App() {
     return { me, weights: w.sort((a, b) => a.dateKey.localeCompare(b.dateKey)) }
   }, [allEntries])
   const latestKg = weights.length ? weights[weights.length - 1].kg : null
+  /** What the AI knows about you: the Me card plus your workout goals. */
+  const aboutMe = [meSummary(me, latestKg), profile?.goals?.length ? `wellness goals: ${profile.goals.map((g) => SURVEY.goals.find((x) => x.v === g)?.label.toLowerCase() ?? g).join(', ')}` : ''].filter(Boolean).join('; ')
   const saveMe = (m: Me) => {
     saveMeta(ME_PROFILE, '0000-01-01', ME_PROFILE, { note: JSON.stringify(m), name: 'Me' })
     toast.success('Saved', { description: 'AI will use your details for tips.' })
@@ -228,6 +255,19 @@ export default function App() {
   }, [ready]) // eslint-disable-line react-hooks/exhaustive-deps
   const { water, change: changeWater } = useWater(userId)
   const checks = useChecks(userId)
+  // Your skincare shelf. Before it's ever edited, anyone who already used the skin routines keeps the products it started with.
+  const shelfEntry = allEntries.find((e) => e.id === SKIN_SHELF)
+  const shelf = useMemo<Shelf>(() => {
+    if (shelfEntry) {
+      try {
+        return (JSON.parse(shelfEntry.note) as { items: Shelf }).items ?? []
+      } catch {
+        return []
+      }
+    }
+    return checks.everDone('skin-') || allEntries.some((e) => e.foodId === SKIN_PROFILE || e.foodId === SKIN_SCAN) ? STARTER_SHELF : []
+  }, [shelfEntry, checks, allEntries])
+  const saveShelf = (items: Shelf) => saveMeta(SKIN_SHELF, '0000-01-01', SKIN_SHELF, { note: JSON.stringify({ items }), name: 'Skin shelf' })
   const reminders = useReminders(userId)
   const todayKey = useMemo(() => keyOf(new Date()), [])
   const [scanning, setScanning] = useState(false)
@@ -244,7 +284,7 @@ export default function App() {
     try {
       const photo = await shrinkPhoto(file, 1200)
       const hour = new Date().getHours()
-      const r = await readSkin(photo, `It is ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}. ${skinProfile ? `My skin survey: ${JSON.stringify(skinProfile)}.` : ''}`)
+      const r = await readSkin(photo, `It is ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}. ${skinProfile ? `My skin survey: ${JSON.stringify(skinProfile)}.` : ''}\nMy products:\n${shelfText(shelf)}`)
       for (let i = 0; i < 6; i++) if (checks.isDone(todayKey, `scan-tip:${i}`)) checks.toggle(todayKey, `scan-tip:${i}`)
       saveMeta(`skinscan-${todayKey}`, todayKey, SKIN_SCAN, { note: JSON.stringify({ ...r, at: Date.now() }), name: 'Face scan' })
       if (r.is_face) {
@@ -467,7 +507,7 @@ export default function App() {
   }, [hlEntry])
   const [hlLoading, setHlLoading] = useState(false)
   const [hlUpdating, setHlUpdating] = useState<Area[]>([])
-  const hlInput = () => ({ todayKey, entries, water, isDone: checks.isDone, steps, sleep: sleepByDay, notes, money, stepGoal: profile?.stepGoal ?? 8000, level: `${journalLevel.level} (${journalLevel.name})`, me: meSummary(me, latestKg) })
+  const hlInput = () => ({ todayKey, entries, water, isDone: checks.isDone, steps, sleep: sleepByDay, notes, money, stepGoal: profile?.stepGoal ?? 8000, level: `${journalLevel.level} (${journalLevel.name})`, me: aboutMe })
   // What each area's data looks like right now. Only areas whose data changed get rewritten.
   const areaNow = useMemo(() => areaSummaries(hlInput()), [entries, water, checks, steps, sleepByDay, notes, money, todayKey, journalLevel.level, profile?.stepGoal, me, latestKg]) // eslint-disable-line react-hooks/exhaustive-deps
   const hlRef = useRef<Highlights | null>(null)
@@ -675,7 +715,7 @@ export default function App() {
     if (canRead(!!session)) {
       setAi({ status: 'reading' })
       const eatenToday = entries.filter((e) => e.dateKey === todayKey).reduce((s, e) => s + e.kcal, 0)
-      reading = readFood(blob, { eatenToday, time: new Date() }, !!session).then(
+      reading = readFood(blob, { eatenToday, time: new Date(), about: aboutMe }, !!session).then(
         (r) => {
           if (isCurrent()) setAi({ status: 'done', reading: r })
           return r
@@ -782,9 +822,9 @@ export default function App() {
           </button>
         </nav>
         <button onClick={() => setSettingsOpen(true)} className="ios-side-row mt-auto">
-          <span className="ios-avatar size-8 text-[14px]">P</span>
+          <span className="ios-avatar size-8 text-[14px]">{(me?.name ?? session?.user.email ?? '?').slice(0, 1).toUpperCase()}</span>
           <span className="flex-1 text-left">
-            <span className="block truncate text-[15px] font-semibold text-[var(--label)]">{session?.user.email ?? 'Phoebe'}</span>
+            <span className="block truncate text-[15px] font-semibold text-[var(--label)]">{session?.user.email ?? 'You'}</span>
             <span className="block text-[13px] text-[var(--label-2)]">
               {session ? (sync.status === 'syncing' ? 'Syncing…' : sync.status === 'error' ? 'Sync paused' : 'Synced') : cloudAvailable ? 'Sign in to sync' : 'On this device'}
             </span>
@@ -817,7 +857,7 @@ export default function App() {
                 onSettings={() => setSettingsOpen(true)}
                 recap={<WeeklyRecap checks={checks} todayKey={todayKey} steps={steps} stepGoal={profile?.stepGoal ?? 8000} workoutTarget={profile?.days ?? 3} sleep={sleep} journalSleep={journalSleep} />}
                 checklist={<ChecklistCard items={[...(CHECK_ITEMS as unknown as CheckItem[]), ...FITNESS_ITEMS]} isDone={(item) => checks.isDone(todayKey, item)} streak={(item) => checks.streak(todayKey, item)} onToggle={(item) => checks.toggle(todayKey, item)} teeth />}
-                skin={<Section title="Skincare"><SkinToday checks={checks} dateKey={todayKey} profile={skinProfile} onOpenSkin={() => setView('skin')} scan={skinScan} /></Section>}
+                skin={<Section title="Skincare"><SkinToday checks={checks} dateKey={todayKey} profile={skinProfile} onOpenSkin={() => setView('skin')} scan={skinScan} shelf={shelf} /></Section>}
               />
             )}
             {view === 'today' && (
@@ -846,7 +886,7 @@ export default function App() {
             {view === 'habits' && <HabitsView tabs={journalTabs} checks={checks} todayKey={todayKey} steps={steps} profile={profile} onSurvey={() => setSurveyOpen(true)} onStepsSetup={() => setStepsHelpOpen(true)} sleep={sleep} onAddSleep={addSleep} onRemoveSleep={remove} onLogSleep={() => setLogSleepOpen(true)} journalSleep={journalSleep} syncedAt={stepsSyncedAt} />}
             {view === 'money' && <MoneyView data={money} actions={moneyActions} onAutomate={() => setAutomateOpen(true)} analysis={moneyAnalysis} analyzing={analyzing} onAnalyze={runAnalysis} signedIn={!!session} statements={statements} readingStatement={readingStatement} onReadStatement={onReadStatement} onImportStatement={onImportStatement} quick={moneyQuick} />}
             {view === 'work' && <WorkView data={work} photos={photos} actions={workActions} workLine={isWorkDay(me?.work) && me?.work ? `Work today ${workHours(me.work)}` : undefined} />}
-            {view === 'skin' && <SkinView checks={checks} todayKey={todayKey} profile={skinProfile} onSurvey={() => setSkinSurveyOpen(true)} scan={skinScan} scanning={scanning} onScan={scanFace} signedIn={!!session} />}
+            {view === 'skin' && <SkinView checks={checks} todayKey={todayKey} profile={skinProfile} onSurvey={() => setSkinSurveyOpen(true)} scan={skinScan} scanning={scanning} onScan={scanFace} signedIn={!!session} shelf={shelf} onSaveShelf={saveShelf} />}
             {view === 'achievements' && (
               <div className="space-y-4">
                 <button onClick={() => go('journal')} className="flex items-center gap-0.5 px-3 pt-2 text-[17px] text-[#007aff]">

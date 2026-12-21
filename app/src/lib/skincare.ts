@@ -1,4 +1,5 @@
-/* Skincare: Phoebe's shelf, the routines built from it, and how a skin check changes tonight. */
+/* Skincare: your shelf, the routines built from it, and how a skin check changes tonight.
+   Routine steps name a product TYPE (cleanser, exfoliant…); your shelf decides which product fills it. */
 
 export type ProductId = 'cleanser' | 'glycolic' | 'niacinamide' | 'arbutin' | 'moisturizer' | 'sunscreen' | 'belo' | 'aloe' | 'vaseline'
 
@@ -45,10 +46,57 @@ export const PRODUCTS: Record<ProductId, Product> = {
 
 export type Step = { product: ProductId; how: string }
 
+/* ───────── your shelf ───────── */
+
+/** What each product type is for. Steps use these types; your shelf fills them. */
+export const SLOTS: Record<ProductId, { label: string; emoji: string; color: string; does: string; when: string; careful?: string; hint: string }> = {
+  cleanser: { label: 'Cleanser', emoji: '🫧', color: '#5ac8fa', does: 'Washes off oil, sunscreen and dirt.', when: 'Morning and night', hint: 'e.g. Cetaphil Cleansing Foam' },
+  glycolic: { label: 'Exfoliant (AHA/BHA)', emoji: '✨', color: '#ff9f0a', does: 'Clears dead skin for glow and smoother texture.', when: 'Night only, 2–3× a week', careful: 'Makes skin more sun-sensitive: sunscreen the next morning is a must. Not the same night as a spot cream.', hint: 'e.g. glycolic or salicylic acid toner' },
+  niacinamide: { label: 'Calming serum', emoji: '💧', color: '#30b0c7', does: 'Calms oil and redness, helps pimples and pores.', when: 'Mornings and clear-skin nights', hint: 'e.g. niacinamide serum' },
+  arbutin: { label: 'Brightening serum', emoji: '🌙', color: '#bf5af2', does: 'Fades dark spots and marks over time.', when: 'Mornings and brighten nights', careful: 'Results take 8–12 weeks with daily sunscreen.', hint: 'e.g. alpha arbutin, vitamin C' },
+  moisturizer: { label: 'Moisturizer', emoji: '🧴', color: '#64d2ff', does: 'Locks in hydration and seals the serums underneath.', when: 'Morning and night', hint: 'e.g. a gel or cream moisturizer' },
+  sunscreen: { label: 'Sunscreen', emoji: '☀️', color: '#ffcc00', does: 'Protects from UV, the main cause of dark spots and early aging.', when: 'Every morning, last step', careful: 'About two finger-lengths for face and neck. Reapply every 2 hours outdoors.', hint: 'SPF 30 or higher' },
+  belo: { label: 'Spot / treatment cream', emoji: '🤍', color: '#ff6482', does: 'Targets dark patches or other concerns.', when: 'Brighten nights', careful: 'Strong creams can irritate. Never the same night as an exfoliant; pause if it stings.', hint: 'e.g. kojic or tranexamic cream' },
+  aloe: { label: 'Soothing gel', emoji: '🌿', color: '#34c759', does: 'Cools and soothes redness and irritation.', when: 'Recovery nights or when skin feels hot', hint: 'e.g. aloe vera gel' },
+  vaseline: { label: 'Lip balm / ointment', emoji: '💋', color: '#ff8fab', does: 'Seals in moisture on lips and dry patches.', when: 'Night, last step', careful: 'No SPF: in the daytime use a lip balm with SPF.', hint: 'e.g. Vaseline' },
+}
+export const SLOT_ORDER: ProductId[] = ['cleanser', 'glycolic', 'niacinamide', 'arbutin', 'belo', 'moisturizer', 'sunscreen', 'aloe', 'vaseline']
+
+export const SKIN_SHELF = 'skin-shelf'
+export type ShelfProduct = { id: string; slot: ProductId | 'other'; brand: string; name: string; out?: boolean; note?: string }
+export type Shelf = ShelfProduct[]
+
+/** The shelf this app started with, kept for whoever already used it. */
+export const STARTER_SHELF: Shelf = (Object.keys(PRODUCTS) as ProductId[]).map((id) => ({ id: `sp-${id}`, slot: id, brand: PRODUCTS[id].brand, name: PRODUCTS[id].name }))
+
+/** The product filling a type, if you have one that isn't used up. */
+export const inUse = (shelf: Shelf, slot: ProductId) => shelf.find((p) => p.slot === slot && !p.out)
+/** Steps you can actually do with what's on your shelf. An empty shelf shows every step by type. */
+export const doable = (steps: Step[], shelf: Shelf) => (shelf.length ? steps.filter((s) => inUse(shelf, s.product)) : steps)
+export const productName = (shelf: Shelf, slot: ProductId) => {
+  const p = inUse(shelf, slot)
+  return p ? `${p.brand} ${p.name}`.trim() : SLOTS[slot].label
+}
+/** A night your shelf can actually do: without the key product, fall back to a gentler night. */
+export function fitNight(kind: NightKind, shelf: Shelf): NightKind {
+  if (!shelf.length) return kind
+  const has = (s: ProductId) => !!inUse(shelf, s)
+  if (kind === 'exfoliate' && !has('glycolic')) return has('arbutin') || has('belo') ? 'brighten' : has('niacinamide') ? 'clear' : 'recovery'
+  if (kind === 'brighten' && !has('arbutin') && !has('belo')) return has('niacinamide') ? 'clear' : 'recovery'
+  if (kind === 'clear' && !has('niacinamide') && !has('aloe')) return 'recovery'
+  return kind
+}
+
+/** For the AI face scan: what's on the shelf, by type. */
+export const shelfText = (shelf: Shelf) =>
+  (shelf.length ? shelf.filter((p) => !p.out) : [])
+    .map((p) => `- ${`${p.brand} ${p.name}`.trim()} (${p.slot === 'other' ? 'other' : SLOTS[p.slot].label})`)
+    .join('\n') || '(no products listed yet)'
+
 export const AM_ROUTINE: Step[] = [
   { product: 'cleanser', how: 'Wash with lukewarm water, pat dry.' },
-  { product: 'arbutin', how: '3–4 drops on dry skin, face and neck.' },
-  { product: 'niacinamide', how: '2–3 drops, press in.' },
+  { product: 'arbutin', how: 'A few drops on dry skin, face and neck.' },
+  { product: 'niacinamide', how: 'A few drops, press in.' },
   { product: 'moisturizer', how: 'A thin layer.' },
   { product: 'sunscreen', how: 'Two finger-lengths, face and neck, even indoors.' },
 ]
@@ -60,28 +108,28 @@ export const NIGHTS: Record<NightKind, { label: string; emoji: string; color: st
     label: 'Exfoliate night',
     emoji: '✨',
     color: '#ff9f0a',
-    blurb: 'Glycolic clears dead skin so everything else works better.',
+    blurb: 'Your exfoliant clears dead skin so everything else works better.',
     steps: [
       { product: 'cleanser', how: 'Wash and dry your face completely.' },
-      { product: 'glycolic', how: 'On a cotton pad, sweep over face and neck. Skip eyes and lips. Do not rinse.' },
+      { product: 'glycolic', how: 'Apply as directed (e.g. on a cotton pad over face and neck). Skip eyes and lips.' },
       { product: 'moisturizer', how: 'Wait a few minutes, then moisturize.' },
-      { product: 'vaseline', how: 'Lips only tonight. Keep it off the glycolic areas.' },
+      { product: 'vaseline', how: 'Lips only tonight. Keep it off the exfoliated areas.' },
     ],
-    skip: 'No Belo cream, arbutin or niacinamide tonight.',
+    skip: 'No spot cream or other serums tonight.',
   },
   brighten: {
     label: 'Brighten night',
     emoji: '🤍',
     color: '#ff6482',
-    blurb: 'Your spot-fading night: arbutin plus the Belo cream.',
+    blurb: 'Your spot-fading night: brightening serum plus spot cream.',
     steps: [
       { product: 'cleanser', how: 'Wash and pat dry.' },
-      { product: 'arbutin', how: '3–4 drops, face and neck.' },
+      { product: 'arbutin', how: 'A few drops, face and neck.' },
       { product: 'belo', how: 'A pea-sized amount on face and neck.' },
       { product: 'moisturizer', how: 'Only if skin still feels dry.' },
-      { product: 'vaseline', how: 'Lips only. Keep it off the Belo cream areas.' },
+      { product: 'vaseline', how: 'Lips only. Keep it off the spot cream areas.' },
     ],
-    skip: 'No glycolic tonight.',
+    skip: 'No exfoliant tonight.',
   },
   clear: {
     label: 'Clear-skin night',
@@ -90,7 +138,7 @@ export const NIGHTS: Record<NightKind, { label: string; emoji: string; color: st
     blurb: 'Calm oil and pimples without stripping your skin.',
     steps: [
       { product: 'cleanser', how: 'Wash gently. No scrubbing.' },
-      { product: 'niacinamide', how: '2–3 drops all over.' },
+      { product: 'niacinamide', how: 'A few drops all over.' },
       { product: 'aloe', how: 'Dab a little on red or sore spots.' },
       { product: 'moisturizer', how: 'A light layer.' },
       { product: 'vaseline', how: 'Lips only. Not on pimple areas.' },
@@ -107,7 +155,7 @@ export const NIGHTS: Record<NightKind, { label: string; emoji: string; color: st
       { product: 'moisturizer', how: 'Seal it in.' },
       { product: 'vaseline', how: 'Lips, plus a thin layer on any dry or flaky patches.' },
     ],
-    skip: 'No glycolic, Belo cream or arbutin tonight.',
+    skip: 'No exfoliant, spot cream or brightening serum tonight.',
   },
 }
 
@@ -240,8 +288,8 @@ export function shelfTips(p: SkinProfile): { title: string; body: string }[] {
 
 export const RULES = [
   'Sunscreen every morning, even on cloudy or indoor days.',
-  'Glycolic and the Belo cream never on the same night.',
-  'Glycolic at night only. It makes skin more sun-sensitive.',
+  'Exfoliant and spot cream never on the same night.',
+  'Exfoliate at night only. It makes skin more sun-sensitive.',
   'Thinnest to thickest: serums, then cream, then sunscreen.',
   'Stinging that lasts? Rest your skin with recovery nights.',
 ]

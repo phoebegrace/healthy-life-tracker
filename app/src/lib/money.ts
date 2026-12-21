@@ -31,7 +31,28 @@ export const KIND_LOOK: Record<AccountKind, { label: string; emoji: string }> = 
   loan: { label: 'Loan', emoji: '🏷️' },
 }
 
-/** Phoebe's accounts. MariBank is the main one. */
+/** Common Philippine banks and e-wallets to pick from when setting up. */
+export const COMMON_ACCOUNTS: Omit<Account, 'id'>[] = [
+  { name: 'Cash', kind: 'cash', color: '#8e8e93', opening: 0 },
+  { name: 'GCash', kind: 'ewallet', color: '#007aff', opening: 0 },
+  { name: 'Maya', kind: 'ewallet', color: '#34c759', opening: 0 },
+  { name: 'MariBank', kind: 'bank', color: '#ff6a00', opening: 0, interest: 3.25 },
+  { name: 'GoTyme', kind: 'bank', color: '#00b2a9', opening: 0 },
+  { name: 'SeaBank', kind: 'bank', color: '#ff5722', opening: 0 },
+  { name: 'BDO', kind: 'bank', color: '#0033a0', opening: 0 },
+  { name: 'BPI', kind: 'bank', color: '#b11116', opening: 0 },
+  { name: 'Metrobank', kind: 'bank', color: '#1e3a8a', opening: 0 },
+  { name: 'UnionBank', kind: 'bank', color: '#ff7f00', opening: 0 },
+  { name: 'Security Bank', kind: 'bank', color: '#00a3e0', opening: 0 },
+  { name: 'Landbank', kind: 'bank', color: '#007a33', opening: 0 },
+  { name: 'PNB', kind: 'bank', color: '#1f3f8f', opening: 0 },
+  { name: 'CIMB', kind: 'bank', color: '#ec1c24', opening: 0 },
+  { name: 'Tonik', kind: 'bank', color: '#7b2ff7', opening: 0 },
+  { name: 'ShopeePay', kind: 'ewallet', color: '#ee4d2d', opening: 0 },
+  { name: 'Wise', kind: 'bank', color: '#9fe870', opening: 0 },
+]
+
+/** Kept for reference: the first set of accounts this app was built with. */
 export const MY_ACCOUNTS: Omit<Account, 'id'>[] = [
   { name: 'MariBank', kind: 'bank', color: '#ff6a00', opening: 0, main: true, interest: 3.25 },
   { name: 'GCash', kind: 'ewallet', color: '#007aff', opening: 0 },
@@ -46,7 +67,24 @@ export const MY_ACCOUNTS: Omit<Account, 'id'>[] = [
 /** The account to use when none is named: the main one, else the first non-credit one. */
 export const mainAccount = (accounts: Account[]) => accounts.find((a) => a.main) ?? accounts.find((a) => !isOwed(a.kind)) ?? accounts[0]
 
-/** Phoebe's monthly bills. Amounts and due days are filled in by her. dueDay 0 = any time in the month. */
+/** Common bills and subscriptions to pick from. dueDay 0 = any time in the month. */
+export const COMMON_BILLS: Omit<Bill, 'id'>[] = [
+  { name: 'Electricity', amount: 0, dueDay: 0, category: 'bills' },
+  { name: 'Water', amount: 0, dueDay: 0, category: 'bills' },
+  { name: 'Internet', amount: 0, dueDay: 0, category: 'bills' },
+  { name: 'Phone plan / load', amount: 0, dueDay: 0, category: 'bills' },
+  { name: 'Rent', amount: 0, dueDay: 0, category: 'bills' },
+  { name: 'Groceries', amount: 0, dueDay: 0, category: 'groceries' },
+  { name: 'Netflix', amount: 0, dueDay: 0, category: 'subscriptions' },
+  { name: 'Spotify', amount: 0, dueDay: 0, category: 'subscriptions' },
+  { name: 'YouTube Premium', amount: 0, dueDay: 0, category: 'subscriptions' },
+  { name: 'iCloud', amount: 0, dueDay: 0, category: 'subscriptions' },
+  { name: 'Google One', amount: 0, dueDay: 0, category: 'subscriptions' },
+  { name: 'Disney+', amount: 0, dueDay: 0, category: 'subscriptions' },
+  { name: 'Gym', amount: 0, dueDay: 0, category: 'health' },
+]
+
+/** Kept for reference: the first set of bills this app was built with. */
 export const MY_BILLS: Omit<Bill, 'id'>[] = [
   { name: 'ANTECO', amount: 0, dueDay: 0, category: 'bills', parents: true },
   { name: 'PLDT + Netflix', amount: 0, dueDay: 0, category: 'bills' },

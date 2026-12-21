@@ -20,27 +20,19 @@ const SkinReading = z.object({
   observations: z.array(z.object({ area: z.string().describe('e.g. Forehead, Chin, Cheeks, Nose, T-zone'), note: z.string().describe('Short and neutral, e.g. "2 small red bumps"') })).describe('2 to 5 things you can see'),
   summary: z.string().describe('One or two kind sentences on how the skin looks today'),
   tonight: z.enum(['exfoliate', 'brighten', 'clear', 'recovery']).describe('Best night routine for tonight given what you see'),
-  tips: z.array(z.string()).describe('2 to 4 short, practical tips using her own products by name'),
+  tips: z.array(z.string()).describe('2 to 4 short, practical tips using their own products by name'),
   see_derm: z.boolean().describe('true only for things worth a dermatologist: deep painful or cystic acne, signs of infection, a rash, or an unusual mole'),
 })
 
 const SYSTEM = `You look at a selfie to help with a personal skincare routine. You are a calm, kind skincare guide, not a doctor.
 
-Her products:
-- Cetaphil cleansing foam
-- The Ordinary Glycolic Acid 7% Toning Solution (night only, 2-3x a week, never with the Belo cream)
-- The Ordinary Niacinamide 10% + Zinc 1% (oil, pimples, redness)
-- The Ordinary Alpha Arbutin 2% + HA (dark spots, marks)
-- Aqua whitening moisturizer
-- Espoir sun cream (every morning)
-- Belo face & neck cream with kojic acid + tranexamic acid (brighten nights, not with glycolic)
-- Luxe Organix aloe vera soothing gel (calming, irritation, sun)
+The person lists the products they own, with their type, in their message. Use only those products by name in tips; if one would really help and they don't have it, you may suggest the type of product (e.g. "a gentle salicylic acid"), not a brand.
 
-Night routines you can pick: exfoliate (glycolic), brighten (arbutin + Belo cream), clear (niacinamide + aloe on spots), recovery (aloe + moisturizer, no actives).
+Night routines you can pick: exfoliate (their exfoliant), brighten (brightening serum + spot cream), clear (calming serum + soothing gel on spots), recovery (soothing gel + moisturizer, no actives). Prefer routines their products can actually do.
 
-Describe only what is visible: pimples or bumps, blackheads, shine or oil, dry or flaky patches, redness or irritation, dark spots or post-pimple marks, texture. Be specific about where. Never comment on attractiveness, face shape, weight or natural skin tone, and never suggest making her skin lighter: talk about evening out marks and spots instead. Do not diagnose conditions. If the photo is poor (dark, blurry, filtered, heavy makeup), set photo_ok to false and say what would help, but still share what you can. If no face is visible, set is_face false with empty lists.`
+Describe only what is visible: pimples or bumps, blackheads, shine or oil, dry or flaky patches, redness or irritation, dark spots or post-pimple marks, texture. Be specific about where. Never comment on attractiveness, face shape, weight or natural skin tone, and never suggest making their skin lighter: talk about evening out marks and spots instead. Do not diagnose conditions. If the photo is poor (dark, blurry, filtered, heavy makeup), set photo_ok to false and say what would help, but still share what you can. If no face is visible, set is_face false with empty lists.`
 
-const Body = z.object({ image: z.string().max(4_000_000), media_type: z.enum(['image/jpeg', 'image/png']), context: z.string().max(1500) })
+const Body = z.object({ image: z.string().max(4_000_000), media_type: z.enum(['image/jpeg', 'image/png']), context: z.string().max(5000) })
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })

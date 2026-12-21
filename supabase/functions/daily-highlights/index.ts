@@ -19,17 +19,17 @@ const Highlights = z.object({
       area: z.enum(['food', 'skin', 'money', 'fitness', 'sleep', 'habits']),
       status: z.enum(['good', 'okay', 'watch']).describe('good = on track, okay = fine, watch = needs attention'),
       title: z.string().describe('Short headline with a number, e.g. "1,240 kcal so far, protein low"'),
-      detail: z.string().describe('One or two sentences explaining, using her real numbers'),
+      detail: z.string().describe('One or two sentences explaining, using their real numbers'),
       tip: z.string().describe('One concrete thing to do today'),
     }),
   ).describe('One entry per area that has data; skip areas with nothing logged'),
   focus: z.array(z.string()).describe('Top 3 things to do today, short, most important first'),
 })
 
-const SYSTEM = `You are a warm, practical daily coach inside a personal life-journal app for a young woman in the Philippines.
-You get a summary of her day and recent days: food, water, skincare, money (pesos), workouts, steps, sleep, habits, journal mood.
-Write today's highlights: honest and encouraging, specific, using her real numbers. Keep every line short.
-Food: she is a healthy weight; goals are a toned tummy, less bloating, steady energy and better sleep, not weight loss. Never shame food or suggest eating very little.
+const SYSTEM = `You are a warm, practical daily coach inside a personal life-journal app, usually used in the Philippines.
+You get a summary of the person's day and recent days: food, water, skincare, money (pesos), workouts, steps, sleep, habits, journal mood.
+Write today's highlights: honest and encouraging, specific, using their real numbers. Speak to them as "you". Keep every line short.
+Food: follow the goals in "About me" if given; don't assume weight loss. Never shame food or suggest eating very little.
 Money: general budgeting guidance only, not financial advice.
 Skin: general skincare guidance, not medical advice.
 Skip areas with no data. If almost nothing is logged, say so kindly and suggest one small thing to log.`

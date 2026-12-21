@@ -1,4 +1,4 @@
-import { Camera, Check, ChevronDown, Loader2, SlidersHorizontal } from 'lucide-react'
+import { Camera, Check, ChevronDown, Loader2, Plus, SlidersHorizontal } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 
@@ -9,7 +9,14 @@ import {
   CONCERNS,
   DEFAULT_SKIN,
   NIGHTS,
-  PRODUCTS,
+  SLOTS,
+  fitNight,
+  SLOT_ORDER,
+  doable,
+  inUse,
+  productName,
+  type Shelf,
+  type ShelfProduct,
   RULES,
   SKIN_SURVEY,
   BODY_AREAS,
@@ -39,7 +46,7 @@ type Checks = {
 }
 
 /** A routine as a tickable list. When the last step is ticked, the whole routine counts as done. */
-function Routine({ steps, slot, checks, todayKey, color }: { steps: Step[]; slot: 'am' | 'pm'; checks: Checks; todayKey: string; color: string }) {
+function Routine({ steps, slot, checks, todayKey, color, shelf }: { steps: Step[]; slot: 'am' | 'pm'; checks: Checks; todayKey: string; color: string; shelf: Shelf }) {
   const row = `skin-${slot}`
   const id = (s: Step) => `${row}:${s.product}`
   const doneCount = steps.filter((s) => checks.isDone(todayKey, id(s))).length
@@ -61,7 +68,7 @@ function Routine({ steps, slot, checks, todayKey, color }: { steps: Step[]; slot
       </div>
       <ol>
         {steps.map((s, i) => {
-          const p = PRODUCTS[s.product]
+          const p = SLOTS[s.product]
           const done = checks.isDone(todayKey, id(s))
           return (
             <li key={s.product}>
@@ -75,7 +82,7 @@ function Routine({ steps, slot, checks, todayKey, color }: { steps: Step[]; slot
                 </motion.span>
                 <span className="min-w-0 flex-1">
                   <span className={`block text-[16px] leading-snug ${done ? 'text-[var(--label-2)] line-through' : ''}`}>
-                    <Glyph e={p.emoji} /> {p.brand} {p.name}
+                    <Glyph e={p.emoji} /> {productName(shelf, s.product)}
                   </span>
                   <span className="block text-[14px] leading-snug text-[var(--label-2)]">{s.how}</span>
                 </span>
@@ -88,21 +95,22 @@ function Routine({ steps, slot, checks, todayKey, color }: { steps: Step[]; slot
   )
 }
 
-function ShelfItem({ id }: { id: keyof typeof PRODUCTS }) {
+function ShelfItem({ item, onEdit, onToggleOut }: { item: ShelfProduct; onEdit: () => void; onToggleOut: () => void }) {
   const [open, setOpen] = useState(false)
-  const p = PRODUCTS[id]
+  const slot = item.slot === 'other' ? null : SLOTS[item.slot]
   return (
-    <div>
+    <div className={item.out ? 'opacity-55' : ''}>
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04]">
-        <span className="grid size-[34px] shrink-0 place-items-center rounded-[9px] text-[18px]" style={{ background: `${p.color}26` }}>
-          <Glyph e={p.emoji} />
+        <span className="grid size-[34px] shrink-0 place-items-center rounded-[9px] text-[18px]" style={{ background: `${slot?.color ?? '#8e8e93'}26` }}>
+          <Glyph e={slot?.emoji ?? '🧴'} />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[16px] leading-tight">
-            <span className="text-[var(--label-2)]">{p.brand}</span> {p.name}
+            {item.brand && <span className="text-[var(--label-2)]">{item.brand} </span>}
+            {item.name}
           </span>
-          <span className="mt-0.5 block text-[13px] leading-tight" style={{ color: p.color === '#ffcc00' ? '#b38f00' : p.color }}>
-            {p.when}
+          <span className="mt-0.5 block text-[13px] leading-tight" style={{ color: item.out ? '#ff3b30' : slot ? (slot.color === '#ffcc00' ? '#b38f00' : slot.color) : 'var(--label-2)' }}>
+            {item.out ? 'Ran out · not in your routine' : slot ? `${slot.label} · ${slot.when}` : 'Other · not in routines'}
           </span>
         </span>
         <ChevronDown className={`size-4 shrink-0 text-[var(--label-3,#c7c7cc)] transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -111,8 +119,21 @@ function ShelfItem({ id }: { id: keyof typeof PRODUCTS }) {
         {open && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
             <div className="space-y-1.5 px-4 pb-3.5 pl-[62px] text-[14px] leading-snug">
-              <p>{p.does}</p>
-              {p.careful && <p className="text-[#c93400]"><Glyph e="⚠️" /> {p.careful}</p>}
+              {slot && <p>{slot.does}</p>}
+              {slot?.careful && (
+                <p className="text-[#c93400]">
+                  <Glyph e="⚠️" /> {slot.careful}
+                </p>
+              )}
+              {item.note && <p className="text-[var(--label-2)]">{item.note}</p>}
+              <div className="flex gap-2 pt-1">
+                <button onClick={onToggleOut} className="rounded-full bg-black/[.05] px-3 py-1.5 text-[13px] font-semibold">
+                  {item.out ? 'Restocked' : 'Ran out'}
+                </button>
+                <button onClick={onEdit} className="rounded-full bg-black/[.05] px-3 py-1.5 text-[13px] font-semibold text-[#007aff]">
+                  Edit
+                </button>
+              </div>
             </div>
           </motion.div>
         )}
@@ -121,13 +142,63 @@ function ShelfItem({ id }: { id: keyof typeof PRODUCTS }) {
   )
 }
 
-export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, onScan, signedIn }: { checks: Checks; todayKey: string; profile: SkinProfile | null; onSurvey: () => void; scan: SkinReading | null; scanning: boolean; onScan: (f: File) => void; signedIn: boolean }) {
+export function ProductSheet({ value, onClose, onSave, onDelete }: { value: Partial<ShelfProduct> | null; onClose: () => void; onSave: (p: ShelfProduct) => void; onDelete: (id: string) => void }) {
+  const [d, setD] = useState<Partial<ShelfProduct>>({})
+  const [sure, setSure] = useState(false)
+  useEffect(() => {
+    if (value) {
+      setD({ slot: 'moisturizer', ...value })
+      setSure(false)
+    }
+  }, [value])
+  const field = 'w-full rounded-[10px] bg-black/[.05] px-3 py-2.5 text-[16px] outline-none focus:ring-2 focus:ring-[#ff2d55]/40'
+  return (
+    <BottomSheet open={!!value} onOpenChange={(o) => !o && onClose()} snapPoints={[0.85]} className="ios-sheet lg:max-w-[480px]" title={value?.id ? 'Edit product' : 'Add a product'} description="Pick what kind of product it is, so it lands in the right step of your routine.">
+      <div className="space-y-4 pb-10">
+        <div className="grid grid-cols-[1fr_1.6fr] gap-2">
+          <input className={field} value={d.brand ?? ''} onChange={(e) => setD({ ...d, brand: e.target.value })} placeholder="Brand" />
+          <input className={field} value={d.name ?? ''} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="Product name" />
+        </div>
+        <div>
+          <p className="mb-1.5 text-[13px] text-[var(--label-2)]">Type</p>
+          <div className="flex flex-wrap gap-2">
+            {[...SLOT_ORDER, 'other' as const].map((s) => (
+              <button key={s} onClick={() => setD({ ...d, slot: s })} className={`flex items-center gap-1.5 rounded-full px-3 py-2 text-[14px] ${d.slot === s ? 'font-semibold text-white' : 'bg-black/[.05]'}`} style={d.slot === s ? { background: PINK } : undefined}>
+                {s !== 'other' && <Glyph e={SLOTS[s].emoji} color={d.slot === s ? false : undefined} />}
+                {s === 'other' ? 'Other' : SLOTS[s].label}
+              </button>
+            ))}
+          </div>
+          {d.slot && d.slot !== 'other' && <p className="mt-1.5 text-[12.5px] text-[var(--label-2)]">{SLOTS[d.slot].does} {SLOTS[d.slot].hint}.</p>}
+        </div>
+        <input className={field} value={d.note ?? ''} onChange={(e) => setD({ ...d, note: e.target.value || undefined })} placeholder="Note (optional)" />
+        <motion.button
+          whileTap={{ scale: 0.97 }}
+          disabled={!d.name?.trim()}
+          onClick={() => onSave({ id: d.id ?? `sp-${Date.now().toString(36)}`, slot: d.slot ?? 'other', brand: (d.brand ?? '').trim(), name: d.name!.trim(), out: d.out, note: d.note })}
+          className="w-full rounded-[12px] py-3.5 text-[17px] font-semibold text-white disabled:opacity-40"
+          style={{ background: PINK }}
+        >
+          {value?.id ? 'Save' : 'Add to shelf'}
+        </motion.button>
+        {value?.id && (
+          <button onClick={() => (sure ? onDelete(value.id!) : setSure(true))} className={`w-full rounded-[12px] py-3 text-[16px] font-semibold ${sure ? 'bg-[#ff3b30] text-white' : 'text-[#ff3b30]'}`}>
+            {sure ? 'Tap again to remove' : 'Remove from shelf'}
+          </button>
+        )}
+      </div>
+    </BottomSheet>
+  )
+}
+
+export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, onScan, signedIn, shelf, onSaveShelf }: { checks: Checks; todayKey: string; profile: SkinProfile | null; onSurvey: () => void; scan: SkinReading | null; scanning: boolean; onScan: (f: File) => void; signedIn: boolean; shelf: Shelf; onSaveShelf: (s: Shelf) => void }) {
   const p = profile ?? DEFAULT_SKIN
   const date = dateOf(todayKey)
   const concerns = CONCERNS.filter((c) => checks.isDone(todayKey, concernItem(c.v))).map((c) => c.v)
-  const night = tonight(p, date, concerns, scan?.is_face ? scan.tonight : undefined)
+  const rawNight = tonight(p, date, concerns, scan?.is_face ? scan.tonight : undefined)
+  const night = { ...rawNight, kind: fitNight(rawNight.kind, shelf), planned: fitNight(rawNight.planned, shelf) }
   const n = NIGHTS[night.kind]
-  const week = weekPlan(p)
+  const week = weekPlan(p).map((k) => fitNight(k, shelf))
   const setConcern = (c: Concern) => {
     haptic(5)
     const on = concerns.includes(c)
@@ -139,6 +210,7 @@ export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, 
 
   const [tab, setTab] = useState<'today' | 'plan' | 'shelf'>('today')
   const [tipsOpen, setTipsOpen] = useState(false)
+  const [product, setProduct] = useState<Partial<ShelfProduct> | null>(null)
   const problems = concerns.filter((c) => c !== 'calm')
 
   return (
@@ -214,7 +286,7 @@ export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, 
           </Section>
 
           <Section title="Routine" footer={night.reason ? `${night.reason} (Planned: ${NIGHTS[night.planned].label.toLowerCase()}.)` : `Tonight is ${n.label.toLowerCase()}: ${n.blurb}`}>
-            <SkinToday checks={checks} dateKey={todayKey} profile={profile} scan={scan} />
+            <SkinToday checks={checks} dateKey={todayKey} profile={profile} scan={scan} shelf={shelf} />
           </Section>
         </>
       )}
@@ -244,9 +316,11 @@ export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, 
             </div>
           </Section>
 
-          <Section title="Body care" footer="Glycolic for the body, a few nights a week.">
-            <BodyCare checks={checks} dateKey={todayKey} />
-          </Section>
+          {inUse(shelf, 'glycolic') && (
+            <Section title="Body care" footer="Your exfoliant on the body, a few nights a week.">
+              <BodyCare checks={checks} dateKey={todayKey} />
+            </Section>
+          )}
 
           <Section
             title="Picked for you"
@@ -291,14 +365,45 @@ export function SkinView({ checks, todayKey, profile, onSurvey, scan, scanning, 
       )}
 
       {tab === 'shelf' && (
-        <Section title="Your shelf" footer="Tap a product to see what it does and what to watch out for.">
-          <div className="divide-y divide-black/[.06]">
-            {(Object.keys(PRODUCTS) as (keyof typeof PRODUCTS)[]).map((id) => (
-              <ShelfItem key={id} id={id} />
-            ))}
-          </div>
+        <Section
+          title="Your shelf"
+          action={
+            <button onClick={() => setProduct({})} className="flex items-center gap-1 text-[15px] font-semibold text-[#007aff]">
+              <Plus className="size-4" /> Add
+            </button>
+          }
+          footer="Your routine uses the first product of each type that isn’t marked “Ran out”."
+        >
+          {shelf.length === 0 ? (
+            <div className="p-4">
+              <p className="text-[15px] leading-snug text-[var(--label-2)]">Add the products you own: cleanser, moisturizer, sunscreen and any serums. Your morning and night routines build themselves from them.</p>
+              <motion.button whileTap={{ scale: 0.97 }} onClick={() => setProduct({ slot: 'cleanser' })} className="mt-3 w-full rounded-[12px] py-3 text-[17px] font-semibold text-white" style={{ background: PINK }}>
+                Add your first product
+              </motion.button>
+            </div>
+          ) : (
+            <div className="divide-y divide-black/[.06]">
+              {[...shelf]
+                .sort((a, b) => Number(!!a.out) - Number(!!b.out) || (a.slot === 'other' ? 99 : SLOT_ORDER.indexOf(a.slot)) - (b.slot === 'other' ? 99 : SLOT_ORDER.indexOf(b.slot)))
+                .map((item) => (
+                  <ShelfItem key={item.id} item={item} onEdit={() => setProduct(item)} onToggleOut={() => onSaveShelf(shelf.map((x) => (x.id === item.id ? { ...x, out: !x.out } : x)))} />
+                ))}
+            </div>
+          )}
         </Section>
       )}
+      <ProductSheet
+        value={product}
+        onClose={() => setProduct(null)}
+        onSave={(p) => {
+          onSaveShelf(shelf.some((x) => x.id === p.id) ? shelf.map((x) => (x.id === p.id ? p : x)) : [...shelf, p])
+          setProduct(null)
+        }}
+        onDelete={(id) => {
+          onSaveShelf(shelf.filter((x) => x.id !== id))
+          setProduct(null)
+        }}
+      />
     </div>
   )
 }
@@ -465,15 +570,15 @@ function BodyCare({ checks, dateKey }: { checks: Checks; dateKey: string }) {
 }
 
 /** Compact morning and night skincare checklist for the Today tab. */
-export function SkinToday({ checks, dateKey, profile, onOpenSkin, scan }: { checks: Checks; dateKey: string; profile: SkinProfile | null; onOpenSkin?: () => void; scan?: SkinReading | null }) {
+export function SkinToday({ checks, dateKey, profile, onOpenSkin, scan, shelf = [] }: { checks: Checks; dateKey: string; profile: SkinProfile | null; onOpenSkin?: () => void; scan?: SkinReading | null; shelf?: Shelf }) {
   const date = dateOf(dateKey)
   const concerns = CONCERNS.filter((c) => checks.isDone(dateKey, concernItem(c.v))).map((c) => c.v)
   const fromScan = scan?.is_face ? scan : null
-  const n = NIGHTS[tonight(profile ?? DEFAULT_SKIN, date, concerns, fromScan?.tonight).kind]
+  const n = NIGHTS[fitNight(tonight(profile ?? DEFAULT_SKIN, date, concerns, fromScan?.tonight).kind, shelf)]
   const [open, setOpen] = useState<'am' | 'pm' | 'scan' | null>(() => (new Date().getHours() < 14 ? 'am' : 'pm'))
   const rows = [
-    { slot: 'am' as const, icon: '☀️', title: 'Morning', steps: AM_ROUTINE, color: '#ff9500' },
-    { slot: 'pm' as const, icon: '🌙', title: `Night · ${n.label.replace(' night', '')}`, steps: n.steps, color: n.color },
+    { slot: 'am' as const, icon: '☀️', title: 'Morning', steps: doable(AM_ROUTINE, shelf), color: '#ff9500' },
+    { slot: 'pm' as const, icon: '🌙', title: `Night · ${n.label.replace(' night', '')}`, steps: doable(n.steps, shelf), color: n.color },
   ]
   return (
     <div>
@@ -493,7 +598,7 @@ export function SkinToday({ checks, dateKey, profile, onOpenSkin, scan }: { chec
               {open === r.slot && (
                 <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
                   <div className="-mt-2">
-                    <Routine steps={r.steps} slot={r.slot} checks={checks} todayKey={dateKey} color={r.color} />
+                    <Routine steps={r.steps} slot={r.slot} checks={checks} todayKey={dateKey} color={r.color} shelf={shelf} />
                   </div>
                 </motion.div>
               )}
@@ -522,7 +627,7 @@ export function SkinToday({ checks, dateKey, profile, onOpenSkin, scan }: { chec
           </AnimatePresence>
         </div>
       )}
-      {bodyDue(date).length > 0 && (
+      {inUse(shelf, 'glycolic') && bodyDue(date).length > 0 && (
         <div className="border-t border-black/[.06] px-4 py-3">
           <p className="text-[17px]"><Glyph e="🧴" /> Body tonight</p>
           <div className="mt-2 flex flex-wrap gap-2">

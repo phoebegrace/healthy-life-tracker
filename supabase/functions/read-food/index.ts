@@ -25,7 +25,7 @@ const FoodReading = z.object({
 })
 
 const SYSTEM = `You read food photos for a personal food journal.
-The person is 24, about 156 cm and 49 kg (a healthy weight). Their goals are a flatter, toned tummy, less bloating, steadier energy and better sleep, not weight loss. They live in the Philippines and often eat Filipino home food.
+Use what you're told about the person (age, height, weight, goals). If nothing is given, assume a healthy adult in the Philippines who often eats Filipino home food, and don't assume weight loss is a goal.
 
 Identify what is in the photo and estimate calories for the portion you can see. Calories are rough guides, so give a sensible single number rather than a range.
 
@@ -40,6 +40,7 @@ const Body = z.object({
   eaten_today: z.number(),
   guide_kcal: z.number(),
   foods: z.string().max(5000),
+  about: z.string().max(1500).optional(),
 })
 
 Deno.serve(async (req) => {
@@ -80,7 +81,7 @@ Deno.serve(async (req) => {
             { type: 'image', source: { type: 'base64', media_type: b.media_type, data: b.image } },
             {
               type: 'text',
-              text: `Time now: ${b.time}.
+              text: `${b.about ? `About me: ${b.about}\n` : ''}Time now: ${b.time}.
 Eaten so far today: about ${Math.round(b.eaten_today)} kcal, against a daily guide of about ${b.guide_kcal} kcal.
 
 Foods list for closest_food_id:
