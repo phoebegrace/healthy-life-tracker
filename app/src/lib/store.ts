@@ -163,12 +163,13 @@ export function useEntries(userId: string | null = null) {
           }
           if (!local || (r.entry.updatedAt ?? 0) > (local.updatedAt ?? local.createdAt)) {
             list = local ? list.map((e) => (e.id === r.entry.id ? r.entry : e)) : [...list, r.entry]
-            if (r.photoPath && !urls.current[r.entry.id]) {
-              const blob = await downloadPhoto(r.photoPath)
-              if (blob) {
-                await set(photoKey(r.entry.id), blob)
-                showPhoto(r.entry.id, blob)
-              }
+          }
+          // Fetch the picture whenever this phone doesn't have it yet (also retries one that failed to download before).
+          if (r.photoPath && r.entry.hasPhoto && !urls.current[r.entry.id]) {
+            const blob = await downloadPhoto(r.photoPath).catch(() => null)
+            if (blob) {
+              await set(photoKey(r.entry.id), blob)
+              showPhoto(r.entry.id, blob)
             }
           }
         }
