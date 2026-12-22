@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
   const client = new Anthropic({ apiKey })
   try {
     const response = await client.beta.messages.parse({
-      model: 'claude-opus-5-5',
+      model: 'claude-sonnet-5-6',
       max_tokens: 16000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',

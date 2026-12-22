@@ -50,11 +50,11 @@ Deno.serve(async (req) => {
   const client = new Anthropic({ apiKey })
   try {
     const response = await client.beta.messages.parse({
-      model: 'claude-opus-5-5',
+      model: 'claude-haiku-5-5',
       max_tokens: 8000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort: 'medium', format: betaZodOutputFormat(Analysis) },
+      output_config: { effort: 'low', format: betaZodOutputFormat(Analysis) },
       system: SYSTEM,
       messages: [{ role: 'user', content: parsed.data.summary }],
     })

@@ -223,7 +223,7 @@ export type ChatMsg = { role: 'user' | 'assistant'; content: string }
 /** Asks the in-app assistant a question about your own data (signed in only). */
 export async function chatAsk(context: string, messages: ChatMsg[]): Promise<string> {
   if (!supabase) throw new ReadError('signed-out')
-  const { data: out, error } = await supabase.functions.invoke('chat', { body: { context: context.slice(0, 60000), messages: messages.slice(-20) } })
+  const { data: out, error } = await supabase.functions.invoke('chat', { body: { context: context.slice(0, 20000), messages: messages.slice(-10) } })
   if (error) {
     let code = 'claude'
     const res = (error as { context?: Response }).context

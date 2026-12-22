@@ -42,7 +42,7 @@ import { ME_PROFILE, WEIGHT, isWorkDay, meSummary, weightEntry, workHours, type 
 import { catOf, type ReceiptReading } from '@/lib/money'
 import { WeeklyRecap } from '@/components/app/weekly-recap'
 import { ChecklistCard } from '@/components/app/checklist-card'
-import { AREAS, HIGHLIGHTS, areaPrompt, areaSummaries, daySummary, type Area, type Highlights } from '@/lib/highlights'
+import { AREAS, HIGHLIGHTS, areaSummaries, daySummary, type Area, type Highlights } from '@/lib/highlights'
 import { monthForecast, totals, billStatus as billStatusFn } from '@/lib/money'
 import { CHECK_ITEMS, FITNESS_ITEMS, WATER_GOAL, type CheckItem } from '@/lib/store'
 import { GUIDE_KCAL } from '@/lib/foods'
@@ -548,6 +548,7 @@ export default function App() {
   }, [hlEntry])
   const [hlLoading, setHlLoading] = useState(false)
   const [hlUpdating, setHlUpdating] = useState<Area[]>([])
+  const HL_GAP = 3 * 60 * 60 * 1000
   const hlInput = () => ({ todayKey, entries, water, isDone: checks.isDone, steps, sleep: sleepByDay, sessions: sleep, notes, money, stepGoal: profile?.stepGoal ?? 8000, level: `${journalLevel.level} (${journalLevel.name})`, me: aboutMe })
   // What each area's data looks like right now. Only areas whose data changed get rewritten.
   const areaNow = useMemo(() => areaSummaries(hlInput()), [entries, water, checks, steps, sleepByDay, sleep, notes, money, todayKey, journalLevel.level, profile?.stepGoal, me, latestKg]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -571,7 +572,7 @@ export default function App() {
       setHlLoading(false)
     }
   }
-  /** Rewrites just the areas whose data changed, one at a time. */
+  /** Refreshes highlights when data changed, at most once every few hours, in one call for every area. */
   const hlBusy = useRef(false)
   const updateAreas = async () => {
     const h = hlRef.current
@@ -582,22 +583,13 @@ export default function App() {
     }
     const changed = AREAS.filter((a) => h.seen?.[a] !== areaNow[a])
     if (!changed.length) return
+    // Keeps the Claude bill small: no more than one refresh every HL_GAP.
+    const last = Math.max(h.at ?? 0, ...Object.values(h.areaAt ?? {}))
+    if (Date.now() - last < HL_GAP) return
     hlBusy.current = true
     setHlUpdating(changed)
     try {
-      for (const a of changed) {
-        const snapshot = areaNow[a]
-        try {
-          const r = await dailyHighlights(areaPrompt(hlInput(), a, areaNow), a)
-          const cur = hlRef.current ?? h
-          const fresh = r.areas.find((x) => x.area === a)
-          const areas = [...cur.areas.filter((x) => x.area !== a), ...(fresh ? [fresh] : [])].sort((x, y) => AREAS.indexOf(x.area) - AREAS.indexOf(y.area))
-          saveHl({ ...cur, areas, seen: { ...cur.seen, [a]: snapshot }, areaAt: { ...cur.areaAt, [a]: Date.now() } })
-        } catch {
-          // Quietly try again on the next change.
-        }
-        setHlUpdating((u) => u.filter((x) => x !== a))
-      }
+      await runHighlights()
     } finally {
       hlBusy.current = false
       setHlUpdating([])
